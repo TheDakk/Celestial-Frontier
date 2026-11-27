@@ -26,6 +26,7 @@
 import {
   COMPANION_CARE_XP_V1, COMPANION_FEED_POLICY_V2, COMPANION_FIRST_MEAL_MEMORY_V1, COMPANION_XP_MAX_V1, companionTasteMemoryIdV1, faunaTastesV1,
 } from '@cf/domain-acquisition/companion-care';
+import { mealHeal } from '@cf/domain-acquisition/explorer-meal-internal';
 import { levelOf } from '@cf/domain-combatcore';
 import { floraStat } from '@cf/domain-strays';
 
@@ -162,7 +163,7 @@ export function explorerMeal(input: Readonly<{
   const { tier, flavour: stat } = input;
   const pois = clamp(0.08 + tier * 0.07, 0.05, 0.6);
   const healBase = Math.round(12 + tier * 9 + pois * 30);
-  const heal = Math.round(healBase * (1 + input.healBonus));
+  const heal = mealHeal(healBase, input.healBonus);
   if (input.roll < pois) {
     // A toxic meal can gut the explorer to the brink; eating medicine never kills (19350-19359).
     const dmg = Math.min(Math.ceil(healBase * 0.6), Math.max(0, input.hp - 1));

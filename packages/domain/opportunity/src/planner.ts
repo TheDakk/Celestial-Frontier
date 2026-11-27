@@ -448,6 +448,71 @@ function worldOpportunityFingerprint(opportunity: WorldOpportunitySnapshot): str
   }));
 }
 
+/** What a pull reads of its world. The registered snapshot is one. Every field is said outright, the trickle of a
+    new world type too (null on a world that plays by the legacy rules): a world's rules cannot be left out by
+    saying nothing. */
+export type MinePullWorld = Pick<WorldOpportunitySnapshot, 'effectiveTier' | 'deposits' | 'biomeVein' | 'cosmicVein' | 'exceptionalVein' | 'trickle'>;
+
+/** The worn gear a pull reads: the haul is times 1 + `yieldBonus`; `strikeBonus` is added to the strike chance. */
+export interface MinePullBonuses {
+  readonly yieldBonus: number;
+  readonly strikeBonus: number;
+}
+
+/** One thing a pull brought up, in the order the pull found it. */
+export interface MinePullFind {
+  readonly kind: 'base' | 'biome' | 'trickle' | 'rich' | 'cosmic' | 'exceptional';
+  readonly material: string;
+  readonly quantity: number;
+}
+
+/** One mining pull: pull number `index` (from 1) of the world of this seed. LEGACY celestial-frontier.html, the body
+    of mineWorld's loop (21440-21470). A pull is seeded by its planet and its index (21440), so pull n of a world is
+    the same for every explorer: gear changes what a roll pays and whether the strike roll is a strike, never which
+    rolls are drawn. */
+export function minePull(planetSeed: number, index: number, world: MinePullWorld, bonuses: MinePullBonuses): MinePullFind[] {
+  // A caller outside the type checker that says nothing of the trickle is refused, as the snapshot refuses unsaid rules.
+  if (world.trickle === undefined) throw new TypeError('a pull is asked with its world\'s trickle, or with null for none');
+  const random = mulberry32(hashInt(planetSeed >>> 0, 0xE1F, index) >>> 0);
+  const multiplier = 1 + bonuses.yieldBonus;
+  const finds: MinePullFind[] = [];
+  // A varying haul from two of the world's veins (21442-21446): the rolled 1 to 4 and floor(tier / 3), times the
+  // yield, rounded, and never under 1 (21444).
+  for (let draw = 0; draw < 2 && world.deposits.length; draw++) {
+    const material = world.deposits[(random() * world.deposits.length) | 0]!;
+    const quantity = Math.max(1, Math.round(
+      (1 + random() * 3 + Math.floor(world.effectiveTier / 3)) * multiplier,
+    ));
+    finds.push({ kind: 'base', material, quantity });
+  }
+  /* Consumed even without a biome vein (21447-21452): this draw position is legacy
+     determinism and must not shift the rich-strike decision below it. */
+  const biomeRoll = random();
+  if (world.biomeVein && biomeRoll < 0.25) finds.push({ kind: 'biome', material: world.biomeVein, quantity: 1 });
+  /* A new world type's trickle is read on that same roll: nothing more is drawn, so pull n of a world is the
+     legacy game's wherever no type has one. */
+  const trickle = world.trickle;
+  if (trickle !== null && biomeRoll < trickle.chance) finds.push({ kind: 'trickle', material: trickle.material, quantity: 1 });
+  // The rich strike (21456-21458): on a biome-vein world the pocket is always the biome's exotic.
+  if (random() < 0.05 + world.effectiveTier * 0.01 + bonuses.strikeBonus) {
+    const material = world.biomeVein
+      || (trickle !== null && trickle.ownsStrike ? trickle.material : null)
+      || RARE_VEIN[Math.min(
+        RARE_VEIN.length - 1,
+        (random() * (1 + world.effectiveTier)) | 0,
+      )]!;
+    finds.push({ kind: 'rich', material, quantity: Math.max(1, Math.round(multiplier)) });
+  }
+  // The cosmic vein (21465) and the exceptional vein (21470) are rolled only where the world has one, and last.
+  if (world.cosmicVein && random() < 0.04) {
+    finds.push({ kind: 'cosmic', material: world.cosmicVein, quantity: Math.max(1, Math.round(multiplier)) });
+  }
+  if (world.exceptionalVein && random() < 0.10) {
+    finds.push({ kind: 'exceptional', material: world.exceptionalVein, quantity: 1 });
+  }
+  return finds;
+}
+
 /** Plan one manual mining load plus any Auto-Extractor loads matured from the
  * prior source-owned cursor. No caller may supply a settlement or bonus. */
 export function planWorldMining(
@@ -536,64 +601,20 @@ export function planWorldMining(
   let richStrikes = 0;
   let cosmicFinds = 0;
   let exceptionalFinds = 0;
-  const multiplier = 1 + capabilities.miningYieldBonus;
+  const bonuses = { yieldBonus: capabilities.miningYieldBonus, strikeBonus: capabilities.richStrikeChanceBonus };
 
   for (let offset = 0; offset < loads; offset++) {
     const extractionIndex = taken + offset + 1;
-    const random = mulberry32(hashInt(
-      input.opportunity.source.planetSeed >>> 0,
-      0xE1F,
-      extractionIndex,
-    ) >>> 0);
     const row: string[] = [`pull:${extractionIndex}`];
-    for (let draw = 0; draw < 2 && input.opportunity.deposits.length; draw++) {
-      const material = input.opportunity.deposits[(random() * input.opportunity.deposits.length) | 0]!;
-      const quantity = Math.max(1, Math.round(
-        (1 + random() * 3 + Math.floor(input.opportunity.effectiveTier / 3)) * multiplier,
-      ));
+    for (const { kind, material, quantity } of minePull(input.opportunity.source.planetSeed, extractionIndex, input.opportunity, bonuses)) {
       materialTotals.set(material, (materialTotals.get(material) ?? 0) + quantity);
-      row.push(`base:${material}:${quantity}`);
-    }
-    /* Consumed even without a biome vein: this draw position is legacy
-       determinism and must not shift the rich-strike decision below it. */
-    const biomeRoll = random();
-    if (input.opportunity.biomeVein && biomeRoll < 0.25) {
-      const material = input.opportunity.biomeVein;
-      materialTotals.set(material, (materialTotals.get(material) ?? 0) + 1);
-      row.push(`biome:${material}:1`);
-    }
-    /* A new world type's trickle is read on that same roll: nothing more is drawn, so pull n of a world is the
-       legacy game's wherever no type has one. */
-    const trickle = input.opportunity.trickle;
-    if (trickle !== null && biomeRoll < trickle.chance) {
-      materialTotals.set(trickle.material, (materialTotals.get(trickle.material) ?? 0) + 1);
-      row.push(`trickle:${trickle.material}:1`);
-    }
-    if (random() < 0.05 + input.opportunity.effectiveTier * 0.01 + capabilities.richStrikeChanceBonus) {
-      const material = input.opportunity.biomeVein
-        || (trickle !== null && trickle.ownsStrike ? trickle.material : null)
-        || RARE_VEIN[Math.min(
-          RARE_VEIN.length - 1,
-          (random() * (1 + input.opportunity.effectiveTier)) | 0,
-        )]!;
-      const quantity = Math.max(1, Math.round(multiplier));
-      materialTotals.set(material, (materialTotals.get(material) ?? 0) + quantity);
-      richStrikes += 1;
-      row.push(`rich:${material}:${quantity}`);
-    }
-    if (input.opportunity.cosmicVein && random() < 0.04) {
-      const material = input.opportunity.cosmicVein;
-      const quantity = Math.max(1, Math.round(multiplier));
-      materialTotals.set(material, (materialTotals.get(material) ?? 0) + quantity);
-      cosmicFinds += 1;
-      row.push(`cosmic:${material}:${quantity}`);
-    }
-    if (input.opportunity.exceptionalVein && random() < 0.10) {
-      const material = input.opportunity.exceptionalVein;
-      materialTotals.set(material, (materialTotals.get(material) ?? 0) + 1);
-      exceptionalTotals.set(material, (exceptionalTotals.get(material) ?? 0) + 1);
-      exceptionalFinds += 1;
-      row.push(`exceptional:${material}:1`);
+      row.push(`${kind}:${material}:${quantity}`);
+      if (kind === 'rich') richStrikes += 1;
+      else if (kind === 'cosmic') cosmicFinds += 1;
+      else if (kind === 'exceptional') {
+        exceptionalTotals.set(material, (exceptionalTotals.get(material) ?? 0) + quantity);
+        exceptionalFinds += 1;
+      }
     }
     trace.push(row.join('|'));
   }

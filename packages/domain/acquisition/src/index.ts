@@ -3,6 +3,7 @@ export * from './model.js';
 export * from './legacy.js';
 export * from './snapshot.js';
 export * from './capture-planner.js';
+export * from './first-contact.js';
 export {
   OWNERSHIP_STATE_SCHEMA_V2,
   OWNERSHIP_STATE_VERSION_V2,

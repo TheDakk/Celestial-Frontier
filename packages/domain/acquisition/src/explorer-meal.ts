@@ -267,6 +267,13 @@ export function preflightArc5ExplorerMealV1(
   }
 }
 
+/** What one good meal heals: its healing before gear, raised by the worn meal gear and rounded to a whole point
+    (LEGACY celestial-frontier.html healExplorer, 19348). `healBase` is the meal's own rounded healing (19347); the
+    poison keys off that, never off this (19344-19346). */
+export function mealHeal(healBase: number, bonus: number): number {
+  return Math.round(healBase * (1 + bonus));
+}
+
 /** Project the exact card-facing heal/risk/stat values without choosing an outcome. */
 export function projectArc5ExplorerMealPreviewV1(
   preflight: Arc5ExplorerMealPreflightV1,
@@ -280,7 +287,7 @@ export function projectArc5ExplorerMealPreviewV1(
   if (typeof xenobotanyLab !== 'boolean') {
     throw new TypeError('Xenobotany ownership must be boolean');
   }
-  const healAmount = Math.round(preflight.healBase * (1 + healBonus));
+  const healAmount = mealHeal(preflight.healBase, healBonus);
   if (!Number.isSafeInteger(healAmount) || healAmount < 0) {
     throw new RangeError('explorer meal healing exceeds the safe integer range');
   }

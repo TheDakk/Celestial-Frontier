@@ -770,6 +770,97 @@ function recordLegacyDescent(script, edges) {
     return cases;
 }
 
+/* ---- the v1 mining pull and the v1 first-contact chance ---- */
+
+/** Runs the v1 statements of one mining pull (mineWorld 21437-21470) on worlds whose veins the v1 game itself makes. */
+function recordLegacyMinePull(script) {
+  let gear = { yield: 0, strike: 0 };
+  const v1 = new Function('_equipBonus', `
+    ${cutUnique(script, 'function mulberry32(a){', '/4294967296}}')}
+    ${cutUnique(script, 'function hashInt(seed,x,y){', 'return h>>>0;\n}')}
+    ${cutUnique(script, 'const DEPOSIT_PROFILES={', '\n};')}
+    ${cutUnique(script, 'const RARE_VEIN=[', '];')}
+    ${cutUnique(script, 'function depositsFor(seed, type, tier){', 'return picks;\n}')}
+    ${cutUnique(script, 'const BIOME_VEIN={', '};')}
+    ${cutUnique(script, 'const COSMIC_FOUND=[', '];')}
+    ${cutUnique(script, 'const COSMIC_BREAK=[', '];')}
+    ${cutUnique(script, 'function cosmicVeinFor(seed, tier){', 'return pool[(r()*pool.length)|0];\n}')}
+    ${cutUnique(script, 'function exVeinFor(seed, type, tier){', "return deps[(r()*deps.length)|0];        /* always from the world's own palette */\n}")}
+    ${cutUnique(script, 'function mineYieldMult(){', '}')}
+    function pull(ps, n0, deps, tier, bv, cv, xv){
+      const loads=1, cgx=new Map(), stats={};
+    ${cutUnique(script, '  const mult=mineYieldMult();', 'exGot++; }')}
+      }
+      return [[...got], rare, exGot, stats.cosmics||0];
+    }
+    return { depositsFor, cosmicVeinFor, exVeinFor, pull, BIOME_VEIN };`);
+  const game = v1((key) => gear[key] ?? 0);
+  // Twenty worlds: every deposit profile, tiers 0 to 14, each of the four biome veins, worlds with and without a
+  // cosmic and an exceptional vein, bare hands to the most gear, a strike that is certain, and pulls deep in a reserve.
+  const WANTED = [
+    { type: 'rocky', tier: 0 }, { type: 'rocky', tier: 0, yield: 0.5, strike: 0.02 }, { type: 'gas', tier: 0, yield: 1 },
+    { type: 'ice', tier: 1, xv: true, strike: 0.06 }, { type: 'desert', tier: 2, yield: 2, strike: 0.05, from: 37 },
+    { type: 'lava', tier: 3, bv: 'magmasea', yield: 0.17 }, { type: 'metal', tier: 3, yield: 2.25, strike: 0.06, xv: true },
+    { type: 'venus', tier: 4, yield: 2.6, strike: 0.23 }, { type: 'dwarf', tier: 5, bv: 'geode', strike: 0.09 },
+    { type: 'moon', tier: 6, yield: 0.35, from: 400 }, { type: 'rocky', tier: 7, bv: 'carbon', yield: 2, strike: 0.31, xv: true },
+    { type: 'metal', tier: 8, cv: true, yield: 5.04 }, { type: 'desert', tier: 8, cv: false, bv: 'glass', yield: 1.37, strike: 0.11 },
+    { type: 'ice', tier: 9, cv: true, xv: true, yield: 2, strike: 0.06 }, { type: 'gas', tier: 10, cv: true, strike: 0.5 },
+    { type: 'lava', tier: 11, cv: true, bv: 'magmasea', yield: 7.05, strike: 0.36 }, { type: 'rocky', tier: 12, yield: 0.1, strike: 0.83 },
+    { type: 'venus', tier: 13, cv: true, xv: true, yield: 3, from: 999 }, { type: 'metal', tier: 14, cv: true, yield: 2.6, strike: 0.95 },
+    { type: 'unknown', tier: 14, xv: false, yield: 0.25 },
+  ];
+  const cases = [];
+  let s = 0;
+  for (const want of WANTED) {
+    let seed, deps, cv, xv;
+    do {
+      seed = Math.imul(++s, 2654435761) >>> 0;
+      deps = game.depositsFor(seed, want.type, want.tier);
+      cv = game.cosmicVeinFor(seed, want.tier);
+      xv = game.exVeinFor(seed, want.type, want.tier);
+    } while ((want.cv !== undefined && want.cv !== (cv !== null)) || (want.xv !== undefined && want.xv !== (xv !== null)));
+    const bv = want.bv ? game.BIOME_VEIN[want.bv] : null;
+    const from = want.from ?? 0;
+    gear = { yield: want.yield ?? 0, strike: want.strike ?? 0 };
+    const pulls = [];
+    for (let n = from; n < from + 100; n++) pulls.push(game.pull(seed, n, deps, want.tier, bv, cv, xv));
+    cases.push({ group: 'world', input: { seed, type: want.type, tier: want.tier, biome: want.bv ?? null, yield: gear.yield, strike: gear.strike, from }, output: { deps, bv, cv, xv, pulls } });
+  }
+  return cases;
+}
+
+/** Runs the v1 attemptContact (13172-13191) for worn contact points and one random value. */
+function recordLegacyFirstContact(script) {
+  let points = 0;
+  let randoms = [];
+  const math = Object.create(Math);
+  math.random = () => {
+    if (randoms.length === 0) throw new Error('a random value was drawn that the case did not supply');
+    return randoms.shift();
+  };
+  const v1 = new Function('Math', '_equipBonus', `
+    const contacted=new Set(), conquered=new Set(), techOwned=new Set();
+    let hp=100, _panelKey=null;
+    const playRaritySting=()=>{}, toast=()=>{}, queueSave=()=>{}, routeHit=()=>{}, depthTax=()=>1;
+    ${cutUnique(script, 'function attemptContact(d){', '_panelKey=null; queueSave();\n}')}
+    return (seed)=>{ contacted.clear(); attemptContact({planetSeed:seed, rows:[['Civilization','Tribal']], title:'Testworld', where:null}); return contacted.has(seed); };`);
+  const attempt = v1(math, (key) => (key === 'contact' ? points : 0));
+  const cases = [];
+  for (const p of [0, 1, 4, 5, 8, 10, 12, 15, 17, 20, 22, 25, 27, 28, 29, 30, 32, 42, 54, 100]) {
+    // The values that tell one way of writing the chance from another: on and beside the legacy game's own sum, and
+    // on the same percentage written as one division.
+    const chance = Math.min(0.98, 0.7 + p / 100);
+    const rolls = new Set([0, 0.5, 0.7 - 1e-9, 0.7, chance - 1e-9, chance, chance + 1e-9, (70 + p) / 100, 0.98 - 1e-9, 0.98, 0.98 + 1e-9, 0.999]);
+    for (const roll of [...rolls].filter((value) => value >= 0 && value < 1).sort((a, b) => a - b)) {
+      points = p;
+      randoms = [roll];
+      const met = attempt(7);
+      cases.push({ group: 'attempt', input: { points: p, roll }, output: { met, unread: randoms.length } });
+    }
+  }
+  return cases;
+}
+
 export const recorders = {
   sessionrng: {
     test: 'packages/domain/sessionrng/test/sessionrng.test.ts',
@@ -1029,6 +1120,18 @@ export const recorders = {
     kind: 'outputs',
     taken: 'More of the v1 descent rules, run exactly as landing-descent runs them (the same slices and the same supplied clock, band, dice and page), with equipAff also set by the case. Groups, in order. edge-roll: _descRoll with a first random value on and beside the boundary of the odds (pct/100, one percent either side, and 1e-9 either side; values outside [0, 1) left out), for seven world types, two seeds, two times and three wave-off counts; input.pct is descentFor(...).pct before the roll; output is [landed, health after, wave-offs after, toast as [title, text] or null, descentFor(...).pct afterwards]. edge-fire: for the first world (types in order, bands in order, seeds 1..300) whose biome has each landing value, a roll that lands (random 0); output is [landed, toast or null]. edge-gear: worn pieces with a seeded affix (equipAff: slot to {k, v, forId}), at 45 seconds; output is [descentFor(...).pct before, landed, health after, wave-offs after, toast, descentFor(...).pct afterwards] for a roll with both random values 0.999.',
     record: ({ script }) => recordLegacyDescent(script, true),
+  },
+  'mining-pull': {
+    test: 'packages/domain/opportunity/test/mine-pull.test.ts',
+    kind: 'outputs',
+    taken: 'One v1 mining pull, 100 pulls on each of 20 worlds, run with new Function over unique script slices: mulberry32, hashInt, DEPOSIT_PROFILES, RARE_VEIN, depositsFor, BIOME_VEIN, COSMIC_FOUND, COSMIC_BREAK, cosmicVeinFor, exVeinFor, mineYieldMult, and the statements of mineWorld from "  const mult=mineYieldMult();" to the end of the exceptional trickle ("exGot++; }"; they sit inline in that function, so they are wrapped unchanged in function pull(ps, n0, deps, tier, bv, cv, xv) with loads 1, a fresh cgx and stats, and the closing brace of their loop). Supplied by the recorder: _equipBonus (the case\'s yield and strike, 0 otherwise). A world is the first seed (s*2654435761)>>>0, s counting on from the world before, whose cosmic and exceptional veins are as the recorder wanted them; its deposits, cosmic vein and exceptional vein are the v1 game\'s own (depositsFor, cosmicVeinFor, exVeinFor of the seed, type and tier); its biome vein is BIOME_VEIN of the input\'s biome (biomeVeinFor reads the open system, so the recorder names the biome). One case a world: output holds deps, bv, cv, xv and, for the 100 pulls after the input\'s `from` pulls taken, [the pull\'s haul as [material, units] in the order the game first met each, the rare find or null, exceptional units, cosmic finds].',
+    record: ({ script }) => recordLegacyMinePull(script),
+  },
+  'first-contact': {
+    test: 'packages/domain/acquisition/test/first-contact.test.ts',
+    kind: 'outputs',
+    taken: 'The v1 attemptContact, run with new Function over one unique script slice: "function attemptContact(d){" to "_panelKey=null; queueSave();\\n}". Supplied by the recorder: Math (the real one with random replaced by the case\'s one value), _equipBonus (the case\'s points under contact, 0 otherwise), a world with a civilisation that is neither Earth, met nor conquered, health 100, and the containers and hooks the script declares beside it (contacted, conquered, techOwned, depthTax, routeHit, toast, playRaritySting, queueSave). One case per points and random value: output holds whether the world was met, and the count of values left unread.',
+    record: ({ script }) => recordLegacyFirstContact(script),
   },
 };
 
