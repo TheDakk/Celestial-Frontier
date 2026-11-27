@@ -1,0 +1,489 @@
+import { describe, expect, it } from 'vitest';
+import { parseCatalogueText, type Catalogue, type Part } from '@cf/art-format';
+import { assemble, compose } from '@cf/art-compose';
+import { buildRecipe, type Recipe } from '@cf/art-recipe';
+import { testCountsPackText, testPartsText, testSpeciesPackText } from '@cf/art-testparts';
+import {
+  checkPack, countFindings, formatReport, lidContrast, numberedCopy, outlineSpurs, partViews, LID_CONTRAST, SPUR_EXCESS, type PackReport, type PartView,
+} from '../tools/check-pack.mjs';
+import { planted } from './support/placeholder-check';
+import { poseSweepBudget } from './support/budget';
+
+// A pose-sweep file: it drives the pack checker over the counts pack, once for each planted fault. Its tests take the pose-sweep budget, for the reason written at POSE_SWEEP_BUDGET_MS.
+poseSweepBudget();
+
+// The checker's pose measures: what a pose shows against rest, and what the finished picture shows of a closed eye.
+// Each is shown both ways: the pack as written is found sound (the control), and one planted fault at a time is found,
+// by the measure that names it. The generated creatures are those of the counts pack (packages/art-testparts/src/counts.txt);
+// a named species in its own colours is the test bird of the placeholder species pack.
+const SOUND = testCountsPackText();
+const SPECIES = `${testPartsText()}\n${testSpeciesPackText()}`;
+const POSES = ['rest', 'approach', 'windup', 'strike', 'recover', 'hit', 'faint'];
+const STANDING = ['rest', 'approach', 'windup', 'strike', 'recover'];
+const LABEL_BASE = 29; // the label of part 0 in a label picture (numberedCopy)
+
+const linesOf = (r: PackReport, start: string): string[] => formatReport(r).split('\n').filter((l) => l.startsWith(start));
+const posesOf = (found: readonly { pose: string }[]): string[] => POSES.filter((pose) => found.some((f) => f.pose === pose));
+/** What every counting check and pose measure found, by name. */
+const found = (r: PackReport): Record<string, number> => ({
+  eyes: r.coveredEyes.length, limbs: r.coveredLimbs.length, merged: r.mergedLimbs.length, tips: r.fewerTips.length, sunk: r.sunkFeatures.length,
+  undrawn: r.undrawnParts.length, lidMissing: r.missingLids.length, lidAcross: r.acrossLids.length, lidUnseen: r.unseenLids.length, spurs: r.poseSpurs.length, crossed: r.crossedLimbs.length,
+});
+const NOTHING = { eyes: 0, limbs: 0, merged: 0, tips: 0, sunk: 0, undrawn: 0, lidMissing: 0, lidAcross: 0, lidUnseen: 0, spurs: 0, crossed: 0 };
+/** The named species of a pack, checked without its generated scaffolds. */
+const checkSpecies = (text: string): PackReport => checkPack(text, { sample: () => false, coverage: { first: 1, last: 1 } });
+
+/** An eye kind for two eyes: two eyes of 16 pixels in one frame, a column apart; `closed` gives the rows of its closed frame, `more` further frames. */
+const twoEyes = (closed: readonly string[] = ['.........', '.........', 'dddd.dddd', '.........'], more = ''): string =>
+  `part quadruped/eyes/eye-2/medium/v0\nframe rest anchor=0,0\n${Array.from({ length: 4 }, () => 'dddd.dddd').join('\n')}\nframe closed anchor=0,0\n${closed.join('\n')}\n${more}`;
+/** The counts pack with that eye kind: a creature of two eyes draws it. */
+const withTwoEyes = (part: string): string => planted('\npart quadruped/eyes/pit/medium/v0', `\n${part}\npart quadruped/eyes/pit/medium/v0`, SOUND);
+const TWO_EYES = 'quadruped/eyes/eye-2/medium/v0';
+/** The counts pack with one more entry in its sturdy strike pose. */
+const inStrike = (entry: string, text = SOUND): string => planted('pose strike contact=82,26\nentry torso 0 rest 1 0', `pose strike contact=82,26\nentry torso 0 rest 1 0\n${entry}`, text);
+const inFaint = (entry: string, text = SOUND): string => planted('pose faint\nentry torso 0 rest 0 2\nentry eyes 0', `pose faint\nentry torso 0 rest 0 2\n${entry}\nentry eyes 0`, text);
+/** The counts pack with one more frame in a part. */
+const withFrame = (partId: string, frame: string, text = SOUND): string => planted(`part ${partId}\n`, `part ${partId}\n${frame}\n`, text);
+
+/** A sturdy creature of a pack, and its pictures in a pose: the label picture, the same stacked in reverse, the finished picture. */
+function creature(text: string, genes: { limbs?: number; eyes?: number } = {}): { catalogue: Catalogue; recipe: Recipe; cache: Map<string, Part>; pictures: (pose: string, recipe?: Recipe) => { top: { w: number; h: number; pixels: Uint8Array }; bottom: Uint8Array; finished: Uint8Array } } {
+  const catalogue = parseCatalogueText(text);
+  const genome = { kingdom: 'fauna', body: 0, loco: 0, habitat: 0, size: 2, head: 0, tail: 1, limbs: genes.limbs ?? 1, eyes: genes.eyes ?? 0, pattern: 0, skin: 3, color: 0, accent: 0, lumin: false, seed: 1 };
+  const recipe = buildRecipe(genome, [], catalogue);
+  expect(recipe.scaffoldId).toBe('quadruped/sturdy/medium');
+  const cache = new Map<string, Part>();
+  const pictures = (pose: string, of: Recipe = recipe) => {
+    const all = numberedCopy(of, catalogue, cache, () => 'label');
+    return {
+      top: assemble(all.recipe, pose, all.catalogue).buffer,
+      bottom: assemble({ ...all.recipe, parts: [...all.recipe.parts].reverse() }, pose, all.catalogue).buffer.pixels,
+      finished: compose(of, pose, catalogue).buffer.pixels,
+    };
+  };
+  return { catalogue, recipe, cache, pictures };
+}
+const partAt = (recipe: Recipe, slot: string, index: number): number => recipe.parts.findIndex((p) => p.slot === slot && p.index === index);
+
+/** A picture from rows of text: `.` is empty, `o` the outline, any other character a drawn pixel. */
+function drawn(rows: readonly string[]): { top: { w: number; h: number; pixels: Uint8Array }; finished: Uint8Array } {
+  const w = Math.max(...rows.map((row) => row.length));
+  const finished = new Uint8Array(w * rows.length);
+  rows.forEach((row, y) => [...row].forEach((ch, x) => { finished[y * w + x] = ch === '.' ? 0 : ch === 'o' ? 16 : 2; }));
+  // the label picture: `L` is a pixel of part 1 (a limb, in these tests), any other drawn pixel of part 0
+  const pixels = new Uint8Array(w * rows.length);
+  rows.forEach((row, y) => [...row].forEach((ch, x) => { pixels[y * w + x] = ch === '.' || ch === 'o' ? 0 : ch === 'L' ? LABEL_BASE + 1 : LABEL_BASE; }));
+  return { top: { w, h: rows.length, pixels }, finished };
+}
+const spursOf = (rows: readonly string[], counts?: (label: number) => boolean): number => { const p = drawn(rows); return outlineSpurs(p.top, p.finished, counts); };
+
+/** A limb's view written by hand, against rest. */
+const limb = (k: number, slot: string, drawnHere: number, restDrawn: number, more: Partial<PartView> = {}): PartView =>
+  ({ k, slot, index: k, partId: `p${k}`, frame: 'strike', drawn: drawnHere, span: 12, shown: drawnHere, reach: 12, touch: new Map(), shows: 1, oneFrame: true, across: new Map(), restDrawn, ...more });
+/** An eye part's view written by hand, against rest. */
+const eye = (more: Partial<PartView>): PartView =>
+  ({ k: 0, slot: 'eyes', index: 0, partId: 'p0', frame: 'f', drawn: 8, span: 4, shown: 8, pieces: [{ drawn: 8, shown: 8 }], restDrawn: 8, shut: false, eyes: 1, restEyes: 1, lids: 1, lidSide: 4, restSide: 4, ...more });
+
+describe('the pose measures: the edges of each rule, on views written by hand', () => {
+  it('a limb is undrawn under a quarter of its rest frame, where rest draws 8 pixels or more', () => {
+    const undrawn = (here: number, rest: number): number => countFindings([limb(0, 'nearLimbs', here, rest)], 'medium').undrawn.length;
+    expect([undrawn(0, 36), undrawn(1, 36), undrawn(8, 36)]).toEqual([1, 1, 1]);
+    expect([undrawn(9, 36), undrawn(36, 36), undrawn(60, 36)]).toEqual([0, 0, 0]); // exactly a quarter is drawn
+    expect([undrawn(1, 8), undrawn(2, 8)]).toEqual([1, 0]);
+    expect([undrawn(0, 7), undrawn(1, 7)]).toEqual([0, 0]); // a limb of 7 pixels at rest is too small to hold to a share
+    expect(countFindings([limb(3, 'farWings', 2, 40)], 'medium').undrawn).toEqual([{ slot: 'farWings', index: 3, partId: 'p3', frame: 'strike', drawn: 2, restDrawn: 40 }]);
+    // a view with no rest frame is not measured
+    expect(countFindings([{ ...limb(0, 'nearLimbs', 0, 36), restDrawn: undefined }], 'medium').undrawn).toEqual([]);
+  });
+
+  it('an eye part is undrawn when an open pose draws fewer eyes than rest; when shut it is held to its lids instead', () => {
+    const f = (more: Partial<PartView>) => countFindings([eye(more)], 'medium');
+    expect(f({ eyes: 1, restEyes: 2 }).undrawn).toEqual([{ slot: 'eyes', index: 0, partId: 'p0', frame: 'f', drawn: 8, restDrawn: 8, eyes: 1, restEyes: 2 }]);
+    expect(f({ eyes: 2, restEyes: 2 }).undrawn).toEqual([]);
+    expect(f({ eyes: 3, restEyes: 2 }).undrawn).toEqual([]);
+    // shut: fewer eyes than rest is what a closed eye is; the lids are counted
+    const shut = f({ shut: true, eyes: 0, restEyes: 2, lids: 2 });
+    expect([shut.undrawn, shut.lidMissing, shut.lidAcross]).toEqual([[], [], []]);
+  });
+
+  it('fewer lids than eyes is a missing lid, unless one lid is as long as the eyes are spread, less a pixel: then it is one lid across them', () => {
+    const f = (more: Partial<PartView>) => { const got = countFindings([eye({ shut: true, eyes: 0, restEyes: 2, restSide: 9, ...more })], 'medium'); return [got.lidMissing.length, got.lidAcross.length]; };
+    expect(f({ lids: 2, lidSide: 4 })).toEqual([0, 0]);
+    expect(f({ lids: 1, lidSide: 4 })).toEqual([1, 0]);
+    expect(f({ lids: 1, lidSide: 7 })).toEqual([1, 0]);
+    expect(f({ lids: 1, lidSide: 8 })).toEqual([0, 1]);
+    expect(f({ lids: 1, lidSide: 9 })).toEqual([0, 1]);
+    expect(f({ lids: 0, lidSide: 0 })).toEqual([1, 0]); // no lid at all is never a lid across
+    // one eye and no lid: missing; one eye is never "across"
+    expect(f({ restEyes: 1, restSide: 4, lids: 0, lidSide: 0 })).toEqual([1, 0]);
+  });
+
+  it('a lid is unseen under the least contrast, when the part draws a lid and shows it', () => {
+    const unseen = (more: Partial<PartView>) => countFindings([eye({ shut: true, ...more })], 'medium').lidUnseen;
+    expect(unseen({ lid: LID_CONTRAST - 0.5 })).toEqual([{ slot: 'eyes', index: 0, partId: 'p0', frame: 'f', contrast: LID_CONTRAST - 1, needed: LID_CONTRAST }]);
+    expect(unseen({ lid: LID_CONTRAST })).toEqual([]);
+    expect(unseen({ lid: 0 })).toHaveLength(1);
+    // open, not measured (no finished picture), no lid drawn (a missing lid, said once) or nothing showing (a covered eye)
+    expect(countFindings([eye({ shut: false, lid: 0 })], 'medium').lidUnseen).toEqual([]);
+    expect(unseen({})).toEqual([]);
+    expect(unseen({ lid: 0, lids: 0 })).toEqual([]);
+    expect(unseen({ lid: 0, shown: 0 })).toEqual([]);
+  });
+
+  it('limbs cross when a one-piece limb shows as two pieces with another limb of its sort over it, beside both, the edge in one colour at 2 places', () => {
+    const crossed = (a: Partial<PartView>, across: { pieces: number; edge: number; same: number; over: number | null }, otherSlot = 'nearLimbs'): number =>
+      countFindings([limb(0, 'farLimbs', 36, 36, { shows: 2, across: new Map([[1, across]]), ...a }), limb(1, otherSlot, 36, 36)], 'medium').crossed.length;
+    const lying = { pieces: 2, edge: 6, same: 4, over: 5 };
+    expect(crossed({}, lying)).toBe(1);
+    expect(countFindings([limb(0, 'farLimbs', 36, 36, { shows: 2, across: new Map([[1, lying]]) }), limb(1, 'nearLimbs', 36, 36)], 'medium').crossed)
+      .toEqual([{ slot: 'farLimbs', index: 0, partId: 'p0', withSlot: 'nearLimbs', withIndex: 1, pieces: 2, edge: 6, same: 4 }]);
+    expect(crossed({ shows: 1 }, lying)).toBe(0); // one piece showing: nothing lies across it
+    expect(crossed({ oneFrame: false }, lying)).toBe(0); // a frame drawn in two pieces shows as two by itself
+    expect(crossed({}, { ...lying, pieces: 1 })).toBe(0); // beside one of the pieces only
+    expect([crossed({}, { ...lying, same: 1 }), crossed({}, { ...lying, same: 2 })]).toEqual([0, 1]); // shaded apart they read
+    expect(crossed({}, { ...lying, over: 0 })).toBe(0); // the other limb lies beside it, not over it
+    expect(crossed({}, { ...lying, over: null })).toBe(1); // not known which lies undermost: the pieces decide
+    expect(crossed({}, lying, 'nearWings')).toBe(0); // a wing over a leg is no crossing of legs
+  });
+});
+
+describe('lidContrast: how clearly a closed eye shows in the finished picture', () => {
+  // a field 9 wide and 5 tall of value 1, the eye part's pixels given by index; `differ` is the difference of the values
+  const field = (marks: Record<number, number>): Uint8Array => { const p = new Uint8Array(45).fill(1); for (const [i, v] of Object.entries(marks)) p[Number(i)] = v; return p; };
+  const differ = (a: number, b: number): number => Math.abs(a - b) * 10;
+  const at = (x: number, y: number): number => y * 9 + x;
+
+  it('a mark of one value on a plain field differs from all of it', () => {
+    const own = [at(3, 2), at(4, 2), at(5, 2)];
+    expect(lidContrast(own, 9, 5, field({ [own[0]!]: 5, [own[1]!]: 5, [own[2]!]: 5 }), differ)).toBe(40);
+    // in the field's own value there is no difference at all
+    expect(lidContrast(own, 9, 5, field({}), differ)).toBe(0);
+  });
+
+  it('is the difference a quarter of the way up: a lid that runs into its own colour at one end is seen, one with it all round is not', () => {
+    const own = [at(3, 2), at(4, 2), at(5, 2)];
+    const lid = { [own[0]!]: 5, [own[1]!]: 5, [own[2]!]: 5 };
+    // the 3-pixel lid has 32 pixels within 2 of it; 8 of its own value among them is a quarter: the 9th least difference decides
+    const same = (n: number): Record<number, number> => Object.fromEntries([at(1, 0), at(1, 1), at(1, 2), at(1, 3), at(1, 4), at(2, 0), at(2, 4), at(7, 0), at(7, 4)].slice(0, n).map((i) => [i, 5]));
+    expect(lidContrast(own, 9, 5, field({ ...lid, ...same(8) }), differ)).toBe(40);
+    expect(lidContrast(own, 9, 5, field({ ...lid, ...same(9) }), differ)).toBe(0);
+  });
+
+  it('takes the clearest mark, counts a mark of 2 pixels or more only, and never an empty pixel', () => {
+    // two marks: one of value 2 (difference 10), one of value 7 (difference 60), apart
+    const own = [at(1, 1), at(2, 1), at(6, 3), at(7, 3)];
+    expect(lidContrast(own, 9, 5, field({ [own[0]!]: 2, [own[1]!]: 2, [own[2]!]: 7, [own[3]!]: 7 }), differ)).toBe(60);
+    // the same four pixels each of a value of its own: no mark of two pixels, so nothing to see
+    expect(lidContrast(own, 9, 5, field({ [own[0]!]: 2, [own[1]!]: 3, [own[2]!]: 7, [own[3]!]: 8 }), differ)).toBe(0);
+    // a part that shows one pixel has that pixel for its mark
+    expect(lidContrast([at(4, 2)], 9, 5, field({ [at(4, 2)]: 4 }), differ)).toBe(30);
+    // pixels joined at a corner are one mark
+    expect(lidContrast([at(3, 1), at(4, 2)], 9, 5, field({ [at(3, 1)]: 6, [at(4, 2)]: 6 }), differ)).toBe(50);
+    // empty pixels round a mark are not compared: a mark with nothing drawn round it is seen
+    const alone = new Uint8Array(45); alone[at(3, 2)] = 5; alone[at(4, 2)] = 5;
+    expect(lidContrast([at(3, 2), at(4, 2)], 9, 5, alone, differ)).toBeGreaterThanOrEqual(LID_CONTRAST);
+    // a lid at the edge of the drawing: the empty half of what lies round it says nothing, whatever an empty pixel would differ by
+    const edge = field({ [at(3, 2)]: 5, [at(4, 2)]: 5 }); for (let x = 0; x < 9; x++) { edge[at(x, 0)] = 0; edge[at(x, 1)] = 0; }
+    expect(lidContrast([at(3, 2), at(4, 2)], 9, 5, edge, (a, b) => (b === 0 ? 0 : differ(a, b)))).toBe(40);
+    expect(lidContrast([], 9, 5, field({}), differ)).toBe(0);
+  });
+});
+
+describe('outlineSpurs: single pixels standing out of the outline', () => {
+  it('counts a pixel on a flat run of three, a spike two long, and nothing wider or at a corner', () => {
+    expect(spursOf(['.......', '#######', '#######'])).toBe(0);
+    expect(spursOf(['...#...', '#######', '#######'])).toBe(1);
+    expect(spursOf(['.#.#.#.', '#######', '#######'])).toBe(3);
+    // a spike two long: one spur, not two
+    expect(spursOf(['...#...', '...#...', '#######', '#######'])).toBe(1);
+    // a bump two wide, a step, a pixel at the end of the run (a corner), a pixel in a notch: none is a single pixel on a flat edge
+    expect(spursOf(['..##...', '#######', '#######'])).toBe(0);
+    expect(spursOf(['...####', '#######', '#######'])).toBe(0);
+    expect(spursOf(['#......', '#######', '#######'])).toBe(0);
+    // a line three long is a whisker or a leg, not a spur
+    expect(spursOf(['...#...', '...#...', '...#...', '#######', '#######'])).toBe(0);
+    // on any side
+    expect(spursOf(['##.', '###', '##.'])).toBe(1);
+    expect(spursOf(['.##', '###', '.##'])).toBe(1);
+    expect(spursOf(['###', '###', '.#.'])).toBe(1);
+  });
+
+  it('reads the silhouette without the outline the finishing pass adds, and skips the parts it is told to', () => {
+    expect(spursOf(['..ooo..', 'ooo#ooo', '#######', '#######'])).toBe(1);
+    // a spur that is a limb's pixel is not counted when limbs are left out
+    const limbs = (label: number): boolean => label !== LABEL_BASE + 1;
+    expect(spursOf(['.#...L.', '#######', '#######'], limbs)).toBe(1);
+    expect(spursOf(['.#...L.', '#######', '#######'])).toBe(2);
+  });
+});
+
+describe('checkPack measures each pose against rest', () => {
+  it('the counts pack as written is sound by every pose measure, on a line of its own; the counted line stays as it was', () => {
+    const r = checkPack(SOUND);
+    expect(r.ok).toBe(true);
+    expect(found(r)).toEqual(NOTHING);
+    for (const kind of ['undrawn', 'closed eye', 'pose spurs', 'crossed']) expect(linesOf(r, `info: ${kind}`)).toEqual([]);
+    expect(linesOf(r, 'measured: found 0 undrawn parts, 0 closed eyes missing, 0 closed eyes across, 0 closed eyes unseen, 0 poses with spurs, 0 crossed limbs. Measured: ')).toHaveLength(1);
+    expect(linesOf(r, 'counted: 413 pictures, 2569 eyes, 1708 limbs, 14 head features and back parts, 70 silhouettes; found 0 covered eyes, 0 covered limbs (0 a near limb or a wing while standing), 0 merged limbs, 0 poses with fewer limb tips, 0 sunk features. Counted: ')).toHaveLength(1);
+    // the control of the two-eye tests below: the counts pack with a two-eye part and its two lids is sound too
+    expect(found(checkPack(withTwoEyes(twoEyes())))).toEqual(NOTHING);
+  });
+
+  it('an eye not drawn in a pose: one eye of two erased from the strike frame is found, in strike only', () => {
+    const one = `frame one anchor=0,0\n${Array.from({ length: 4 }, () => 'dddd.....').join('\n')}\n`;
+    // (eye 0 of every other creature is the eye part or the pit: each gets a frame of that name that is its rest frame again)
+    const same = (text: string): string => withFrame('quadruped/eyes/eye/medium/v0', 'frame one anchor=0,0\ndddd\ndedd\ndddd\ndddd', withFrame('quadruped/eyes/pit/medium/v0', 'frame one anchor=0,0\ndddd\ndddd\ndddd\ndddd', text));
+    const r = checkPack(inStrike('entry eyes 0 one 0 0', same(withTwoEyes(twoEyes(undefined, one)))));
+    expect(r.hidden).toEqual([]);
+    expect(linesOf(r, 'error:')).toEqual([]);
+    expect(r.ok).toBe(true);
+    expect(found(r)).toEqual({ ...NOTHING, undrawn: r.undrawnParts.length });
+    expect(r.undrawnParts.length).toBeGreaterThan(0);
+    expect(new Set(r.undrawnParts.map((u) => `${u.partId} ${u.pose}: ${u.eyes} of ${u.restEyes} eyes, ${u.drawn} of ${u.restDrawn} pixels`))).toEqual(new Set([`${TWO_EYES} strike: 1 of 2 eyes, 16 of 32 pixels`]));
+    expect(linesOf(r, 'info: undrawn part')).toHaveLength(1);
+    expect(linesOf(r, 'info: undrawn part')[0]).toMatch(/^info: undrawn part eyes 0 \(quadruped\/eyes\/eye-2\/medium\/v0\) on quadruped\/sturdy\/medium in \d+ creature poses \(poses: strike\), e\.g\. .* pose strike: frame one draws 1 of the 2 eyes it draws at rest, 16 pixels, 32 at rest$/);
+  });
+
+  it('an eye reduced to one pixel in a pose is no eye: found, though every pixel it draws shows', () => {
+    // (eye 0 is the eye part, or the pit of a creature with no eyes: both get the frame)
+    const both = (frame: string): string => withFrame('quadruped/eyes/eye/medium/v0', frame, withFrame('quadruped/eyes/pit/medium/v0', frame));
+    const r = checkPack(inStrike('entry eyes 0 dot 0 0', both('frame dot anchor=0,0\nd...\n....')));
+    expect(r.hidden).toEqual([]);
+    expect(linesOf(r, 'error:')).toEqual([]);
+    expect(r.ok).toBe(true);
+    expect(found(r)).toEqual({ ...NOTHING, undrawn: r.undrawnParts.length });
+    expect(new Set(r.undrawnParts.map((u) => `${u.partId} eye ${u.index} ${u.pose}: ${u.eyes} of ${u.restEyes} eyes, ${u.drawn} of ${u.restDrawn} pixels`))).toEqual(new Set([
+      'quadruped/eyes/eye/medium/v0 eye 0 strike: 0 of 1 eyes, 1 of 16 pixels',
+      'quadruped/eyes/pit/medium/v0 eye 0 strike: 0 of 1 eyes, 1 of 16 pixels',
+    ]));
+    // a quarter of the eye is still an eye (4 of 16 pixels: the small far eye of a turned face); a pixel under that is not
+    expect(found(checkPack(inStrike('entry eyes 0 small 0 0', both('frame small anchor=0,0\ndd..\ndd..'))))).toEqual(NOTHING);
+    const under = checkPack(inStrike('entry eyes 0 under 0 0', both('frame under anchor=0,0\ndd..\nd...')));
+    expect(found(under)).toEqual({ ...NOTHING, undrawn: under.undrawnParts.length });
+    expect(new Set(under.undrawnParts.map((u) => `${u.eyes} of ${u.restEyes} eyes, ${u.drawn} of ${u.restDrawn} pixels`))).toEqual(new Set(['0 of 1 eyes, 3 of 16 pixels']));
+  });
+
+  it('a limb not drawn in a pose: a near leg whose strike or faint frame is one pixel, or empty, is found in that pose only', () => {
+    const leg = 'quadruped/nearLimbs/leg/medium/v0';
+    const stub = withFrame(leg, 'frame stub anchor=1,0\n.3..');
+    for (const [pose, text] of [['strike', inStrike('entry nearLimbs 0 stub 0 0', stub)], ['faint', inFaint('entry nearLimbs 0 stub 0 0', stub)]] as const) {
+      const r = checkPack(text);
+      expect(linesOf(r, 'error:'), pose).toEqual([]);
+      expect(r.ok, pose).toBe(true);
+      expect(found(r), pose).toEqual({ ...NOTHING, undrawn: r.undrawnParts.length });
+      expect(new Set(r.undrawnParts.map((u) => `${u.slot} ${u.index} ${u.pose}: frame ${u.frame} draws ${u.drawn} of ${u.restDrawn}`)), pose).toEqual(new Set([`nearLimbs 0 ${pose}: frame stub draws 1 of 37`]));
+    }
+    const line = linesOf(checkPack(inStrike('entry nearLimbs 0 stub 0 0', stub)), 'info: undrawn part');
+    expect(line).toHaveLength(1);
+    expect(line[0]).toMatch(/^info: undrawn part nearLimbs 0 \(quadruped\/nearLimbs\/leg\/medium\/v0\) on quadruped\/sturdy\/medium in \d+ creature poses \(poses: strike\), e\.g\. .* pose strike: frame stub draws 1 pixels, 37 at rest$/);
+    // an empty frame
+    const empty = checkPack(inFaint('entry nearLimbs 0 gone 0 0', withFrame(leg, 'frame gone anchor=1,0\n....')));
+    expect(found(empty)).toEqual({ ...NOTHING, undrawn: empty.undrawnParts.length });
+    expect(new Set(empty.undrawnParts.map((u) => `${u.slot} ${u.index} ${u.pose}: frame ${u.frame} draws ${u.drawn} of ${u.restDrawn}`))).toEqual(new Set(['nearLimbs 0 faint: frame gone draws 0 of 37']));
+    // a leg drawn shorter, a third of itself, is a leg (12 of 37 pixels)
+    const short = checkPack(inStrike('entry nearLimbs 0 short 0 0', withFrame(leg, 'frame short anchor=1,0\n.333\n.333\n.333\n.333')));
+    expect(short.undrawnParts).toEqual([]);
+  });
+
+  it('a closed eye missing: a two-eye part that draws one lid when faint is found; one lid drawn across both eyes is listed apart', () => {
+    const missing = checkPack(withTwoEyes(twoEyes(['.........', '.........', 'dddd.....', '.........'])));
+    expect(linesOf(missing, 'error:')).toEqual([]);
+    expect(found(missing)).toEqual({ ...NOTHING, lidMissing: missing.missingLids.length });
+    expect(new Set(missing.missingLids.map((l) => `${l.partId} ${l.pose}: ${l.lids} lids for ${l.restEyes} eyes, ${l.lidSide} long, eyes over ${l.restSide}`))).toEqual(new Set([`${TWO_EYES} faint: 1 lids for 2 eyes, 4 long, eyes over 9`]));
+    expect(linesOf(missing, 'info: closed eye missing')).toHaveLength(1);
+    expect(linesOf(missing, 'info: closed eye missing')[0]).toMatch(/^info: closed eye missing quadruped\/eyes\/eye-2\/medium\/v0 \(eye 0\) on quadruped\/sturdy\/medium in \d+ creature poses \(poses: faint\), e\.g\. .* pose faint: frame closed draws 1 lid marks \(4 pixels in 1 pieces\) for the 2 eyes it draws at rest, the longest 4 pixels long, the eyes spread over 9$/);
+    // one line across both eyes: not a missing lid, and not passed in silence
+    const across = checkPack(withTwoEyes(twoEyes(['.........', '.........', 'ddddddddd', '.........'])));
+    expect(found(across)).toEqual({ ...NOTHING, lidAcross: across.acrossLids.length });
+    expect(across.acrossLids.length).toBeGreaterThan(0);
+    expect(posesOf(across.acrossLids)).toEqual(['faint']);
+    expect(linesOf(across, 'info: closed eye across')).toHaveLength(1);
+    expect(linesOf(across, 'info: closed eye missing')).toEqual([]);
+    // a lid of one stray pixel beside a real one is no second lid
+    const speck = checkPack(withTwoEyes(twoEyes(['.........', '.........', 'dddd...d.', '.........'])));
+    expect(found(speck)).toEqual({ ...NOTHING, lidMissing: speck.missingLids.length });
+    expect(new Set(speck.missingLids.map((l) => `${l.lids} lids, ${l.drawn} pixels in ${l.framePieces} pieces`))).toEqual(new Set(['1 lids, 5 pixels in 2 pieces']));
+  });
+
+  it('a closed eye unseen, generated creature: a lid of the very value of the head round it is found (the old rule calls the part hidden); any other value is not judged', () => {
+    // the head redrawn in the hide's value 3, so that a lid can be drawn in it (an eye part's 5 to 8 are shown as the iris)
+    const head = (text: string): string => { expect(text.split('6'.repeat(21))).toHaveLength(11); return text.replaceAll('6'.repeat(21), '3'.repeat(21)); };
+    const lid = (value: string, text: string): string => { const from = 'frame closed anchor=0,0\n....\n....\ndddd\n....'; expect(text.split(from)).toHaveLength(3); return text.replaceAll(from, from.replace('dddd', value.repeat(4))); };
+    // control: the head in value 3 and the lid in the eye's value
+    expect(found(checkPack(head(SOUND)))).toEqual(NOTHING);
+    const r = checkPack(lid('3', head(SOUND)));
+    // taking such a lid away changes no pixel, so the hidden-part rule fails the pack already: the measure says why
+    expect(linesOf(r, 'error:').every((l) => l.startsWith('error: hidden part quadruped/eyes/'))).toBe(true);
+    expect(found(r)).toEqual({ ...NOTHING, lidUnseen: r.unseenLids.length });
+    expect(r.unseenLids.length).toBeGreaterThan(0);
+    expect(posesOf(r.unseenLids)).toEqual(['faint']);
+    expect(new Set(r.unseenLids.map((l) => `${l.contrast} of ${l.needed}`))).toEqual(new Set([`0 of ${LID_CONTRAST}`]));
+    expect(linesOf(r, 'info: closed eye unseen')[0]).toMatch(/^info: closed eye unseen quadruped\/eyes\/\w+\/medium\/v0 \(eye \d\) on quadruped\/sturdy\/medium in \d+ creature poses \(poses: faint\), e\.g\. .* pose faint: its clearest mark differs by 0 from the pixels round it, needs 32$/);
+    // a lid one shade off the head (value 2 on 3): the colours of a generated creature are its genes', so it is not judged
+    const shade = checkPack(lid('2', head(SOUND)));
+    expect(shade.ok).toBe(true);
+    expect(found(shade)).toEqual(NOTHING);
+  });
+
+  it('with no colours known, a lid is unseen only where a quarter of the pixels round it have its very value', () => {
+    const { catalogue, recipe, cache, pictures } = creature(SOUND, { eyes: 4 });
+    const k = partAt(recipe, 'eyes', 0);
+    const head = partAt(recipe, 'head', 0) + LABEL_BASE;
+    const { top, bottom, finished } = pictures('faint');
+    const lidOf = (picture: Uint8Array): number | undefined => partViews(recipe, 'faint', catalogue, top, bottom, picture, cache).find((v) => v.k === k)!.lid;
+    // the lid (4 pixels of the eye's value) on the head (another value): by value alone it is seen
+    expect(lidOf(finished)).toBeGreaterThanOrEqual(LID_CONTRAST);
+    // the same picture with the head shown in the lid's own value: nothing tells the lid from the head
+    const lidValue = finished[[...top.pixels.keys()].find((i) => top.pixels[i] === k + LABEL_BASE)!]!;
+    expect(lidOf(Uint8Array.from(finished, (v, i) => (top.pixels[i] === head ? lidValue : v)))).toBe(0);
+    // an open pose has no lid to measure, and neither has a call without the finished picture
+    const rest = pictures('rest');
+    expect(partViews(recipe, 'rest', catalogue, rest.top, rest.bottom, rest.finished, cache).find((v) => v.k === k)!.lid).toBeUndefined();
+    expect(partViews(recipe, 'faint', catalogue, top, bottom, undefined, cache).find((v) => v.k === k)!.lid).toBeUndefined();
+  });
+
+  it('a closed eye unseen, named species: measured in the species\' own colours, a lid close to the face is found and a dark one is not', () => {
+    // the test bird's head is value 6 of its accent ramp (palette colour 6, 3a7bd9). It gets a closed frame, shown when faint.
+    const shut = (lidValue: string, under: string): string => planted('pose faint\nentry torso 0 rest 0 2\nentry head 0 rest 0 1', 'pose faint\nentry torso 0 rest 0 2\nentry head 0 rest 0 1\nentry eyes 0 shut 0 0',
+      planted('part avian/eyes/testbird/medium/v0\n', `part avian/eyes/testbird/medium/v0\nframe shut anchor=0,1\n..\n${lidValue.repeat(2)}\n`,
+        planted('ramp testbird-under 9 10 11 12', `colour 200 3a7bd8\ncolour 201 101018\nramp testbird-under ${under}`, SPECIES)));
+    const bird = (r: PackReport) => r.unseenLids.filter((l) => l.genome['species'] === 'testbird');
+    // the lid in a blue a hair off the head's
+    const close = checkSpecies(shut('9', '200 200 200 200'));
+    expect(bird(close).map((l) => `${l.partId} ${l.pose}`)).toEqual(['avian/eyes/testbird/medium/v0 faint']);
+    expect(bird(close)[0]!.contrast).toBeLessThan(5);
+    expect(linesOf(close, 'info: closed eye unseen avian/eyes/testbird/medium/v0 (eye 0) on avian/testbird/medium in 1 creature poses (poses: faint), e.g. species testbird pose faint: its clearest mark differs by ')).toHaveLength(1);
+    // the same lid, the same pixel value, in a near-black: seen
+    expect(bird(checkSpecies(shut('9', '201 201 201 201')))).toEqual([]);
+  });
+
+  it('pose spurs: five bristles on the back in strike that rest has not are found; four are not, nor bristles that rest has too', () => {
+    const attach = (dy: number): string => `attach=head:31,${1 + dy},tail:1,${1 + dy},back:16,${-1 + dy},${[1, 9, 17, 25].map((x, i) => `far${i}:${x},${9 + dy}`).join(',')},${[5, 13, 21, 29].map((x, i) => `near${i}:${x},${9 + dy}`).join(',')}`;
+    const body = [...Array.from({ length: 9 }, () => '2'.repeat(33)), '1'.repeat(33)].join('\n');
+    const bristled = (n: number): string => `frame bristled anchor=0,1 ${attach(1)}\n${Array.from({ length: 33 }, (_, x) => (x % 2 === 1 && x < 2 * n ? '2' : '.')).join('')}\n${body}`;
+    const torso = 'quadruped/torso/sturdy/medium/v0';
+    const striking = (n: number): string => planted('pose strike contact=82,26\nentry torso 0 rest 1 0', 'pose strike contact=82,26\nentry torso 0 bristled 1 0', withFrame(torso, bristled(n)));
+    const r = checkPack(striking(SPUR_EXCESS));
+    expect(linesOf(r, 'error:')).toEqual([]);
+    expect(found(r)).toEqual({ ...NOTHING, spurs: r.poseSpurs.length });
+    expect(r.poseSpurs.length).toBeGreaterThan(0);
+    expect(posesOf(r.poseSpurs)).toEqual(['strike']);
+    expect(new Set(r.poseSpurs.map((s) => s.spurs - s.rest))).toEqual(new Set([5]));
+    expect(linesOf(r, 'info: pose spurs')).toHaveLength(1);
+    expect(linesOf(r, 'info: pose spurs')[0]).toMatch(/^info: pose spurs on quadruped\/sturdy\/medium in \d+ creature poses \(poses: strike\), e\.g\. .* pose strike: \d+ single pixels stand out of its outline, \d+ at rest$/);
+    // one fewer is under the count that lists a pose
+    expect(found(checkPack(striking(SPUR_EXCESS - 1)))).toEqual(NOTHING);
+    // bristles on a leg are not counted (a claw, a toe, a feather of a wing are a limb's own): five on far leg 0 in strike
+    const leg = `frame bristly anchor=1,0\n${Array.from({ length: 12 }, (_, y) => (y >= 2 && y % 2 === 0 ? '2222' : '.222')).join('\n')}`;
+    expect(found(checkPack(inStrike('entry farLimbs 0 bristly 0 0', withFrame('quadruped/farLimbs/leg/medium/v0', leg))))).toEqual(NOTHING);
+    // honest spurs: eight bristles on the crown in the head's one frame, so in every pose, rest included
+    const crown = planted('frame rest anchor=0,0 attach=eye0:1,1,eye1:6,1,eye2:11,1,eye3:16,1,eye4:1,6,eye5:6,6,eye6:11,6,eye7:16,6\n',
+      `frame rest anchor=0,1 attach=eye0:1,2,eye1:6,2,eye2:11,2,eye3:16,2,eye4:1,7,eye5:6,7,eye6:11,7,eye7:16,7\n${'.6'.repeat(8)}.....\n`, SOUND);
+    const honest = checkPack(crown);
+    expect(linesOf(honest, 'error:')).toEqual([]);
+    expect(found(honest)).toEqual(NOTHING);
+    // and the strike's five more on the back are still found on such a creature
+    const both = checkPack(planted('pose strike contact=82,26\nentry torso 0 rest 1 0', 'pose strike contact=82,26\nentry torso 0 bristled 1 0', withFrame(torso, bristled(SPUR_EXCESS), crown)));
+    expect(posesOf(both.poseSpurs)).toEqual(['strike']);
+    expect(Math.min(...both.poseSpurs.map((s) => s.rest))).toBeGreaterThanOrEqual(SPUR_EXCESS);
+  });
+
+  it('crossed limbs: a far leg drawn across under a near leg in the same shade is found, in that pose only; shaded apart it is not', () => {
+    // far leg 0 in strike: a bar 12 wide and 3 tall, three rows under the torso, that near leg 0 stands across
+    const bar = (value: string): string => `frame across anchor=4,0\n${[...Array.from({ length: 3 }, () => '.'.repeat(12)), ...Array.from({ length: 3 }, () => value.repeat(12))].join('\n')}`;
+    const crossing = (value: string): string => inStrike('entry farLimbs 0 across 0 0', withFrame('quadruped/farLimbs/leg/medium/v0', bar(value)));
+    const r = checkPack(crossing('3'));
+    expect(linesOf(r, 'error:')).toEqual([]);
+    expect(found(r)).toEqual({ ...NOTHING, crossed: r.crossedLimbs.length });
+    expect(r.crossedLimbs.length).toBeGreaterThan(0);
+    expect(posesOf(r.crossedLimbs)).toEqual(['strike']);
+    // the bar's two top rows are the near leg's colour on both sides of it; its bottom row is shaded
+    expect(new Set(r.crossedLimbs.map((c) => `${c.slot} ${c.index} under ${c.withSlot} ${c.withIndex}: ${c.pieces} pieces, ${c.edge} places`))).toEqual(new Set(['farLimbs 0 under nearLimbs 0: 2 pieces, 6 places']));
+    expect(r.crossedLimbs.every((c) => c.same >= 2 && c.same <= 4)).toBe(true);
+    expect(r.crossedLimbs.some((c) => c.same === 4)).toBe(true);
+    expect(linesOf(r, 'info: crossed limbs')).toHaveLength(1);
+    expect(linesOf(r, 'info: crossed limbs')[0]).toMatch(/^info: crossed limbs farLimbs 0 under nearLimbs 0 on quadruped\/sturdy\/medium in \d+ creature poses \(poses: strike\), e\.g\. .* pose strike: farLimbs 0 shows as 2 pieces, edge to edge with nearLimbs 0 at 6 places, \d of them in one colour$/);
+    // the same crossing with the far leg in another colour ramp (the underside's): the two can be told apart, and it is not listed
+    expect(found(checkPack(crossing('a')))).toEqual(NOTHING);
+  });
+
+  it('every pose measure is information: none fails a pack; raised for one call, each fails it or warns', () => {
+    const faults: Record<string, string> = {
+      undrawnPart: inStrike('entry nearLimbs 0 stub 0 0', withFrame('quadruped/nearLimbs/leg/medium/v0', 'frame stub anchor=1,0\n.3..')),
+      lidMissing: withTwoEyes(twoEyes(['.........', '.........', 'dddd.....', '.........'])),
+      lidAcross: withTwoEyes(twoEyes(['.........', '.........', 'ddddddddd', '.........'])),
+    };
+    for (const [check, text] of Object.entries(faults)) {
+      const asWritten = checkPack(text);
+      expect(asWritten.ok, check).toBe(true);
+      expect(formatReport(asWritten).split('\n')[0], check).toBe('check-pack: OK');
+      expect(linesOf(asWritten, 'warning:'), check).toEqual([]);
+      const raised = checkPack(text, { countLevels: { [check]: 'error' } });
+      expect(raised.ok, check).toBe(false);
+      expect(linesOf(raised, 'error: ').length, check).toBeGreaterThan(0);
+      const warned = checkPack(text, { countLevels: { [check]: 'warning' } });
+      expect(warned.ok, check).toBe(true);
+      expect(linesOf(warned, 'warning: ').length, check).toBeGreaterThan(0);
+    }
+    expect(checkPack(SOUND, { countLevels: { undrawnPart: 'error', lidMissing: 'error', lidAcross: 'error', lidUnseen: 'error', poseSpurs: 'error', crossedLimbs: 'error' } }).ok).toBe(true);
+  });
+});
+
+describe('the counting checks, where the first tests left a rule unheld', () => {
+  it('a far wing covered while the creature stands is an error, as a near limb is', () => {
+    // the test bird's far wing hung lower and to the left: four columns and two rows of it show beside the near wing, above the body
+    const sound = checkSpecies(SPECIES);
+    expect(sound.coveredLimbs).toEqual([]);
+    expect(sound.ok).toBe(true);
+    const r = checkSpecies(planted('part avian/farWings/testbird/medium/v0\nframe rest anchor=6,7', 'part avian/farWings/testbird/medium/v0\nframe rest anchor=6,5', SPECIES));
+    expect(r.hidden).toEqual([]);
+    expect(new Set(r.coveredLimbs.map((l) => `${l.slot} ${l.index} reach ${l.reach} of ${l.needed}, shows ${l.shown} of ${l.drawn}`))).toEqual(new Set(['farWings 0 reach 4 of 5, shows 8 of 80']));
+    expect(posesOf(r.coveredLimbs)).toEqual(POSES);
+    expect(r.ok).toBe(false);
+    const errors = linesOf(r, 'error: ');
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^error: covered limb \(near or wing, standing\) farWings 0 \(avian\/farWings\/testbird\/medium\/v0\) on avian\/testbird\/medium in 5 creature poses \(poses: rest, approach, windup, strike, recover\), e\.g\. /);
+    expect(STANDING.every((pose) => r.coveredLimbs.some((l) => l.pose === pose))).toBe(true);
+    expect(linesOf(r, 'info: covered limb farWings 0 (avian/farWings/testbird/medium/v0) on avian/testbird/medium in 2 creature poses (poses: hit, faint)')).toHaveLength(1);
+  });
+
+  it('a head feature can sink as a back part can: a crest laid into the head when faint is found', () => {
+    // a crest of 16 pixels standing clear above the head; when faint it is drawn five rows lower, inside the head, in the head's own ramp
+    const crest = planted('part avian/headFeature/testbird/medium/v0\nframe rest anchor=1,2\n888\n888\n888', 'part avian/headFeature/testbird/medium/v0\nframe rest anchor=1,3\n8888\n8888\n8888\n8888', SPECIES);
+    expect(checkSpecies(crest).sunkFeatures).toEqual([]);
+    const r = checkSpecies(planted('pose faint\nentry torso 0 rest 0 2\nentry head 0 rest 0 1', 'pose faint\nentry torso 0 rest 0 2\nentry head 0 rest 0 1\nentry headFeature 0 rest 0 5', crest));
+    expect(r.hidden).toEqual([]);
+    expect(r.sunkFeatures.map((f) => `${f.slot} ${f.index} ${f.partId} ${f.pose}: stands ${f.stands}, ${f.rest} at rest`)).toEqual(['headFeature 0 avian/headFeature/testbird/medium/v0 faint: stands 0, 16 at rest']);
+  });
+
+  it('a feature sunk in a standing pose is found there: the check reads every pose, not the faint one alone', () => {
+    const r = checkPack(inStrike('entry back 0 rest 0 8'));
+    expect(r.hidden).toEqual([]);
+    expect(found(r)).toEqual({ ...NOTHING, sunk: r.sunkFeatures.length });
+    expect(posesOf(r.sunkFeatures)).toEqual(['strike']);
+    expect(new Set(r.sunkFeatures.map((f) => `${f.slot} ${f.pose}: stands ${f.stands}, ${f.rest} at rest`))).toEqual(new Set(['back strike: stands 0, 30 at rest']));
+  });
+
+  it('pixels of an eye frame joined at a corner are one piece: a lid drawn as a diagonal is one lid', () => {
+    const { catalogue, recipe, cache, pictures } = creature(withTwoEyes(twoEyes(['d........', '.d.......', '..d......', '...d.....'])));
+    const k = partAt(recipe, 'eyes', 0);
+    expect(recipe.parts[k]!.partId).toBe(TWO_EYES);
+    const { top, bottom, finished } = pictures('faint');
+    const view = partViews(recipe, 'faint', catalogue, top, bottom, finished, cache).find((v) => v.k === k)!;
+    expect(view.pieces).toEqual([{ drawn: 4, shown: 4 }]);
+    expect([view.lids, view.lidSide]).toEqual([1, 4]);
+  });
+
+  it('where a two-eye frame lands is read for each pose and each head shift, though one cache serves them all', () => {
+    const { catalogue, recipe, cache, pictures } = creature(withTwoEyes(twoEyes()));
+    const k = partAt(recipe, 'eyes', 0);
+    const whole = [{ drawn: 16, shown: 16 }, { drawn: 16, shown: 16 }];
+    const pieces = (pose: string, of: Recipe): PartView['pieces'] => { const p = pictures(pose, of); return partViews(of, pose, catalogue, p.top, p.bottom, p.finished, cache).find((v) => v.k === k)!.pieces; };
+    // rest, then hit: the torso, and the head and eyes on it, are drawn a row lower
+    expect(pieces('rest', recipe)).toEqual(whole);
+    expect(pieces('hit', recipe)).toEqual(whole);
+    expect(pieces('approach', recipe)).toEqual(whole);
+    // the head shifted by its seeded shift: the eyes go with it
+    for (const head of [[1, 0], [0, 1], [-1, -1]] as const) expect(pieces('rest', { ...recipe, shift: { head, tail: [0, 0] } }), String(head)).toEqual(whole);
+    expect(pieces('rest', recipe)).toEqual(whole);
+  });
+});

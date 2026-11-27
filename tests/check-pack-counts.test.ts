@@ -59,10 +59,10 @@ const partAt = (recipe: Recipe, slot: string, index: number): number => recipe.p
 
 /** A limb's view written by hand: `reach` of `span` showing, touching the parts of `touch` (part number to places). */
 const limb = (k: number, slot: string, reach: number, span: number, touch: [number, number][] = []): PartView =>
-  ({ k, slot, index: k, partId: `p${k}`, frame: 'rest', drawn: span * 3, span, shown: reach * 3, clear: reach, reach, touch: new Map(touch) });
+  ({ k, slot, index: k, partId: `p${k}`, frame: 'rest', drawn: span * 3, span, shown: reach * 3, reach, touch: new Map(touch) });
 /** An eye's view written by hand, from its pieces as [shown, drawn]. */
 const eye = (k: number, pieces: [number, number][]): PartView =>
-  ({ k, slot: 'eyes', index: k, partId: `p${k}`, frame: 'rest', drawn: pieces.reduce((n, p) => n + p[1], 0), span: 4, shown: pieces.reduce((n, p) => n + p[0], 0), clear: 0, pieces: pieces.map(([shown, drawn]) => ({ shown, drawn })) });
+  ({ k, slot: 'eyes', index: k, partId: `p${k}`, frame: 'rest', drawn: pieces.reduce((n, p) => n + p[1], 0), span: 4, shown: pieces.reduce((n, p) => n + p[0], 0), pieces: pieces.map(([shown, drawn]) => ({ shown, drawn })) });
 
 describe('silhouetteTips: the separate tips a player can count on a silhouette', () => {
   it('counts each prong of a comb, at any number of prongs', () => {
@@ -381,7 +381,7 @@ describe('checkPack counts eyes and limbs in every pose', () => {
       expect(new Set(r.fewerTips.map((t) => `${t.scaffold} ${t.pose}: ${t.tips} of ${t.rest}, ${t.allTips} of ${t.allRest}`))).toEqual(new Set(['radial/anemone/medium strike: 4 of 5, 4 of 5']));
       expect(linesOf(r, 'info: fewer limb tips')).toHaveLength(1);
       // one line of counts, whatever the number of scaffolds: a silhouette says that tips went, not which limb
-    expect(linesOf(r, 'info: fewer limb tips')[0]).toBe(`info: fewer limb tips than rest in ${r.fewerTips.length} creature poses on 1 scaffolds: radial/anemone/medium ${r.fewerTips.length} (strike)`);
+      expect(linesOf(r, 'info: fewer limb tips')[0]).toBe(`info: fewer limb tips than rest in ${r.fewerTips.length} creature poses on 1 scaffolds: radial/anemone/medium ${r.fewerTips.length} (strike)`);
     });
 
     it('an arm that draws shorter is still an arm; one shorter than two thirds of the least length is lost', () => {
@@ -457,6 +457,6 @@ describe('checkPack counts eyes and limbs in every pose', () => {
     expect(checkPack(SOUND, { countLevels: { coveredEye: 'error', coveredNearLimb: 'error', coveredLimb: 'error', mergedLimbs: 'error', fewerTips: 'error', sunkFeature: 'error' } }).ok).toBe(true);
     // a misspelt level or check is refused, never read as information
     expect(() => checkPack(SOUND, { countLevels: { coveredEye: 'eror' as 'error' } })).toThrow(new RangeError("countLevels: no level 'eror' for coveredEye (error, warning, info)"));
-    expect(() => checkPack(SOUND, { countLevels: { coveredEyes: 'error' } as Record<string, 'error'> })).toThrow(/^countLevels: no counting check 'coveredEyes' \(coveredEye, coveredNearLimb, coveredLimb, mergedLimbs, fewerTips, sunkFeature\)$/);
+    expect(() => checkPack(SOUND, { countLevels: { coveredEyes: 'error' } as Record<string, 'error'> })).toThrow(/^countLevels: no counting check 'coveredEyes' \(coveredEye, coveredNearLimb, coveredLimb, mergedLimbs, fewerTips, sunkFeature, undrawnPart, lidMissing, lidAcross, lidUnseen, poseSpurs, crossedLimbs\)$/);
   });
 });

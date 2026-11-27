@@ -82,6 +82,63 @@ export interface SunkFeature extends CheckedCreature {
   stands: number;
   rest: number;
 }
+/** A limb or an eye a pose does not draw: a limb whose frame draws under a quarter of its rest frame's pixels, or an eye part that in an open-eyed pose draws fewer eyes than at rest. */
+export interface UndrawnPart extends CheckedCreature {
+  slot: string;
+  index: number;
+  partId: string;
+  /** The name of the frame shown in the pose. */
+  frame: string;
+  /** The pixels that frame draws, and the pixels the rest frame draws. */
+  drawn: number;
+  restDrawn: number;
+  /** An eye part: the eyes the frame draws and the eyes the rest frame draws (pieces with at least a quarter of the pixels of the rest frame's largest). */
+  eyes?: number;
+  restEyes?: number;
+}
+/** An eye part that when shut (the faint pose) draws fewer lid marks than it has eyes at rest. Listed as a lid across when its longest mark is as long as the eyes at rest are spread, less a pixel; else as a missing lid. */
+export interface ClosedEyeLids extends CheckedCreature {
+  slot: string;
+  index: number;
+  partId: string;
+  frame: string;
+  lids: number;
+  restEyes: number;
+  /** The longer side of the box round the longest lid mark, and of the box round all the eyes at rest. */
+  lidSide: number;
+  restSide: number;
+  /** All the frame draws: its pixels, and its separate pieces of any size. */
+  drawn: number;
+  framePieces: number;
+}
+/** An eye part whose closed eye shows no mark that differs enough from the pixels round it in the finished picture. */
+export interface UnseenLid extends CheckedCreature {
+  slot: string;
+  index: number;
+  partId: string;
+  frame: string;
+  /** The contrast of its clearest mark (lidContrast), rounded down, and the least that is seen (LID_CONTRAST). */
+  contrast: number;
+  needed: number;
+}
+/** A pose whose finished picture shows SPUR_EXCESS or more single-pixel outline spurs above rest's count (outlineSpurs, limbs and eyes left out). */
+export interface PoseSpurs extends CheckedCreature {
+  spurs: number;
+  rest: number;
+}
+/** A one-piece limb that shows as two or more pieces with another limb of its sort lying over it, the edge between them in one colour at two places or more. */
+export interface CrossedLimbs extends CheckedCreature {
+  slot: string;
+  index: number;
+  partId: string;
+  withSlot: string;
+  withIndex: number;
+  /** The separate pieces of the limb that show. */
+  pieces: number;
+  /** Pixel pairs, one of each limb, edge to edge; and those of one value in the finished picture. */
+  edge: number;
+  same: number;
+}
 /** What one eye, limb or feature part shows in a picture (partViews). */
 export interface PartView {
   /** The part's place in the recipe. */
@@ -94,15 +151,29 @@ export interface PartView {
   drawn: number;
   span: number;
   shown: number;
-  /** Pixels of it where no other part is drawn (0 without the `bottom` picture). */
-  clear: number;
-  /** A feature: the pixels it stands out by: clear ones, and with the finished picture those in a colour ramp no part beside it shows. */
+  /** A feature: the pixels it stands out by: those where no other part is drawn (with the `bottom` picture), and with the finished picture those in a colour ramp no part beside it shows. */
   stands?: number;
   /** A limb: the length of its largest showing piece, and the places it touches each other limb (by part number). */
   reach?: number;
   touch?: Map<number, number>;
   /** An eye: each separate piece of its frame. */
   pieces?: { drawn: number; shown: number }[];
+  /** An eye or a limb whose part holds a rest frame: the pixels that frame draws. */
+  restDrawn?: number | undefined;
+  /** An eye, against its rest frame: whether the pose is the one its eyes are shut in; the eyes this frame and the rest frame draw; the lid marks this frame draws; the longer side of the longest lid mark and of the box round the eyes at rest. */
+  shut?: boolean;
+  eyes?: number;
+  restEyes?: number;
+  lids?: number;
+  lidSide?: number;
+  restSide?: number;
+  framePieces?: number;
+  /** An eye when shut, with a finished picture: how clearly its closed eye shows (lidContrast). */
+  lid?: number;
+  /** A limb: its separate showing pieces; whether its frame draws one piece; and each other limb beside it (by part number): the showing pieces it lies beside, the pixel pairs edge to edge, those in one colour, and the pixels where that limb is seen and this one lies undermost (null without the `bottom` picture). */
+  shows?: number;
+  oneFrame?: boolean;
+  across?: Map<number, { pieces: number; edge: number; same: number; over: number | null }>;
 }
 export interface PackSummary {
   parts: number;
@@ -156,6 +227,13 @@ export interface PackReport {
   mergedLimbs: MergedLimbs[];
   fewerTips: FewerTips[];
   sunkFeatures: SunkFeature[];
+  /** The pose measures (MEASURED says what each measures, `countLevels` its level): limbs and eyes a pose does not draw, closed eyes with fewer lids than eyes (missing, or one lid across), closed eyes not seen, poses with outline spurs rest lacks, limbs crossing in one colour. */
+  undrawnParts: UndrawnPart[];
+  missingLids: ClosedEyeLids[];
+  acrossLids: ClosedEyeLids[];
+  unseenLids: UnseenLid[];
+  poseSpurs: PoseSpurs[];
+  crossedLimbs: CrossedLimbs[];
   /** What the counting checks measured: pictures (each sampled creature pose at its own shift), the eyes in them (each piece of each eye part), the limb parts, the head features and back parts, and the silhouettes of bodies that draw their own limbs. */
   counted: { pictures: number; eyes: number; limbs: number; features: number; silhouettes: number };
   /** The level each counting check's findings were reported at: COUNT_LEVELS, with the `countLevels` option over it. */
@@ -209,18 +287,34 @@ export const HIDDEN_MIN: number;
 /** The least length that reads as a limb, in pixels of the small canvas; times the tier's scale (1, 2, 3, 5) at each tier. */
 export const LIMB_REACH: number;
 /** A counting check, and the level its findings are reported at: `error` fails the pack, `warning` and `info` never do. coveredNearLimb: a near limb or a wing covered in rest, approach, windup, strike or recover; coveredLimb: every other covered limb. */
-export type CountCheck = 'coveredEye' | 'coveredNearLimb' | 'coveredLimb' | 'mergedLimbs' | 'fewerTips' | 'sunkFeature';
+export type CountCheck = 'coveredEye' | 'coveredNearLimb' | 'coveredLimb' | 'mergedLimbs' | 'fewerTips' | 'sunkFeature'
+  | 'undrawnPart' | 'lidMissing' | 'lidAcross' | 'lidUnseen' | 'poseSpurs' | 'crossedLimbs';
 export type CountLevel = 'error' | 'warning' | 'info';
 /** The level of each counting check's findings. */
 export const COUNT_LEVELS: Readonly<Record<CountCheck, CountLevel>>;
-/** What each eye, limb and feature part of a recipe shows in its label picture `top` (numberedCopy, every part as 'label'); `bottom` the same stacked in reverse, `finished` the finished picture's pixels. */
-export function partViews(recipe: Recipe, pose: string, catalogue: Catalogue, top: { w: number; h: number; pixels: Uint8Array }, bottom?: Uint8Array, finished?: Uint8Array, cache?: Map<string, Part>): PartView[];
-/** What the part counting checks find in one picture's views at a tier: covered eyes (by piece), covered limbs, merged limbs. */
+/** What each eye, limb and feature part of a recipe shows in its label picture `top` (numberedCopy, every part as 'label'); `bottom` the same stacked in reverse, `finished` the finished picture's pixels; `differ`, how two pixel values of the finished picture differ (a closed eye is measured by it; by value alone when not given). */
+export function partViews(recipe: Recipe, pose: string, catalogue: Catalogue, top: { w: number; h: number; pixels: Uint8Array }, bottom?: Uint8Array, finished?: Uint8Array, cache?: Map<string, Part>, differ?: (a: number, b: number) => number): PartView[];
+/** What the part counting checks find in one picture's views at a tier: covered eyes (by piece), covered limbs, merged limbs; and the pose measures: undrawn limbs and eyes, closed eyes with too few lids (missing, or one across), closed eyes unseen, crossed limbs. */
 export function countFindings(views: readonly PartView[], tier: string): {
   eyes: { partId: string; index: number; piece: number; pieces: number; shown: number; drawn: number; needed: number }[];
   limbs: { slot: string; index: number; partId: string; reach: number; needed: number; shown: number; drawn: number }[];
   merged: { slot: string; index: number; partId: string; withSlot: string; withIndex: number; touch: number; reach: number }[];
+  undrawn: { slot: string; index: number; partId: string; frame: string; drawn: number; restDrawn: number; eyes?: number; restEyes?: number }[];
+  lidMissing: { slot: string; index: number; partId: string; frame: string; lids: number; restEyes: number; lidSide: number; restSide: number; drawn: number; framePieces: number }[];
+  lidAcross: { slot: string; index: number; partId: string; frame: string; lids: number; restEyes: number; lidSide: number; restSide: number; drawn: number; framePieces: number }[];
+  lidUnseen: { slot: string; index: number; partId: string; frame: string; contrast: number; needed: number }[];
+  crossed: { slot: string; index: number; partId: string; withSlot: string; withIndex: number; pieces: number; edge: number; same: number }[];
 };
+/** The least contrast (lidContrast) at which a closed eye is taken as seen. */
+export const LID_CONTRAST: number;
+/** How clearly a closed eye shows: the best contrast of its marks (pixels `own` of the finished picture, of one value, joined), each against the drawn pixels within two of it by `differ`, a quarter of the way up from the least. */
+export function lidContrast(own: readonly number[], w: number, h: number, finished: Uint8Array, differ: (a: number, b: number) => number): number;
+/** How many more outline spurs than rest list a pose. */
+export const SPUR_EXCESS: number;
+/** The single pixels standing out of a finished picture's outline, on the parts `counts(label)` allows (`top` is the label picture). */
+export function outlineSpurs(top: { w: number; h: number; pixels: Uint8Array }, finished: Uint8Array, counts?: (label: number) => boolean): number;
+/** What the pose measures measure, as the `measured:` line prints it. */
+export const MEASURED: string;
 /** The poses that show fewer limb tips than rest by both counts (tips at least `least` long, and all the tips given), from each pose's tip lengths. */
 export function fewerTipPoses(lengthsByPose: ReadonlyMap<string, readonly number[]>, least: number): { pose: string; tips: number; rest: number; allTips: number; allRest: number }[];
 /** The families whose bodies draw their own limbs: the only ones whose silhouette tips are counted. */
