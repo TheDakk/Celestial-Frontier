@@ -48,6 +48,16 @@ describe('checkSceneKit', () => {
     expect(formatSceneReport(report).split('\n').slice(0, 2)).toEqual(['check-scene: FAILED', `error: ${problems[0]}`]);
   });
 
+  it('a scene with a hole in it is reported: every pixel of both cuts is drawn, whichever alternates a world picks', () => {
+    // The land route's sky no longer repeats: it is one strip 16 wide.
+    const report = checkSceneKit(planted('layer sky line=399 repeat=1', 'layer sky line=399 repeat=0'));
+    expect(report.parseError).toBeNull();
+    expect(report.ok).toBe(false);
+    expect(report.problems).toHaveLength(2);
+    expect(report.problems[0]).toMatch(/^route land wide: \d+ empty pixels \(world seed 1\)$/);
+    expect(report.problems[1]).toMatch(/^route land tall: \d+ empty pixels \(world seed 1\)$/);
+  });
+
   it('a place only the wide cut shows is no fault', () => {
     // flora2 of the land route stands at 520: outside the tall cut (174 to 465) and inside the wide one (80 to 559).
     expect(checkSceneKit(KIT).problems).toEqual([]);

@@ -27,8 +27,11 @@ registerHooks({
   },
 });
 
-const { parseSceneKit, CUT_SIZE, SCENE_STAGES, SCENE_WIDTH } = await import('@cf/art-scene');
+const { parseSceneKit, composeScene, CUT_SIZE, SCENE_STAGES, SCENE_WIDTH } = await import('@cf/art-scene');
 const { BIOME_PROFILE_KEYS_V1 } = await import('@cf/domain-biome-profile');
+
+/** The world seeds each route is composed for, in both stages, to look for a pixel no layer draws. */
+export const HOLE_SEEDS = Object.freeze({ first: 1, last: 12 });
 
 /** Whether a text is a scenery kit: its first line that is neither blank nor a comment starts with the word `scene`. */
 export function isSceneKitText(text) {
@@ -43,7 +46,8 @@ export function isSceneKitText(text) {
 /**
  * The faults of a kit, each as one line; `ok` only when there is none. A kit that does not parse has only its parse
  * error. Otherwise: a biome the game does not have; a ramp no layer and no water band draws in; a place (slot) that
- * neither cut shows; an alternate with no drawn pixel.
+ * neither cut shows; an alternate with no drawn pixel; a route whose scene, composed for the worlds of HOLE_SEEDS in
+ * either stage, has a pixel no layer draws.
  */
 export function checkSceneKit(text) {
   let kit;
@@ -81,6 +85,18 @@ export function checkSceneKit(text) {
   }
   for (const ramp of kit.ramps) if (!used.has(ramp.name)) problems.push(`ramp ${ramp.name}: no layer and no water band draws in it`);
   problems.push(...routeProblems);
+  // Composed as the game composes it, for the worlds of HOLE_SEEDS: the first world whose scene has an undrawn pixel is named.
+  for (const route of kit.routes) {
+    for (const stage of SCENE_STAGES) {
+      for (let worldSeed = HOLE_SEEDS.first; worldSeed <= HOLE_SEEDS.last; worldSeed++) {
+        const { buffer } = composeScene(kit, { worldSeed, regionKey: kit.biome, route: route.route, stage, light: 'day', flora: [] });
+        const empty = buffer.pixels.reduce((count, v) => count + (v === 0 ? 1 : 0), 0);
+        if (empty === 0) continue;
+        problems.push(`route ${route.route} ${stage}: ${empty} empty pixels (world seed ${worldSeed})`);
+        break;
+      }
+    }
+  }
   return {
     ok: problems.length === 0, parseError: null, problems,
     summary: { biome: kit.biome, height: kit.height, routes: kit.routes.map((r) => r.route), layers, alternates, ramps: kit.ramps.length, slots },
