@@ -32,4 +32,9 @@ export function testSpeciesCatalogue(): Catalogue {
   cachedSpecies ??= parseCatalogueText(`${testPartsText()}\n${testSpeciesPackText()}`);
   return cachedSpecies;
 }
+/**
+ * The counts pack's text (counts.txt), a catalogue of its own: one four-legged body and one radial body at the medium
+ * tier, drawn so that every eye and every limb can be counted in every pose (the pack checker's counting checks).
+ */
+export const testCountsPackText = (): string => read('./counts.txt');
 export const testInterfaceSheetText = (): string => read('./interface.txt');

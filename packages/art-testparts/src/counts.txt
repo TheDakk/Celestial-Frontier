@@ -1,0 +1,187 @@
+# The counts pack: plain blocks and bars, test inputs only, not game art. A catalogue of its own (it parses alone).
+# One four-legged body and one radial body at the medium tier, drawn so that every eye and every limb can be counted in
+# every pose: the pack checker's counting checks find nothing in it, and tests/check-pack-counts.test.ts plants each
+# fault they must find.
+# sturdy: a torso 33 wide with eight leg places, far and near in turn, one empty column between neighbours; legs 3 wide
+#   and 12 tall that hang from its bottom row (a near leg's foot is one pixel wider, and touches the far leg beside it
+#   at that one place: neighbours that touch, and are still two legs); a head with eight eye places, one empty column and row between
+#   neighbours; an eye of 16 pixels with a closed frame (its lid, 4 pixels), shown when faint.
+# anemone (radial, no head, no eye, no limb part): one torso that draws its own five arms, a comb of five prongs.
+palette
+colour 0 000000
+colour 1 445566
+ramp iris0 0 1 1 1
+ramp iris1 0 0 1 1
+ramp iris2 0 0 0 1
+ramp iris3 1 1 1 1
+ramp iris4 1 0 0 0
+ramp iris5 1 1 0 0
+ramp iris6 1 1 1 0
+ramp iris7 0 1 0 1
+ramp iris8 1 0 1 0
+ramp iris9 0 1 1 0
+ramp iris10 1 0 0 1
+outline 0
+eye 1
+eyeHighlight 1
+glow 1
+
+part quadruped/torso/sturdy/medium/v0
+frame rest anchor=0,0 attach=head:31,1,tail:1,1,back:16,-1,far0:1,9,far1:9,9,far2:17,9,far3:25,9,near0:5,9,near1:13,9,near2:21,9,near3:29,9
+222222222222222222222222222222222
+222222222222222222222222222222222
+222222222222222222222222222222222
+222222222222222222222222222222222
+222222222222222222222222222222222
+222222222222222222222222222222222
+222222222222222222222222222222222
+222222222222222222222222222222222
+222222222222222222222222222222222
+111111111111111111111111111111111
+
+part quadruped/head/h0/medium/v0
+frame rest anchor=0,0 attach=eye0:1,1,eye1:6,1,eye2:11,1,eye3:16,1,eye4:1,6,eye5:6,6,eye6:11,6,eye7:16,6
+666666666666666666666
+666666666666666666666
+666666666666666666666
+666666666666666666666
+666666666666666666666
+666666666666666666666
+666666666666666666666
+666666666666666666666
+666666666666666666666
+666666666666666666666
+555555555555555555555
+
+part quadruped/tail/t1/medium/v0
+frame rest anchor=4,0
+22222
+11111
+
+part quadruped/tail/t0/medium/v0
+frame rest anchor=4,0
+222222
+111111
+
+part quadruped/farLimbs/leg/medium/v0
+frame rest anchor=0,0
+222
+222
+222
+222
+222
+222
+222
+222
+222
+222
+222
+111
+
+part quadruped/nearLimbs/leg/medium/v0
+frame rest anchor=1,0
+.333
+.333
+.333
+.333
+.333
+.333
+.333
+.333
+.333
+.333
+.333
+1111
+
+part quadruped/eyes/eye/medium/v0
+frame rest anchor=0,0
+dddd
+dedd
+dddd
+dddd
+frame closed anchor=0,0
+....
+....
+dddd
+....
+
+part quadruped/eyes/pit/medium/v0
+frame rest anchor=0,0
+dddd
+dddd
+dddd
+dddd
+frame closed anchor=0,0
+....
+....
+dddd
+....
+
+part quadruped/torso/fallback/medium/v0
+frame rest anchor=1,1
+222
+222
+
+scaffold quadruped/sturdy/medium origin=28,24
+pose rest
+pose approach
+entry torso 0 rest 1 0
+pose windup
+entry torso 0 rest -1 0
+pose strike contact=82,26
+entry torso 0 rest 1 0
+pose recover
+pose hit
+entry torso 0 rest 0 1
+pose faint
+entry torso 0 rest 0 2
+entry eyes 0 closed 0 0
+entry eyes 1 closed 0 0
+entry eyes 2 closed 0 0
+entry eyes 3 closed 0 0
+entry eyes 4 closed 0 0
+entry eyes 5 closed 0 0
+entry eyes 6 closed 0 0
+entry eyes 7 closed 0 0
+
+fallback quadruped quadruped/torso/fallback/medium/v0
+
+part radial/torso/anemone/medium/v0
+frame rest anchor=11,8
+222..222..222..222..222
+222..222..222..222..222
+222..222..222..222..222
+222..222..222..222..222
+222..222..222..222..222
+222..222..222..222..222
+222..222..222..222..222
+222..222..222..222..222
+222..222..222..222..222
+222..222..222..222..222
+22222222222222222222222
+22222222222222222222222
+22222222222222222222222
+22222222222222222222222
+22222222222222222222222
+22222222222222222222222
+
+part radial/torso/fallback/medium/v0
+frame rest anchor=1,1
+222
+222
+
+scaffold radial/anemone/medium origin=48,32
+pose rest
+pose approach
+entry torso 0 rest 1 0
+pose windup
+entry torso 0 rest -1 0
+pose strike contact=70,30
+entry torso 0 rest 1 0
+pose recover
+pose hit
+entry torso 0 rest 0 1
+pose faint
+entry torso 0 rest 0 2
+
+fallback radial radial/torso/fallback/medium/v0

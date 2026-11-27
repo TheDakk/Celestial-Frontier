@@ -25,6 +25,47 @@ export interface HiddenPart extends CheckedCreature {
   /** HIDDEN_MIN, or the part's own drawn pixel count when that is smaller. */
   needed: number;
 }
+/** An eye that shows fewer than half the pixels its frame draws in a pose (its closed frame included), at the creature's own shift. */
+export interface CoveredEye extends CheckedCreature {
+  partId: string;
+  /** The eye's index among the creature's eyes. */
+  index: number;
+  /** Pixels of the picture that are the eye's own. */
+  shown: number;
+  /** Pixels the frame it shows in this pose draws. */
+  drawn: number;
+  /** Half of `drawn`, rounded up. */
+  needed: number;
+}
+/** A limb (a leg, flipper, wing or sails part) no showing piece of which is long enough to read as a limb, at the creature's own shift. */
+export interface CoveredLimb extends CheckedCreature {
+  slot: string;
+  index: number;
+  partId: string;
+  /** The longer side of the box round its largest piece still showing; 0 when nothing shows. */
+  reach: number;
+  /** LIMB_REACH times the tier's scale, or the limb's own length when it draws less. */
+  needed: number;
+  shown: number;
+  drawn: number;
+}
+/** A limb whose showing piece lies edge to edge with another limb of its sort all the way along: the two read as one. */
+export interface MergedLimbs extends CheckedCreature {
+  slot: string;
+  index: number;
+  partId: string;
+  withSlot: string;
+  withIndex: number;
+  /** Pixel pairs, one of each limb, side by side. */
+  touch: number;
+  /** The length of the piece of `slot` `index` that shows. */
+  reach: number;
+}
+/** A pose in which the silhouette of a body that draws its own limbs shows fewer separate tips than at rest. */
+export interface FewerTips extends CheckedCreature {
+  tips: number;
+  rest: number;
+}
 export interface PackSummary {
   parts: number;
   byFamily: Record<string, number>;
@@ -71,6 +112,15 @@ export interface PackReport {
   detached: DetachedCreature[];
   /** Requested parts that show too few pixels in a composed pose and shift. */
   hidden: HiddenPart[];
+  /** The counting checks (COUNT_LEVELS gives each one's level): eyes half covered, limbs with no piece long enough showing, limbs merged with a neighbour, poses with fewer silhouette tips than rest. */
+  coveredEyes: CoveredEye[];
+  coveredLimbs: CoveredLimb[];
+  mergedLimbs: MergedLimbs[];
+  fewerTips: FewerTips[];
+  /** What the counting checks measured: pictures (each sampled creature pose at its own shift), the eye and limb parts in them, and the silhouettes of bodies with no limb part. */
+  counted: { pictures: number; eyes: number; limbs: number; silhouettes: number };
+  /** The level each counting check's findings were reported at: COUNT_LEVELS, with the `countLevels` option over it. */
+  countLevels: Record<CountCheck, CountLevel>;
   structure: string[];
   unreachable: string[];
   /** Distinct compose errors (a missing fallback) and sampling failures (shapedFor), each naming the scaffold that needed it. */
@@ -117,14 +167,25 @@ export interface PackCoverage extends CoverageCounts {
 export const REQUIRED_POSES: readonly string[];
 export const SAMPLED: string;
 export const HIDDEN_MIN: number;
+/** The least length that reads as a limb, in pixels of the small canvas; times the tier's scale (1, 2, 3, 5) at each tier. */
+export const LIMB_REACH: number;
+/** A counting check, and the level its findings are reported at: `error` fails the pack, `warning` and `info` never do. */
+export type CountCheck = 'coveredEye' | 'coveredLimb' | 'mergedLimbs' | 'fewerTips';
+export type CountLevel = 'error' | 'warning' | 'info';
+/** The level of each counting check's findings. */
+export const COUNT_LEVELS: Readonly<Record<CountCheck, CountLevel>>;
+/** What each eye and limb part of a recipe shows in its label picture (numberedCopy, every part as 'label'). */
+export function partViews(recipe: Recipe, pose: string, catalogue: Catalogue, top: { w: number; h: number; pixels: Uint8Array }): { k: number; slot: string; index: number; partId: string; frame: string; drawn: number; span: number; shown: number; reach: number; touch: Map<number, number> }[];
+/** The separate tips of a picture's silhouette at least `minLength` long, and the pixel index of each tip's end. */
+export function silhouetteTips(buffer: { w: number; h: number; pixels: Uint8Array }, minLength: number): { count: number; tips: number[]; lengths: number[] };
 /** The attach points a generated torso needs, by family (a family not listed needs the quadruped's). Plus `wing` and `wing1` once the pack holds the torso type's wings. */
 export const TORSO_POINTS_BY_FAMILY: Readonly<Record<string, readonly string[]>>;
 /** Whether a gap is information rather than an error (see PackReport.gaps). */
 export function gapIsInfo(gap: string): boolean;
 /** For a picture assembled from the label catalogue (pixel value = slot label); null when it is one 4-connected region. */
 export function detachedSlots(buffer: { w: number; h: number; pixels: Uint8Array }): string[] | null;
-/** Options of checkPack. `sample`: the generated scaffolds (by id) whose creatures are sampled; every one when absent. Whole-pack checks run either way. `coverage`: the seeds of the coverage walk; COVERAGE_SEEDS when absent. */
-export interface CheckOptions { sample?: (scaffoldId: string) => boolean; coverage?: { first: number; last: number } }
+/** Options of checkPack. `sample`: the generated scaffolds (by id) whose creatures are sampled; every one when absent. Whole-pack checks run either way. `coverage`: the seeds of the coverage walk; COVERAGE_SEEDS when absent. `countLevels`: the level of a counting check for this call, over COUNT_LEVELS. */
+export interface CheckOptions { sample?: (scaffoldId: string) => boolean; coverage?: { first: number; last: number }; countLevels?: Partial<Record<CountCheck, CountLevel>> }
 /** The seeds the coverage walk covers by default. */
 export const COVERAGE_SEEDS: { readonly first: number; readonly last: number };
 /** Why a walk does not meet a requirement that every generated creature be drawn in full (a walk that asked for none never meets it); null when it does. */
