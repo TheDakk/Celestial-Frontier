@@ -32,8 +32,10 @@ const { parseCatalogueText, fallbackKey, EYE_COUNTS, LIMB_COUNTS, TIER_SIZE, LAY
 const { buildRecipe, lacksEssentialPart, buildSpeciesRecipe, speciesIrisRamp, speciesBoneRamp, planSpeciesParts, limbKind, EYELESS_HEAD, BACK_KIND_BY_SKIN, bodyOf, routeBody, resolveBody, planBodyParts, eyeKind, OWN_FAMILY_BY_BODY, WING_KINDS } = await import('@cf/art-recipe');
 const { assemble, compose, frameNameFor, paintMarks, poseEntryFor } = await import('@cf/art-compose');
 const { guardianFor, makeGenome } = await import('@cf/domain-genome');
+const { TEMPLATES } = await import('@cf/motion');
 
-export const REQUIRED_POSES = ['rest', 'approach', 'windup', 'strike', 'recover', 'hit', 'faint'];
+/** The seven poses a generated scaffold needs: the motion kit's list for a body that strikes. */
+export const REQUIRED_POSES = TEMPLATES.quadruped.requiredPoses;
 /**
  * The attach points a generated torso needs, by family: the points the parts of planBodyParts hang from on the torso
  * (attachFor in the composer); a torso of a family not listed here takes the four-legged set. A torso also needs `wing`
@@ -1026,15 +1028,11 @@ function drawnExtent(frame) {
 // ---- A named species on a scaffold of its own (kind `<key>`): what its pack is held to. ----
 
 /**
- * The poses a template needs where it is not the seven of REQUIRED_POSES: a gastropod never winds up or strikes, a
- * plant is disturbed, harvested and grows. The one table of pose lists by template in the checker.
+ * The poses a scaffold of this template needs: the motion kit's list for that body (@cf/motion TEMPLATES, the one table
+ * of pose lists by template: a gastropod never winds up or strikes, a plant is disturbed, harvested and grows); for a
+ * template the kit does not name, the seven of REQUIRED_POSES.
  */
-const POSES_BY_TEMPLATE = Object.freeze({
-  gastropod: Object.freeze(['rest', 'approach', 'recover', 'hit', 'faint']),
-  plant: Object.freeze(['rest', 'disturb', 'harvest', 'grow']),
-});
-/** The poses a scaffold of this template needs. */
-const posesOfTemplate = (template) => (Object.hasOwn(POSES_BY_TEMPLATE, template) ? POSES_BY_TEMPLATE[template] : REQUIRED_POSES);
+const posesOfTemplate = (template) => (Object.hasOwn(TEMPLATES, template) ? TEMPLATES[template].requiredPoses : REQUIRED_POSES);
 
 /** The named species drawn on a scaffold (`<family>/<key>/<tier>`), or undefined for a generated scaffold. */
 function speciesOfScaffold(catalogue, scaffold) {

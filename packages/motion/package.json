@@ -1,0 +1,9 @@
+{
+  "name": "@cf/motion",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "The motion kit's timing in whole milliseconds, the action table over named poses, and the pose lists a body template needs. No clock: time is never read here.",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": { "@cf/domain-rand": "*" }
+}
