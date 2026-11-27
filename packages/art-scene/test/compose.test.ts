@@ -7,10 +7,12 @@ import {
   type ComposedScene, type InsertionPoint, type SceneKit, type SceneLayer, type ScenePicture, type SceneRequest, type SceneRoute,
 } from '../src/index';
 
-const KIT = parseSceneKit(testSceneKitText());
+/** The five placeholder kits, one a route, as one kit of five routes: what a test of every route asks of. */
+const KITS = SCENE_ROUTES.map((route) => parseSceneKit(testSceneKitText(route)));
+const KIT: SceneKit = { ...KITS[0]!, routes: KITS.map((kit) => kit.routes[0]!) };
 const LAND = KIT.routes[0]!;
 const ask = (over: Partial<SceneRequest> = {}): SceneRequest =>
-  ({ worldSeed: 133, regionKey: 'temperate', route: 'land', stage: 'wide', light: 'day', vegetation: false, snow: false, water: 'liquid', ...over });
+  ({ worldSeed: 133, regionKey: 'temperate', route: 'land', stage: 'wide', light: 'day', vegetation: false, water: 'liquid', ...over });
 const at = (picture: ScenePicture, x: number, y: number): number => picture.pixels[y * picture.w + x]!;
 /** The scene as one picture, the kit alone. */
 const still = (kit: SceneKit, over: Partial<SceneRequest> = {}): ScenePicture => flattenScene(composeScene(kit, ask(over)));
@@ -35,7 +37,7 @@ const where = (picture: ScenePicture, wanted: (v: number) => boolean): number[][
  * A small kit as text. The sky is a one-pixel column that repeats, in one of ramp a's three darker shades; every
  * other layer draws nothing unless a test gives it a line. Both cuts start at the canvas corner.
  */
-const LIGHTS = SCENE_LIGHTS.map((light, i) => `ramp a ${light} ${i}00000 ${i}11111 ${i}22222 ${i}33333\nramp b ${light} ${i}40000 ${i}50000 ${i}60000 ${i}70000\nambient ${light} 0${i}0${i}0${i} ${i * 5}`).join('\n');
+const LIGHTS = SCENE_LIGHTS.map((light, i) => `ramp a ${light} ${i}00000 ${i}11111 ${i}22222 ${i}33333\nramp b ${light} ${i}40000 ${i}50000 ${i}60000 ${i}70000`).join('\n');
 const three = (rows: string, x = ''): string => `alt${x}\n${rows}\n\nalt${x}\n${rows}\n\nalt${x}\n${rows}\n`;
 const small = (lines: { head?: string; far?: string; near?: string; ground?: string; frame?: string; more?: string } = {}): SceneKit => parseSceneKit([
   'scene temperate height=400', LIGHTS, 'route land wide=0,0 tall=0,0', lines.head ?? '',
@@ -98,8 +100,9 @@ describe('the alternates a world shows', () => {
 
 describe('the steps of a scene', () => {
   it('are the planes far to near, with the reflection as its own step and a named point for everything the game draws', () => {
-    expect(INSERTION_POINTS).toEqual(['sky-bodies', 'titan', 'event', 'settlement', 'herd', 'swimmers', 'plants', 'residents', 'flyers', 'air', 'weather']);
-    const withWater = ['sky', '(sky-bodies)', 'far', '(titan)', '(event)', 'middle', '(settlement)', '(herd)', 'near', 'water', '(swimmers)', 'ground', '(plants)', '(residents)', '(flyers)', '(air)', '(weather)', 'frame'];
+    expect(INSERTION_POINTS).toEqual(['sky-bodies', 'midground', 'swimmers', 'road', 'residents', 'plants', 'weather', 'flyers', 'event', 'titan', 'air']);
+    // After the ground the points are in the legacy game's order; the region's air is over the frame, as there (12619).
+    const withWater = ['sky', '(sky-bodies)', 'far', 'middle', '(midground)', 'near', 'water', '(swimmers)', 'ground', '(road)', '(residents)', '(plants)', '(weather)', '(flyers)', '(event)', '(titan)', 'frame', '(air)'];
     expect(order(composeScene(KIT, ask()))).toEqual(withWater);
     expect(order(composeScene(KIT, ask({ route: 'abyss' })))).toEqual(withWater.filter((name) => name !== 'water'));
     // Every point is in every scene, once.
@@ -134,11 +137,11 @@ describe('the steps of a scene', () => {
     };
     const [far, ground, frame, stood] = [valueOf('b', 0, kit), valueOf('b', 1, kit), valueOf('b', 2, kit), FLORA_BASE + 9];
     expect(column('sky-bodies')).toEqual([far, ground, frame]);
-    expect(column('titan')).toEqual([stood, ground, frame]);
+    expect(column('midground')).toEqual([stood, ground, frame]);
     expect(column('swimmers')).toEqual([stood, ground, frame]);
-    expect(column('plants')).toEqual([stood, stood, frame]);
-    expect(column('residents')).toEqual([stood, stood, frame]);
-    expect(column('weather')).toEqual([stood, stood, frame]);
+    for (const point of ['road', 'residents', 'plants', 'weather', 'flyers', 'event', 'titan'] as const) expect(column(point), point).toEqual([stood, stood, frame]);
+    // The region's air is drawn over the frame.
+    expect(column('air')).toEqual([stood, stood, stood]);
     // With nothing drawn at any point, the still is the kit alone.
     expect(flattenScene(scene, () => {})).toEqual(flattenScene(scene));
     const calls: string[] = [];
@@ -316,18 +319,30 @@ describe('the water', () => {
 
 describe('what the world\'s own card decides', () => {
   it('a world with plant life shows the kit\'s growth, and a world without shows the place bare', () => {
-    const bare = still(KIT, { vegetation: false });
-    const grown = still(KIT, { vegetation: true });
-    const [grass, wood] = [KIT.ramps.findIndex((r) => r.name === 'grass'), KIT.ramps.findIndex((r) => r.name === 'wood')];
-    expect(bare.pixels.some((v) => (v - 1) >> 2 === grass)).toBe(false);
-    expect(where(grown, (v) => (v - 1) >> 2 === grass).length).toBeGreaterThan(400);
-    // The growth is in its layer's own plane: the ground's grass in the ground plane, the far range's wood in the far plane.
-    const scene = composeScene(KIT, ask({ vegetation: true }));
-    expect(planeOf(scene, 'ground').pixels.some((v) => (v - 1) >> 2 === grass)).toBe(true);
-    expect(planeOf(scene, 'far').pixels.some((v) => (v - 1) >> 2 === wood)).toBe(true);
-    expect(planeOf(composeScene(KIT, ask()), 'far').pixels.some((v) => (v - 1) >> 2 === wood)).toBe(false);
-    // Everything else is the same picture.
-    expect([...grown.pixels].filter((v, i) => v !== bare.pixels[i]).every((v) => [grass, wood].includes((v - 1) >> 2) || (v - 1) >> 2 === KIT.ramps.findIndex((r) => r.name === 'water'))).toBe(true);
+    const leaf = KIT.ramps.findIndex((r) => r.name === 'leaf');
+    const bare = composeScene(KIT, ask({ vegetation: false }));
+    const grown = composeScene(KIT, ask({ vegetation: true }));
+    // The far range's growth is a drawing, in its layer's own plane, and only on a world with plant life.
+    expect(planeOf(bare, 'far').pixels.some((v) => (v - 1) >> 2 === leaf)).toBe(false);
+    expect(where(planeOf(grown, 'far'), (v) => (v - 1) >> 2 === leaf).length).toBeGreaterThan(400);
+    for (const name of ['sky', 'middle', 'near', 'ground', 'frame']) expect(planeOf(grown, name), name).toEqual(planeOf(bare, name));
+  });
+
+  it('the ground is bare by colour, not by a drawing: on a lifeless world its grass is shown as soil', () => {
+    const [grass, soil] = ['grass', 'soil'].map((name) => KIT.ramps.findIndex((r) => r.name === name)) as [number, number];
+    const bare = composeScene(KIT, ask({ vegetation: false }));
+    const grown = composeScene(KIT, ask({ vegetation: true }));
+    // The ground's plane is the same pixels either way, grass among them.
+    expect(where(planeOf(bare, 'ground'), (v) => (v - 1) >> 2 === grass).length).toBeGreaterThan(400);
+    // The colours differ in the grass ramp alone: with plant life its own, without it the soil's.
+    const four = (colours: readonly number[], ramp: number): number[] => colours.slice(1 + 4 * ramp, 5 + 4 * ramp);
+    expect(four(grown.colours, grass)).toEqual([...KIT.ramps[grass]!.lights.day]);
+    expect(four(bare.colours, grass)).toEqual([...KIT.ramps[soil]!.lights.day]);
+    expect(bare.colours.filter((c, i) => c !== grown.colours[i])).toHaveLength(4);
+    expect(sceneColours(KIT, 'night', false).slice(1 + 4 * grass, 5 + 4 * grass)).toEqual([...KIT.ramps[soil]!.lights.night]);
+    // A kit with no bare line is the same colours on every world.
+    const reef = parseSceneKit(testSceneKitText('reef'));
+    expect(sceneColours(reef, 'day', false)).toEqual(sceneColours(reef, 'day', true));
   });
 
   it('growth lies on the alternate the world picked, and moves with it', () => {
@@ -345,18 +360,13 @@ describe('what the world\'s own card decides', () => {
     expect(seen.size).toBeGreaterThan(15);
   });
 
-  it('where snow lies it is drawn over the layer and over its growth', () => {
-    const snow = KIT.ramps.findIndex((r) => r.name === 'snow');
-    const grass = KIT.ramps.findIndex((r) => r.name === 'grass');
-    expect(still(KIT, { vegetation: true }).pixels.some((v) => (v - 1) >> 2 === snow)).toBe(false);
-    const white = still(KIT, { vegetation: true, snow: true });
-    expect(where(white, (v) => (v - 1) >> 2 === snow).length).toBeGreaterThan(800);
-    // The placeholder's snow is deeper than its grass: no grass shows through it.
-    expect(white.pixels.some((v) => (v - 1) >> 2 === grass)).toBe(false);
-    expect(composeScene(KIT, ask({ snow: true })).gaps).toEqual([]);
-    // A route with no snow layer shows no snow, and the gap is counted.
-    expect(composeScene(KIT, ask({ route: 'abyss', snow: true })).gaps).toEqual(['state:snow']);
-    expect(still(KIT, { route: 'abyss', snow: true })).toEqual(still(KIT, { route: 'abyss' }));
+  it('snow is a light: the same planes in the kit\'s snow colours', () => {
+    const day = composeScene(KIT, ask({ light: 'day', vegetation: true }));
+    const snow = composeScene(KIT, ask({ light: 'snow', vegetation: true }));
+    expect(snow.steps).toEqual(day.steps);
+    expect(snow.colours).toEqual([0, ...KIT.ramps.flatMap((ramp) => ramp.lights.snow)]);
+    expect(snow.colours).not.toEqual(day.colours);
+    expect(snow.gaps).toEqual([]);
   });
 
   it('frozen water is the kit\'s ice and no water its dry bed, in place of the reflection', () => {
@@ -366,8 +376,8 @@ describe('what the world\'s own card decides', () => {
     expect(band(still(KIT, { water: 'frozen' }))).toEqual(new Set([ice]));
     expect(band(still(KIT, { water: 'none' }))).toEqual(new Set([soil]));
     const frozen = composeScene(KIT, ask({ water: 'frozen' }));
-    expect(order(frozen).slice(8, 11)).toEqual(['near', 'ice', '(swimmers)']);
-    expect(order(composeScene(KIT, ask({ water: 'none' }))).slice(8, 11)).toEqual(['near', 'dry', '(swimmers)']);
+    expect(order(frozen).slice(5, 8)).toEqual(['near', 'ice', '(swimmers)']);
+    expect(order(composeScene(KIT, ask({ water: 'none' }))).slice(5, 8)).toEqual(['near', 'dry', '(swimmers)']);
     expect(frozen.gaps).toEqual([]);
     // The island route has a band and no ice: the band mirrors as liquid does, and the gap is counted.
     const island = composeScene(KIT, ask({ route: 'island', water: 'frozen' }));
@@ -430,17 +440,16 @@ describe('a picture stood in a scene', () => {
 });
 
 describe('the light', () => {
-  it('each light has the kit\'s colours and ambient for it, and the planes themselves are the same in every light', () => {
-    const day = composeScene(KIT, ask({ light: 'day' }));
+  it('each of the five lights has the kit\'s colours for it, and the planes themselves are the same in every light', () => {
+    const day = composeScene(KIT, ask({ light: 'day', vegetation: true }));
     expect(day.colours).toEqual(sceneColours(KIT, 'day'));
     expect(day.colours.length).toBe(1 + 4 * KIT.ramps.length);
     expect(day.colours.slice(0, 5)).toEqual([0, 0x3c6eaa, 0x5a8cc8, 0x78aae6, 0x96c8ff]);
     expect(day.colours[valueOf('mark', 3)]).toBe(KIT.ramps.find((r) => r.name === 'mark')!.lights.day[3]);
-    expect(new Set(SCENE_LIGHTS.map((light) => composeScene(KIT, ask({ light })).colours.join())).size).toBe(4);
-    expect(SCENE_LIGHTS.map((light) => composeScene(KIT, ask({ light })).ambient)).toEqual([
-      { colour: 0, percent: 0 }, { colour: 0x402040, percent: 10 }, { colour: 0x101830, percent: 18 }, { colour: 0x303840, percent: 12 },
-    ]);
-    for (const light of SCENE_LIGHTS) expect(composeScene(KIT, ask({ light })).steps).toEqual(day.steps);
+    expect(SCENE_LIGHTS).toHaveLength(5);
+    expect(new Set(SCENE_LIGHTS.map((light) => composeScene(KIT, ask({ light })).colours.join())).size).toBe(5);
+    for (const light of SCENE_LIGHTS) expect(composeScene(KIT, ask({ light, vegetation: true })).steps).toEqual(day.steps);
+    expect('ambient' in day).toBe(false);
     // Every pixel of a still has a colour in the table.
     for (const v of flattenScene(day).pixels) if (v === 0 || v >= day.colours.length) throw new Error(`pixel value ${v} has no colour`);
   });

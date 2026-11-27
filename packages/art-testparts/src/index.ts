@@ -38,5 +38,9 @@ export function testSpeciesCatalogue(): Catalogue {
  */
 export const testCountsPackText = (): string => read('./counts.txt');
 export const testInterfaceSheetText = (): string => read('./interface.txt');
-/** The placeholder scenery kit's text (scene-test.txt): flat bands and blocks, five routes, a kit alone. */
-export const testSceneKitText = (): string => read('./scene-test.txt');
+/**
+ * A placeholder scenery kit's text (scene-test-<route>.txt): flat bands and blocks, a kit alone. One kit for each
+ * route, each of a biome the game lands on by that route: temperate (land), opensea (island), coral (reef), abyssal
+ * (abyss), banded (deck).
+ */
+export const testSceneKitText = (route: 'land' | 'island' | 'reef' | 'abyss' | 'deck' = 'land'): string => read(`./scene-test-${route}.txt`);

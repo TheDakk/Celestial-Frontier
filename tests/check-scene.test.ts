@@ -8,11 +8,14 @@ import { checkSceneKit, formatSceneReport, isSceneKitText } from '../tools/check
 import { checkPurity } from '../tools/purity-check.mjs';
 
 const PACK_TOOL = fileURLToPath(new URL('../tools/check-pack.mjs', import.meta.url));
-const KIT_PATH = fileURLToPath(new URL('../packages/art-testparts/src/scene-test.txt', import.meta.url));
+const kitPath = (route: string): string => fileURLToPath(new URL(`../packages/art-testparts/src/scene-test-${route}.txt`, import.meta.url));
+const KIT_PATH = kitPath('land');
 const PARTS_PATH = fileURLToPath(new URL('../packages/art-testparts/src/quadruped.txt', import.meta.url));
 const KIT = readFileSync(KIT_PATH, 'utf8');
-/** The placeholder kit with its land route alone. */
-const LAND = KIT.slice(0, KIT.indexOf('\nroute island '));
+/** The placeholder kits of the other routes. */
+const [ISLAND, ABYSS, DECK] = ['island', 'abyss', 'deck'].map((route) => readFileSync(kitPath(route), 'utf8')) as [string, string, string];
+const LAND = KIT;
+const HOLE = 'no layer draws it in every alternate and at every drift';
 const planted = (from: string | RegExp, to: string, text = KIT): string => {
   const next = text.replace(from, to);
   expect(next, `nothing to replace: ${String(from)}`).not.toBe(text);
@@ -43,23 +46,24 @@ const problemsOf = (text: string): string[] => {
   expect(report.parseErrors, 'the kit is read').toEqual([]);
   return report.problems;
 };
-const SUMMARY = 'summary: kit temperate, canvas 640x400, routes land island reef abyss deck, 47 layers, 122 alternates, 11 ramps, 40 slots\n';
-const INFO = ['island', 'reef', 'abyss', 'deck'].map((route) => `route ${route}: the game never lands in temperate on this route (it lands on land): it is not shown`);
+const SUMMARY = 'summary: kit temperate, canvas 640x400, routes land, 9 layers, 23 alternates, 11 ramps, 15 slots\n';
 
 describe('checkSceneKit', () => {
-  it('the placeholder kit checks OK', () => {
+  it('the placeholder kits check OK, each the one route of its biome', () => {
     const report = checkSceneKit(KIT);
     expect(report).toEqual({
-      ok: true, parseErrors: [], problems: [], info: INFO,
-      summary: { biome: 'temperate', height: 400, routes: ['land', 'island', 'reef', 'abyss', 'deck'], layers: 47, alternates: 122, ramps: 11, slots: 40 },
+      ok: true, parseErrors: [], problems: [], info: [],
+      summary: { biome: 'temperate', height: 400, routes: ['land'], layers: 9, alternates: 23, ramps: 11, slots: 15 },
     });
-    expect(formatSceneReport(report)).toBe(`check-scene: OK\n${INFO.map((line) => `info: ${line}\n`).join('')}${SUMMARY}`);
-    expect(checkSceneKit(LAND).info).toEqual([]);
-    expect(checkSceneKit(LAND).ok).toBe(true);
+    expect(formatSceneReport(report)).toBe(`check-scene: OK\n${SUMMARY}`);
+    for (const route of ['island', 'reef', 'abyss', 'deck']) {
+      const other = checkSceneKit(readFileSync(kitPath(route), 'utf8'));
+      expect([route, other.ok, other.problems, other.info, other.summary?.routes]).toEqual([route, true, [], [], [route]]);
+    }
   });
 
   it('a kit that cannot be read reports every fault of the reading, and nothing else', () => {
-    const text = planted('slot ground0 ground 260 345', 'slot ground0 ground 260 310', planted('wide=80,130', 'wide=80,131'));
+    const text = planted('wide=80,130', 'wide=80,131');
     const report = checkSceneKit(text);
     expect(report.ok).toBe(false);
     expect(report.problems).toEqual([]);
@@ -70,40 +74,44 @@ describe('checkSceneKit', () => {
     expect(two.parseErrors.map((f) => f.replace(/^line \d+: /, ''))).toEqual([
       "'zzzzzz' is not a colour: write six hex digits, as in 3c6eaa",
       'ground slot ground0 stands on row 310, inside the water band (rows 301 to 329): only a water slot is in the water',
-      'ramp sky has no day colours: every ramp is written for day, dusk, night, storm',
     ]);
-    expect(formatSceneReport(two).split('\n')).toHaveLength(5);
+    expect(formatSceneReport(two).split('\n')).toHaveLength(4);
     expect(formatSceneReport(two).startsWith('check-scene: FAILED\nerror: line ')).toBe(true);
   });
 
-  it('the kit of a biome holds the route the game lands on there', () => {
+  it('a kit holds the one route the game lands on in its biome, and no other', () => {
+    const never = (biome: string, asked: string): string => `route land: the game never lands in ${biome} on this route (it lands on ${asked}): it would never be shown; a kit holds the one route of its biome`;
     // The open sea is landed on by the island route; a gas world's banded deck by the deck route.
-    expect(problemsOf(planted('scene temperate', 'scene opensea', LAND))).toEqual(['kit opensea: the game lands in opensea on the island route, and the kit has no island route (it has land)']);
-    expect(problemsOf(planted('scene temperate', 'scene banded', LAND))).toEqual(['kit banded: the game lands in banded on the deck route, and the kit has no deck route (it has land)']);
+    expect(problemsOf(planted('scene temperate', 'scene opensea', LAND))).toEqual(['kit opensea: the game lands in opensea on the island route, and the kit has no island route (it has land)', never('opensea', 'island')]);
+    expect(problemsOf(planted('scene temperate', 'scene banded', LAND))).toEqual(['kit banded: the game lands in banded on the deck route, and the kit has no deck route (it has land)', never('banded', 'deck')]);
     expect(problemsOf(planted('scene temperate', 'scene meadow', LAND))[0]).toMatch(/^kit meadow: not a biome of the game \(the 43 keys: temperate, savanna, /);
-    // A route the game never asks for is said, and is no fault.
-    expect(checkSceneKit(planted('scene temperate', 'scene coral')).info).toHaveLength(4);
-    expect(checkSceneKit(planted('scene temperate', 'scene coral')).info[0]).toBe('route land: the game never lands in coral on this route (it lands on reef): it is not shown');
+    // A temperate kit is the land route only: an island route in it would never be shown.
+    const both = `${LAND}\n${ISLAND.slice(ISLAND.indexOf('route island '))}`;
+    expect(problemsOf(both)).toEqual(['route island: the game never lands in temperate on this route (it lands on land): it would never be shown; a kit holds the one route of its biome']);
   });
 
   it.each([
-    ['a ramp nothing draws in', planted('ramp mark day', `${['day', 'dusk', 'night', 'storm'].map((l) => `ramp spare ${l} 000000 111111 222222 333333`).join('\n')}\nramp mark day`), ['ramp spare: no layer and no water band draws in it']],
+    ['a ramp nothing draws in', planted('ramp mark day', `${['day', 'dusk', 'night', 'storm', 'snow'].map((l) => `ramp spare ${l} 000000 111111 222222 333333`).join('\n')}\nramp mark day`), ['ramp spare: no layer and no water band draws in it']],
     ['a place no stage shows', planted('slot ground2 ground 500 345', 'slot ground2 ground 600 345\nslot ground3 ground 500 345'), ['route land: slot ground2 at 600,345 is in neither cut']],
     // Column 100 is in the wide cut alone (80 to 559), whose rows start at 130.
     ['a place above its cut', planted('slot air1 air 450 160', 'slot air1 air 100 100'), ['route land: slot air1 at 100,100 is in neither cut']],
     ['a plant\'s place in the sky', planted('slot flora0 flora 200 350', 'slot flora0 flora 200 10'), ['route land: flora slot flora0 at 200,10 is not on the ground layer in alternate 1: nothing is drawn there, so what stands there would float; every alternate of ground draws that pixel']],
-    ['a titan\'s place above the far range', planted('slot titan0 titan 300 245', 'slot titan0 titan 300 200'), ['route land: titan slot titan0 at 300,200 is not on the far layer in alternate 1: nothing is drawn there, so what stands there would float; every alternate of far draws that pixel']],
+    ['a herd animal\'s place above the middle range', planted('slot herd0 herd 150 275', 'slot herd0 herd 150 240'), ['route land: herd slot herd0 at 150,240 is not on the middle layer in alternate 1: nothing is drawn there, so what stands there would float; every alternate of middle draws that pixel']],
+    ['a road\'s foot off the ground', planted('slot road0 road 240 398', 'slot road0 road 240 280'), ['route land: road slot road0 at 240,280 is not on the ground layer in alternate 1: nothing is drawn there, so what stands there would float; every alternate of ground draws that pixel']],
     ['too few creatures\' places in the wide cut', planted('slot ground2 ground 500 345\n', ''), ['route land: 2 ground slots are in the wide cut and the game stands 3 there: add 1']],
     ['no creature\'s place in the tall cut', planted('slot ground0 ground 260 345', 'slot ground0 ground 100 345').replace('slot ground1 ground 400 345', 'slot ground1 ground 480 345'), ['route land: 0 ground slots are in the tall cut and the game stands 1 there: add 1']],
     ['no horizon', planted(' horizon=250', ''), ['route land: no horizon: write horizon=<row> on the route line, the row where the sky meets the land; the sun, the moons, a ring and an aurora are placed above it']],
-    ['no growth where the biome has plants', withoutLayer(withoutLayer(KIT, 'layer far-growth '), 'layer ground-growth '), ['route land: no growth layer: temperate has plant life, and a world without any shows the place bare; draw the plants in far-growth, middle-growth, near-growth, ground-growth or frame-growth']],
-    ['no snow on a world that has winters', withoutLayer(KIT, 'layer ground-snow '), ['route land: no ground-snow layer: snow lies on the ground of a terran or ocean world in winter']],
+    ['nothing for a lifeless world where the biome has plants', withoutLayer(KIT, 'layer far-growth ').replace('bare grass soil\n', ''), ['ramp leaf: no layer and no water band draws in it', 'route land: nothing changes on a world with no plant life: temperate has plants, and a lifeless world shows the place bare; draw the plants in far-growth, middle-growth, near-growth or frame-growth, or give the ground\'s grass a bare line (bare <ramp> <ramp>)']],
+    ['growth drawn in the rock\'s ramp', planted('repeat=1 ramps=leaf', 'repeat=1 ramps=hill'), ['ramp leaf: no layer and no water band draws in it', 'route land: layer far-growth draws in ramp hill, which layer far also draws in: growth has ramps of its own, so a world\'s leaf colour can be turned without touching the rest']],
+    ['growth drawn in the water\'s ramp', planted('repeat=1 ramps=leaf', 'repeat=1 ramps=water'), ['ramp leaf: no layer and no water band draws in it', 'route land: layer far-growth draws in ramp water, which the water band also draws in: growth has ramps of its own, so a world\'s leaf colour can be turned without touching the rest']],
+    ['the deep without its shafts', withoutLayer(ABYSS, 'layer shafts '), ['route abyss: no shafts layer: the deep always has its shafts of light']],
     ['no ice for a frozen world', withoutLayer(KIT, 'layer ice '), ['ramp ice: no layer and no water band draws in it', 'route land: no ice layer: the band is ice on a world whose water is frozen']],
     ['no dry bed for a world with no water', withoutLayer(KIT, 'layer dry '), ['route land: no dry layer: the band is a dry bed on a world with no water']],
-    ['an alternate that draws nothing', alternatesOf(KIT, 'layer shafts ', (rows, k) => (k === 0 ? rows.map((r) => '.'.repeat(r.length)) : rows)), ['route land: layer shafts alternate 1 draws nothing']],
+    ['an alternate that draws nothing', alternatesOf(KIT, 'layer far-growth ', (rows, k) => (k === 0 ? rows.map((r) => '.'.repeat(r.length)) : rows)), ['route land: layer far-growth alternate 1 draws nothing']],
     ['three alternates that are one drawing', alternatesOf(KIT, 'layer middle ', (rows) => rows.map((r) => (r.includes('3') ? r : '6'.repeat(r.length)))), ['route land: layer middle alternates 1 and 2 are the same drawing: each alternate is a different view', 'route land: layer middle alternates 1 and 3 are the same drawing: each alternate is a different view']],
-    ['a mesh of single pixels', alternatesOf(KIT, 'layer mist ', (rows) => rows.map((r, y) => Array.from(r, (_, x) => ((x + y) % 2 === 0 ? '3' : '.')).join(''))), ['route land: layer mist alternate 1: a mesh of single pixels at column 0, row 0 of the drawing: shade with solid stepped clusters, never dots or a checker']],
+    ['a mesh of single pixels', alternatesOf(KIT, 'layer dry ', (rows) => rows.map((r, y) => Array.from(r, (_, x) => ((x + y) % 2 === 0 ? '1' : '2')).join(''))), ['route land: layer dry alternate 1: a mesh of single pixels at column 0, row 0 of the drawing: shade with solid stepped clusters, never dots or a checker']],
     ['an ice that does not cover the band', alternatesOf(KIT, 'layer ice ', (rows) => rows.map((r, y) => (y === 5 ? `....${r.slice(4)}` : r))), ['route land: layer ice alternate 1 leaves 60 pixels of the water band undrawn, the first at column 96, row 306 of the canvas: it covers the whole band the cuts show']],
+    ['a dry bed that does not cover the band', alternatesOf(KIT, 'layer dry ', (rows) => rows.map((r, y) => (y === 5 ? `....${r.slice(4)}` : r))), ['route land: layer dry alternate 1 leaves 60 pixels of the water band undrawn, the first at column 96, row 306 of the canvas: it covers the whole band the cuts show']],
   ])('reports %s', (_what, text, problems) => {
     const report = checkSceneKit(text);
     expect(report.parseErrors).toEqual([]);
@@ -122,6 +130,7 @@ describe('checkSceneKit', () => {
       'route land: 0 herd slots are in the wide cut and the game stands 2 there: add 2',
       'route land: 0 settlement slots are in the wide cut and the game stands 1 there: add 1',
       'route land: 0 titan slots are in the wide cut and the game stands 1 there: add 1',
+      'route land: 0 road slots are in the wide cut and the game stands 1 there: add 1',
       'route land: 0 flora slots are in the tall cut and the game stands 1 there: add 1',
       'route land: 0 ground slots are in the tall cut and the game stands 1 there: add 1',
     ]);
@@ -154,7 +163,7 @@ describe('checkSceneKit', () => {
     const strip = problemsOf(planted('layer sky line=399 repeat=1', 'layer sky line=399 repeat=0'));
     expect(strip).toHaveLength(5);
     expect(strip.slice(0, 3).every((p) => /^route land: layer sky alternate \d is outside both cuts \(columns 0 to 7, rows 0 to 399\)/.test(p))).toBe(true);
-    expect(strip[3]).toMatch(/^route land: wide cut: \d+ pixels that some world would show empty, the first at column 80, row 130 of the canvas: no layer draws it in every alternate and at every drift \(the sky usually fills the canvas\)$/);
+    expect(strip[3]).toMatch(/^route land: wide cut: \d+ pixels that some world would show empty, the first at column 80, row 130 of the canvas; sky alternate 1 leaves it open: no layer draws it in every alternate and at every drift$/);
     expect(strip[4]).toMatch(/^route land: tall cut: \d+ pixels that some world would show empty, the first at column 174, row 0 of the canvas/);
   });
 
@@ -169,9 +178,10 @@ describe('checkSceneKit', () => {
     };
     expect(problemsOf(sky(-1))).toEqual([]);
     for (let hole = 0; hole < 12; hole++) {
+      // The message names the sky that leaves the row open.
       expect(problemsOf(sky(hole)), `the hole is in sky ${hole + 1}`).toEqual([
-        'route land: wide cut: 480 pixels that some world would show empty, the first at column 80, row 200 of the canvas: no layer draws it in every alternate and at every drift (the sky usually fills the canvas)',
-        'route land: tall cut: 292 pixels that some world would show empty, the first at column 174, row 200 of the canvas: no layer draws it in every alternate and at every drift (the sky usually fills the canvas)',
+        `route land: wide cut: 480 pixels that some world would show empty, the first at column 80, row 200 of the canvas; sky alternate ${hole + 1} leaves it open: ${HOLE}`,
+        `route land: tall cut: 292 pixels that some world would show empty, the first at column 174, row 200 of the canvas; sky alternate ${hole + 1} leaves it open: ${HOLE}`,
       ]);
     }
   });
@@ -179,9 +189,9 @@ describe('checkSceneKit', () => {
   it('a hole that only a drift opens is found: an alternate is tried at every place it can drift to', () => {
     // Row 200 of the sky is empty. One strip of the far layer, 616 wide, covers it from column 0, and drifts up to 24:
     // drifted, it uncovers the columns to its left. Both cuts start at the canvas corner.
-    const lights = ['day', 'dusk', 'night', 'storm'];
+    const lights = ['day', 'dusk', 'night', 'storm', 'snow'];
     const kit = (drift: string): string => [
-      'scene temperate height=400', ...lights.map((l) => `ramp a ${l} 101010 202020 303030 404040`), ...lights.map((l) => `ambient ${l} 000000 0`),
+      'scene temperate height=400', ...lights.map((l) => `ramp a ${l} 101010 202020 303030 404040`),
       'route land wide=0,0 tall=0,0',
       'layer sky line=399 repeat=1 ramps=a', ...[1, 2, 3].flatMap((v) => ['alt', ...Array.from({ length: 400 }, (_, y) => (y === 200 ? '.' : String(v))), '']),
       `layer far line=200 repeat=0 ramps=a${drift}`, ...[1, 2, 3].flatMap((v) => ['alt', String(v).repeat(616), '']),
@@ -190,16 +200,16 @@ describe('checkSceneKit', () => {
     const holes = (text: string): string[] => problemsOf(text).filter((p) => p.includes('would show empty'));
     expect(holes(kit(''))).toEqual([]);
     expect(holes(kit(' drift=24'))).toEqual([
-      'route land: wide cut: 24 pixels that some world would show empty, the first at column 0, row 200 of the canvas: no layer draws it in every alternate and at every drift (the sky usually fills the canvas)',
-      'route land: tall cut: 24 pixels that some world would show empty, the first at column 0, row 200 of the canvas: no layer draws it in every alternate and at every drift (the sky usually fills the canvas)',
+      'route land: wide cut: 24 pixels that some world would show empty, the first at column 0, row 200 of the canvas; sky alternate 1 leaves it open: no layer draws it in every alternate and at every drift',
+      'route land: tall cut: 24 pixels that some world would show empty, the first at column 0, row 200 of the canvas; sky alternate 1 leaves it open: no layer draws it in every alternate and at every drift',
     ]);
   });
 
   it('the water band is filled by what it mirrors: a band no layer draws is no hole, unless what it mirrors is one', () => {
-    const lights = ['day', 'dusk', 'night', 'storm'];
+    const lights = ['day', 'dusk', 'night', 'storm', 'snow'];
     // The sky is drawn on every row but those listed; the band is rows 200 to 209 and mirrors rows 190 to 199.
     const kit = (empty: readonly number[]): string => [
-      'scene temperate height=400', ...lights.map((l) => `ramp a ${l} 101010 202020 303030 404040`), ...lights.map((l) => `ambient ${l} 000000 0`),
+      'scene temperate height=400', ...lights.map((l) => `ramp a ${l} 101010 202020 303030 404040`),
       'route land wide=0,0 tall=0,0', 'water 200 209 a',
       'layer sky line=399 repeat=1 ramps=a', ...[1, 2, 3].flatMap((v) => ['alt', ...Array.from({ length: 400 }, (_, y) => (empty.includes(y) ? '.' : String(v))), '']),
       ...['far', 'middle', 'near', 'ground', 'frame'].flatMap((name) => [`layer ${name} line=399 repeat=1 ramps=a`, ...[1, 2, 3].flatMap((v) => ['alt', String(v), ''])]),
@@ -209,8 +219,8 @@ describe('checkSceneKit', () => {
     expect(holes(kit(band))).toEqual([]);
     // Row 195 is empty too: it is a hole, and so is row 204, which mirrors it.
     expect(holes(kit([...band, 195]))).toEqual([
-      'route land: wide cut: 960 pixels that some world would show empty, the first at column 0, row 195 of the canvas: no layer draws it in every alternate and at every drift (the sky usually fills the canvas)',
-      'route land: tall cut: 584 pixels that some world would show empty, the first at column 0, row 195 of the canvas: no layer draws it in every alternate and at every drift (the sky usually fills the canvas)',
+      'route land: wide cut: 960 pixels that some world would show empty, the first at column 0, row 195 of the canvas; sky alternate 1 leaves it open: no layer draws it in every alternate and at every drift',
+      'route land: tall cut: 584 pixels that some world would show empty, the first at column 0, row 195 of the canvas; sky alternate 1 leaves it open: no layer draws it in every alternate and at every drift',
     ]);
   });
 
@@ -222,14 +232,49 @@ describe('checkSceneKit', () => {
   });
 
   it('a region\'s air needs its layer: the game shows mist and drifting ash on a volcanic isle', () => {
-    const problems = problemsOf(planted('scene temperate', 'scene volcisle'));
-    expect(problems).toEqual(['route land: no drift layer: the game shows ash in volcisle', 'route island: no drift layer: the game shows ash in volcisle']);
-    expect(problemsOf(planted('scene temperate', 'scene volcisle', withoutLayer(KIT, 'layer mist ')))).toContain('route land: no mist layer: the game shows mist in volcisle');
+    expect(problemsOf(planted('scene opensea', 'scene volcisle', ISLAND))).toEqual(['route island: no mist layer: the game shows mist in volcisle', 'route island: no drift layer: the game shows ash in volcisle']);
+  });
+
+  it('growth may share a leaf ramp: one that has a bare line is the plants\' own already', () => {
+    // The ground's grass has a bare line; the far range's growth may draw in it beside its own ramp.
+    expect(problemsOf(planted('repeat=1 ramps=leaf', 'repeat=1 ramps=leaf,grass'))).toEqual([]);
+  });
+
+  it('an air layer the game does not show in that biome is said: nothing draws it today', () => {
+    const steam = checkSceneKit(`${KIT}layer steam line=300 repeat=1 ramps=cloud\n${[1, 2].map((v) => `alt\n${String(v).repeat(8)}\n`).join('\n')}`);
+    expect([steam.ok, steam.problems]).toEqual([true, []]);
+    expect(steam.info).toEqual(['route land: layer steam: the game does not show it in temperate on this route, so nothing draws this layer today']);
+    expect(formatSceneReport(steam).split('\n')[1]).toBe(`info: ${steam.info[0]}`);
+    // The deep's shafts are shown: no word.
+    expect(checkSceneKit(ABYSS).info).toEqual([]);
+  });
+
+  it('what stands on a layer that drifts is on it wherever it drifts', () => {
+    // One strip of the middle layer, 600 wide from column 0: it covers column 10 until it has drifted 11.
+    const lights = ['day', 'dusk', 'night', 'storm', 'snow'];
+    const kit = (drift: string): string => [
+      'scene temperate height=400', ...lights.map((l) => `ramp a ${l} 101010 202020 303030 404040`),
+      'route land wide=0,0 tall=0,0', 'slot h herd 10 200',
+      'layer sky line=399 repeat=1 ramps=a', ...[1, 2, 3].flatMap((v) => ['alt', ...Array.from({ length: 400 }, () => String(v)), '']),
+      `layer middle line=200 repeat=0 ramps=a${drift}`, ...[1, 2, 3].flatMap((v) => ['alt', String(v).repeat(600), '']),
+      ...['far', 'near', 'ground', 'frame'].flatMap((name) => [`layer ${name} line=399 repeat=1 ramps=a`, ...[1, 2, 3].flatMap((v) => ['alt', String(v), ''])]),
+    ].join('\n');
+    const floats = (text: string): string[] => problemsOf(text).filter((p) => p.includes('would float'));
+    expect(floats(kit(''))).toEqual([]);
+    expect(floats(kit(' drift=10'))).toEqual([]);
+    expect(floats(kit(' drift=11'))).toEqual(['route land: herd slot h at 10,200 is not on the middle layer in alternate 1: nothing is drawn there, so what stands there would float; every alternate of middle draws that pixel']);
+  });
+
+  it('on a deck a plant floats: the floating garden\'s places are on no layer, and a deck holds three', () => {
+    expect(checkSceneKit(DECK).problems).toEqual([]);
+    expect(problemsOf(DECK.replace('slot flora2 flora 440 190\n', ''))).toEqual(['route deck: 2 flora slots are in the wide cut and the game stands 3 there: add 1']);
+    expect(problemsOf(DECK.replace('slot titan0 titan 300 240\n', ''))).toEqual(['route deck: 0 titan slots are in the wide cut and the game stands 1 there: add 1']);
+    expect(problemsOf(DECK.replace('slot spot0 spot 360 270\n', ''))).toEqual(['route deck: 0 spot slots are in the wide cut and the game stands 1 there: add 1']);
   });
 
   it('an island route with no water band is reported', () => {
-    const lines = KIT.split('\n').filter((l) => l !== 'water 281 349 water' && !/^slot water\d water \d+ (300|320)$/.test(l));
-    expect(problemsOf(lines.join('\n'))).toEqual(['route island: no water band: the island route is the shore and the sea', 'route island: 0 water slots are in the wide cut and the game stands 2 there: add 2']);
+    const lines = ISLAND.split('\n').filter((l) => l !== 'water 281 349 water' && !/^slot water\d water /.test(l));
+    expect(problemsOf(lines.join('\n'))).toEqual(['ramp water: no layer and no water band draws in it', 'route island: no water band: the island route is the shore and the sea', 'route island: 0 water slots are in the wide cut and the game stands 2 there: add 2']);
   });
 
   it('tells a scenery kit from a part pack by its first directive', () => {
@@ -246,7 +291,7 @@ describe('check-pack on a scenery kit', () => {
 
   it('a scenery kit is recognised and checked', () => {
     const ok = run(KIT_PATH);
-    expect(ok.stdout).toBe(`check-scene: OK\n${INFO.map((line) => `info: ${line}\n`).join('')}${SUMMARY}`);
+    expect(ok.stdout).toBe(`check-scene: OK\n${SUMMARY}`);
     expect(ok.status).toBe(0);
     const dir = mkdtempSync(join(tmpdir(), 'cf-scene-'));
     try {

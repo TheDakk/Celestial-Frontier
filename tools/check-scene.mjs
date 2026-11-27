@@ -46,14 +46,15 @@ export function isSceneKitText(text) {
 /**
  * The places a route needs in each cut, by kind: what the legacy game stands in such a scene. Three creatures and two
  * plants on land (13574, 13589) and one creature on a phone; up to two swimmers (12050, 12310), flyers (12571), two
- * more of the herd (12084), a settlement (11995) and a titan (12610).
+ * more of the herd (12084), a settlement (11995) with its road (12384), a titan (12610; on a deck 12961); on a deck
+ * two flyers (13580), the three plants of the floating garden (12907) and the storm spot (12784).
  */
 export const SLOT_NEEDS = Object.freeze({
-  land: { wide: { ground: 3, flora: 2, air: 1, herd: 2, settlement: 1, titan: 1 }, tall: { ground: 1, flora: 1 } },
+  land: { wide: { ground: 3, flora: 2, air: 1, herd: 2, settlement: 1, titan: 1, road: 1 }, tall: { ground: 1, flora: 1 } },
   island: { wide: { ground: 3, flora: 1, water: 2, air: 1, settlement: 1, titan: 1 }, tall: { ground: 1 } },
   reef: { wide: { water: 2 }, tall: { water: 1 } },
   abyss: { wide: { water: 2 }, tall: { water: 1 } },
-  deck: { wide: { air: 2 }, tall: { air: 1 } },
+  deck: { wide: { air: 2, flora: 3, titan: 1, spot: 1 }, tall: { air: 1 } },
 });
 /** The layer that draws each of the legacy game's region effects. */
 const EFFECT_LAYER = Object.freeze({ mist: 'mist', ash: 'drift', embers: 'drift', steam: 'steam', 'acid-halo': 'halo', shimmer: 'shimmer' });
@@ -119,12 +120,12 @@ function ditherAt(layer, alt) {
  * The faults of a kit, each as one line that says what is wrong, where, and what is allowed; `ok` only when there is
  * none. A kit that cannot be read has its reading faults (all of them) and nothing else. Otherwise, of the whole kit:
  * a biome the game does not have; no route for the landing the game makes in that biome; a ramp nothing draws in. Of
- * each route: no horizon where the sky has bodies; fewer places of a kind in a cut than the game stands there; a place
+ * each route: a route the game never lands on in that biome; no horizon where the sky has bodies; fewer places of a kind in a cut than the game stands there; a place
  * neither cut shows; a place that is not on its layer in some alternate; a layer the world's state or the region's air
- * needs and the route lacks; an alternate that draws nothing, is never seen, repeats another, or is shaded with a dot
+ * needs and the route lacks; growth drawn in a ramp another layer uses; an alternate that draws nothing, is never seen, repeats another, or is shaded with a dot
  * mesh; a water band wholly under the ground; a pixel of either cut that some world would leave undrawn (every
  * alternate at every place it can drift to, not a sample).
- * `info` lines are not faults: a route the game never lands on in that biome.
+ * `info` lines are not faults: an air layer the game does not show in that biome, which nothing draws today.
  */
 export function checkSceneKit(text) {
   const read = readSceneKit(text);
@@ -139,7 +140,7 @@ export function checkSceneKit(text) {
   if (known && type !== undefined) {
     const asked = landingSceneRoute(type, kit.biome);
     if (!held.includes(asked)) problems.push(`kit ${kit.biome}: the game lands in ${kit.biome} on the ${asked} route, and the kit has no ${asked} route (it has ${held.join(', ')})`);
-    for (const route of held) if (route !== asked) info.push(`route ${route}: the game never lands in ${kit.biome} on this route (it lands on ${asked}): it is not shown`);
+    for (const route of held) if (route !== asked) problems.push(`route ${route}: the game never lands in ${kit.biome} on this route (it lands on ${asked}): it would never be shown; a kit holds the one route of its biome`);
   }
   const used = new Set();
   let layers = 0;
@@ -169,7 +170,8 @@ export function checkSceneKit(text) {
     }
     for (const slot of route.slots) {
       if (!inSomeCut(route, slot.x, slot.ground)) say(`slot ${slot.name} at ${slot.x},${slot.ground} is in neither cut`);
-      const layer = STANDS_ON[slot.kind] === null ? undefined : base(STANDS_ON[slot.kind]);
+      // On a deck a plant floats: the floating garden stands on no layer.
+      const layer = STANDS_ON[slot.kind] === null || (slot.kind === 'flora' && route.route === 'deck') ? undefined : base(STANDS_ON[slot.kind]);
       if (layer === undefined) continue;
       const missing = layer.alternates.findIndex((alt) => {
         for (let drift = 0; drift <= layer.drift; drift++) if (coverage(layer, alt, drift, kit.height)[slot.ground * SCENE_WIDTH + slot.x] === 0) return true;
@@ -178,13 +180,24 @@ export function checkSceneKit(text) {
       if (missing >= 0) say(`${slot.kind} slot ${slot.name} at ${slot.x},${slot.ground} is not on the ${layer.name} layer in alternate ${missing + 1}: nothing is drawn there, so what stands there would float; every alternate of ${layer.name} draws that pixel`);
     }
     const shore = route.route === 'land' || route.route === 'island';
-    if (known && shore) {
-      if (BIOME_PROFILES_V1[kit.biome].flora.length > 0 && !route.covers.some((layer) => layer.name.endsWith('-growth'))) {
-        say(`no growth layer: ${kit.biome} has plant life, and a world without any shows the place bare; draw the plants in far-growth, middle-growth, near-growth, ground-growth or frame-growth`);
+    const growths = route.covers;
+    if (known && shore && BIOME_PROFILES_V1[kit.biome].flora.length > 0 && growths.length === 0 && Object.keys(kit.bare).length === 0) {
+      say(`nothing changes on a world with no plant life: ${kit.biome} has plants, and a lifeless world shows the place bare; draw the plants in far-growth, middle-growth, near-growth or frame-growth, or give the ground's grass a bare line (bare <ramp> <ramp>)`);
+    }
+    // Growth draws in ramps of its own, so the game can turn a world's leaf colour without touching rock or water.
+    const others = [...route.layers, ...route.waterStates, ...route.atmosphere];
+    for (const growth of growths) {
+      for (const ramp of growth.ramps) {
+        const sharer = Object.hasOwn(kit.bare, ramp) ? undefined : route.water?.ramp === ramp ? 'the water band' : others.find((layer) => layer.ramps.includes(ramp))?.name;
+        if (sharer !== undefined) say(`layer ${growth.name} draws in ramp ${ramp}, which ${sharer === 'the water band' ? sharer : `layer ${sharer}`} also draws in: growth has ramps of its own, so a world's leaf colour can be turned without touching the rest`);
       }
-      if ((type === 'terran' || type === 'ocean') && !has('ground-snow')) say('no ground-snow layer: snow lies on the ground of a terran or ocean world in winter');
-      const effects = regionAtmosphere(kit.biome, route.route);
-      for (const effect of effects) if (!has(EFFECT_LAYER[effect])) say(`no ${EFFECT_LAYER[effect]} layer: the game shows ${effect} in ${kit.biome}`);
+    }
+    const effects = known ? regionAtmosphere(kit.biome, route.route) : [];
+    for (const effect of effects) if (!has(EFFECT_LAYER[effect])) say(`no ${EFFECT_LAYER[effect]} layer: the game shows ${effect} in ${kit.biome}`);
+    if (route.route === 'abyss' && !has('shafts')) say('no shafts layer: the deep always has its shafts of light');
+    if (known) {
+      const shown = new Set([...effects.map((effect) => EFFECT_LAYER[effect]), ...(route.route === 'abyss' ? ['shafts'] : [])]);
+      for (const layer of route.atmosphere) if (!shown.has(layer.name)) info.push(`route ${route.route}: layer ${layer.name}: the game does not show it in ${kit.biome} on this route, so nothing draws this layer today`);
     }
     if (route.route === 'land' && route.water !== null) {
       for (const name of ['ice', 'dry']) if (!has(name)) say(`no ${name} layer: the band is ${name === 'ice' ? 'ice on a world whose water is frozen' : 'a dry bed on a world with no water'}`);
@@ -229,6 +242,12 @@ export function checkSceneKit(text) {
       const [w, h] = CUT_SIZE[stage];
       let empty = 0;
       let first = null;
+      // The sky is the layer that fills a scene: the first of its alternates that leaves the pixel open is named.
+      const open = (x, y) => {
+        const sky = base('sky');
+        const k = sky === undefined ? -1 : sky.alternates.findIndex((alt) => coverage(sky, alt, 0, kit.height)[y * SCENE_WIDTH + x] === 0);
+        return k < 0 ? '' : `; sky alternate ${k + 1} leaves it open`;
+      };
       for (let y = cy; y < cy + h; y++) {
         for (let x = cx; x < cx + w; x++) {
           if (drawnAlways(y * SCENE_WIDTH + x) || mirrored(x, y)) continue;
@@ -236,7 +255,7 @@ export function checkSceneKit(text) {
           first ??= [x, y];
         }
       }
-      if (empty > 0) say(`${stage} cut: ${empty} pixels that some world would show empty, the first at column ${first[0]}, row ${first[1]} of the canvas: no layer draws it in every alternate and at every drift (the sky usually fills the canvas)`);
+      if (empty > 0) say(`${stage} cut: ${empty} pixels that some world would show empty, the first at column ${first[0]}, row ${first[1]} of the canvas${open(first[0], first[1])}: no layer draws it in every alternate and at every drift`);
     }
     if (band !== null && ground !== undefined) {
       ground.alternates.forEach((alt, k) => {

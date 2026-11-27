@@ -1,8 +1,8 @@
 /*
  * Composes a landing's scene from a kit, as an ordered list of steps from far to near. A step is a plane the kit
- * draws (one alternate by the world's seed, with its growth and its snow where the world has them), the water band's
- * reflection, or a named point where the game draws what the kit does not: the sky's bodies, a titan, a weather
- * event, a settlement, a herd, swimmers, plants, residents, flyers, the air, the weather. `flattenScene` plays the
+ * draws (one alternate by the world's seed, with its growth where the world has plant life), the water band's
+ * reflection, or a named point where the game draws what the kit does not: the sky's bodies, what stands in the
+ * middle distance, swimmers, a road, residents, plants, the weather, flyers, a weather event, a titan, the air. `flattenScene` plays the
  * steps into one picture, for a still, a cache or a hash. Nothing is scaled. Whole-number arithmetic only.
  *
  * A scene's pixel values: 0 is nothing; 1 + 4 x ramp + shade is the kit's ramp of that number (its place in
@@ -12,7 +12,7 @@
 import type { Picture, PixelBuffer } from '@cf/art-compose';
 import { orderPlaces, pickLayer } from './pick';
 import { CUT_SIZE, SCENE_LIGHTS, SLOT_KINDS } from './types';
-import type { SceneAmbient, SceneKit, SceneLayer, SceneLight, SceneRoute, SceneSlot, SceneStage, SlotKind } from './types';
+import type { SceneKit, SceneLayer, SceneLight, SceneRoute, SceneSlot, SceneStage, SlotKind } from './types';
 
 /** The first pixel value of the first picture stood in a scene. */
 export const FLORA_BASE = 0x8000;
@@ -21,8 +21,13 @@ export const FLORA_SPAN = 32;
 /** The most pictures that can stand in one scene: their values end at 0xFFFF. */
 export const MAX_STOOD = 1024;
 
-/** The points of a scene where the game draws, in the order they come. */
-export const INSERTION_POINTS = ['sky-bodies', 'titan', 'event', 'settlement', 'herd', 'swimmers', 'plants', 'residents', 'flyers', 'air', 'weather'] as const;
+/**
+ * The points of a scene where the game draws, in the order they come. After the ground they are in the legacy game's
+ * own order (hdVista 12069 to 12619): creatures, plants, weather, flyers, the weather event, the titan, then the
+ * frame, then the region's air over everything. `midground` is the kit's own depth, which the legacy game's single
+ * painting did not have: a settlement, the far herd and a deck's storm spot stand on the middle layer, behind the near one.
+ */
+export const INSERTION_POINTS = ['sky-bodies', 'midground', 'swimmers', 'road', 'residents', 'plants', 'weather', 'flyers', 'event', 'titan', 'air'] as const;
 export type InsertionPoint = (typeof INSERTION_POINTS)[number];
 /** The planes a kit draws, in the order they come. `ice` or `dry` comes in place of the reflection. */
 export type PlaneName = 'sky' | 'far' | 'middle' | 'near' | 'ice' | 'dry' | 'ground' | 'frame';
@@ -33,10 +38,8 @@ export interface SceneRequest {
   readonly route: SceneRoute;
   readonly stage: SceneStage;
   readonly light: SceneLight;
-  /** Whether the world has plant life: the kit's growth layers are drawn only then. */
+  /** Whether the world has plant life: the kit's growth layers are drawn only then, and without it a ramp with a `bare` line is shown as its bare ramp. */
   readonly vegetation: boolean;
-  /** Whether snow lies: the kit's snow layers are drawn over each layer and its growth. */
-  readonly snow: boolean;
   /** The world's water: a liquid band mirrors what is above it; a frozen one is the kit's `ice`, none its `dry` bed. */
   readonly water: 'liquid' | 'frozen' | 'none';
 }
@@ -51,22 +54,24 @@ export interface ComposedScene {
   readonly h: number;
   /** Far to near. A plane's 0 is see-through. */
   readonly steps: readonly SceneStep[];
-  /** The colour (0xRRGGBB) of each kit pixel value in the light asked for; index 0 is 0. The same table serves every plane. */
+  /** The colour (0xRRGGBB) of each kit pixel value in the light asked for, on a world with or without plant life as asked; index 0 is 0. The same table serves every plane. */
   readonly colours: readonly number[];
-  /** What a plant or a creature stood in the scene is mixed with in the light asked for. */
-  readonly ambient: SceneAmbient;
   /** The places the cut shows, by kind, in the cut's own coordinates, in the order this world takes them. */
   readonly slots: Readonly<Record<SlotKind, readonly SceneSlot[]>>;
   /** The row of the cut where the sky meets the land or the sea, or null when the route has none. */
   readonly horizon: number | null;
-  /** `route:<asked>` when the kit lacks the route and its first is shown; `state:ice`, `state:dry`, `state:snow` when the world's state has no layer in the kit. */
+  /** `route:<asked>` when the kit lacks the route and its first is shown; `state:ice`, `state:dry` when the world's water has no layer in the kit. */
   readonly gaps: readonly string[];
 }
 
-/** The colour of each kit pixel value under a light: index 0 is 0, then each ramp's four colours in the kit's order. */
-export function sceneColours(kit: SceneKit, light: SceneLight): number[] {
+/**
+ * The colour of each kit pixel value under a light: index 0 is 0, then each ramp's four colours in the kit's order.
+ * On a world with no plant life (`vegetation` false) a ramp with a `bare` line has its bare ramp's colours instead.
+ */
+export function sceneColours(kit: SceneKit, light: SceneLight, vegetation = true): number[] {
   if (!(SCENE_LIGHTS as readonly string[]).includes(light)) throw new Error(`scene: no light ${String(light)}`);
-  return [0, ...kit.ramps.flatMap((ramp) => ramp.lights[light])];
+  const shown = (name: string): string => (!vegetation && Object.hasOwn(kit.bare, name) ? kit.bare[name]! : name);
+  return [0, ...kit.ramps.flatMap((ramp) => (kit.ramps.find((r) => r.name === shown(ramp.name)) ?? ramp).lights[light])];
 }
 
 interface Cut { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
@@ -95,11 +100,11 @@ function drawAlternate(plane: Uint16Array, cut: Cut, layer: SceneLayer, alternat
 /**
  * Alternates are picked per layer from a stream of (worldSeed, regionKey, layer name, renderer version); never from
  * gameplay random numbers. A kit that lacks the route asked for gives its first route and the gap `route:<asked>`.
- * The light chooses the colours and the ambient only: the planes are the same in every light.
+ * The light chooses the colours only: the planes are the same in every light.
  */
 export function composeScene(kit: SceneKit, request: SceneRequest): ComposedScene {
   if (!Object.hasOwn(CUT_SIZE, request.stage)) throw new Error(`scene: no stage ${String(request.stage)}`);
-  const colours = sceneColours(kit, request.light);
+  const colours = sceneColours(kit, request.light, request.vegetation);
   if (request.water !== 'liquid' && request.water !== 'frozen' && request.water !== 'none') throw new Error(`scene: no water state ${String(request.water)}`);
   const gaps: string[] = [];
   let route = kit.routes.find((r) => r.route === request.route);
@@ -112,7 +117,6 @@ export function composeScene(kit: SceneKit, request: SceneRequest): ComposedScen
   const [w, h] = CUT_SIZE[request.stage];
   const cut: Cut = { x: route.cuts[request.stage][0], y: route.cuts[request.stage][1], w, h };
   const covers = new Map(route.covers.map((layer) => [layer.name as string, layer]));
-  if (request.snow && !route.covers.some((layer) => layer.name.endsWith('-snow'))) gaps.push('state:snow');
 
   const plane = (name: PlaneName, draw: (pixels: Uint16Array) => void): SceneStep => {
     const pixels = new Uint16Array(w * h);
@@ -125,14 +129,12 @@ export function composeScene(kit: SceneKit, request: SceneRequest): ComposedScen
     if (layer === undefined) return;
     const picked = pickLayer(layer, request.worldSeed, request.regionKey);
     drawAlternate(pixels, cut, layer, picked.alternate, picked.drift, rampNumber);
-    // Growth and snow lie on the alternate picked, and move with it.
+    // Growth lies on the alternate picked, and moves with it.
     const growth = request.vegetation ? covers.get(`${name}-growth`) : undefined;
     if (growth !== undefined) drawAlternate(pixels, cut, growth, picked.alternate, picked.drift, rampNumber);
-    const snow = request.snow ? covers.get(`${name}-snow`) : undefined;
-    if (snow !== undefined) drawAlternate(pixels, cut, snow, picked.alternate, picked.drift, rampNumber);
   });
 
-  const steps: SceneStep[] = [base('sky'), insert('sky-bodies'), base('far'), insert('titan'), insert('event'), base('middle'), insert('settlement'), insert('herd'), base('near')];
+  const steps: SceneStep[] = [base('sky'), insert('sky-bodies'), base('far'), base('middle'), insert('midground'), base('near')];
   if (route.water !== null) {
     const state = request.water === 'frozen' ? 'ice' : request.water === 'none' ? 'dry' : null;
     const stateLayer = state === null ? undefined : route.waterStates.find((layer) => layer.name === state);
@@ -144,13 +146,13 @@ export function composeScene(kit: SceneKit, request: SceneRequest): ComposedScen
       steps.push({ kind: 'water', first: route.water.y0 - cut.y, last: route.water.y1 - cut.y, base: 1 + 4 * (rampNumber.get(route.water.ramp) ?? 0) });
     }
   }
-  steps.push(insert('swimmers'), base('ground'), insert('plants'), insert('residents'), insert('flyers'), insert('air'), insert('weather'), base('frame'));
+  steps.push(insert('swimmers'), base('ground'), insert('road'), insert('residents'), insert('plants'), insert('weather'), insert('flyers'), insert('event'), insert('titan'), base('frame'), insert('air'));
 
   const shown = route.slots.filter((slot) => slot.x >= cut.x && slot.x < cut.x + w && slot.ground >= cut.y && slot.ground < cut.y + h)
     .map((slot) => ({ ...slot, x: slot.x - cut.x, ground: slot.ground - cut.y }));
   const slots = Object.fromEntries(SLOT_KINDS.map((kind) => [kind, orderPlaces(shown, kind, request.worldSeed, request.regionKey)])) as Record<SlotKind, SceneSlot[]>;
   const horizon = route.horizon === null ? null : route.horizon - cut.y;
-  return { w, h, steps, colours, ambient: kit.ambient[request.light], slots, horizon, gaps };
+  return { w, h, steps, colours, slots, horizon, gaps };
 }
 
 /** The shade, 0 dark to 3 light, a pixel value is mirrored in: a kit value's own; a stood picture's value as a ramp of four. */

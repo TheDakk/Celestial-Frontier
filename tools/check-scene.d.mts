@@ -4,7 +4,7 @@ export interface SceneReport {
   parseErrors: string[];
   /** One line per fault of a kit that was read: what is wrong, where, and what is allowed (see checkSceneKit). */
   problems: string[];
-  /** Lines that are not faults: a route the game never lands on in the kit's biome. */
+  /** Lines that are not faults: an air layer the game does not show in the kit's biome, which nothing draws today. */
   info: string[];
   /** `layers` and `alternates` count every layer of every route; `slots` every route's. */
   summary: { biome: string; height: number; routes: string[]; layers: number; alternates: number; ramps: number; slots: number } | null;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { testSceneKitText } from '@cf/art-testparts';
 import {
-  ATMOSPHERE_LAYERS, CUT_SIZE, GROWTH_LAYERS, MAX_SCENE_RAMPS, SCENE_LAYERS, SCENE_LIGHTS, SCENE_ROUTES, SCENE_WIDTH, SLOT_KINDS, SNOW_LAYERS, STANDS_ON,
+  ATMOSPHERE_LAYERS, CUT_SIZE, GROWTH_LAYERS, MAX_SCENE_RAMPS, SCENE_LAYERS, SCENE_LIGHTS, SCENE_ROUTES, SCENE_WIDTH, SLOT_KINDS, STANDS_ON,
   SceneKitError, WATER_STATE_LAYERS, parseSceneKit, readSceneKit,
 } from '../src/index';
 
@@ -27,12 +27,10 @@ const without = (start: string, ends: readonly string[], text = TEXT): string =>
   lines.splice(from, (to === -1 ? lines.length : to) - from);
   return lines.join('\n');
 };
-const AMBIENT = SCENE_LIGHTS.map((light) => `ambient ${light} 000000 0`);
 /** A small whole kit: one route, six layers of three one-pixel alternates; `extra` lines follow the route line, `more` the layers. */
 const tiny = (extra = '', more = ''): string => [
   'scene tiny height=400',
   ...SCENE_LIGHTS.map((light) => `ramp a ${light} 101010 202020 303030 404040`),
-  ...AMBIENT,
   'route land wide=0,0 tall=0,0',
   extra,
   ...SCENE_LAYERS.flatMap((name) => [`layer ${name} line=399 repeat=1 ramps=a`, 'alt', '1', '', 'alt', '2', '', 'alt', '3', '']),
@@ -44,13 +42,13 @@ describe('the scenery kit format', () => {
   it('the names of the format', () => {
     expect(SCENE_ROUTES).toEqual(['land', 'island', 'reef', 'abyss', 'deck']);
     expect(SCENE_LAYERS).toEqual(['sky', 'far', 'middle', 'near', 'ground', 'frame']);
-    expect(GROWTH_LAYERS).toEqual(['far-growth', 'middle-growth', 'near-growth', 'ground-growth', 'frame-growth']);
-    expect(SNOW_LAYERS).toEqual(['far-snow', 'middle-snow', 'near-snow', 'ground-snow', 'frame-snow']);
+    expect(GROWTH_LAYERS).toEqual(['far-growth', 'middle-growth', 'near-growth', 'frame-growth']);
     expect(WATER_STATE_LAYERS).toEqual(['ice', 'dry']);
-    expect(ATMOSPHERE_LAYERS).toEqual(['mist', 'shafts', 'drift', 'steam', 'halo', 'shimmer', 'weather']);
-    expect(SCENE_LIGHTS).toEqual(['day', 'dusk', 'night', 'storm']);
-    expect(SLOT_KINDS).toEqual(['flora', 'ground', 'water', 'air', 'herd', 'settlement', 'titan']);
-    expect(STANDS_ON).toEqual({ flora: 'ground', ground: 'ground', water: null, air: null, herd: 'middle', settlement: 'middle', titan: 'far' });
+    expect(ATMOSPHERE_LAYERS).toEqual(['mist', 'shafts', 'drift', 'steam', 'halo', 'shimmer']);
+    // Snow is a light: the day with snow lying. The legacy game's snow is a palette (13021), not a drawing.
+    expect(SCENE_LIGHTS).toEqual(['day', 'dusk', 'night', 'storm', 'snow']);
+    expect(SLOT_KINDS).toEqual(['flora', 'ground', 'water', 'air', 'herd', 'settlement', 'titan', 'road', 'spot']);
+    expect(STANDS_ON).toEqual({ flora: 'ground', ground: 'ground', water: null, air: null, herd: 'middle', settlement: 'middle', titan: null, road: 'ground', spot: null });
     expect(SCENE_WIDTH).toBe(640);
     expect(CUT_SIZE).toEqual({ wide: [480, 270], tall: [292, 400] });
   });
@@ -59,20 +57,23 @@ describe('the scenery kit format', () => {
     const kit = parseSceneKit(TEXT);
     expect(kit.biome).toBe('temperate');
     expect(kit.height).toBe(400);
-    expect(kit.routes.map((r) => r.route)).toEqual(['land', 'island', 'reef', 'abyss', 'deck']);
-    for (const route of kit.routes) {
-      expect(route.layers.map((l) => l.name), route.route).toEqual(['sky', 'far', 'middle', 'near', 'ground', 'frame']);
-      for (const layer of route.layers) expect(layer.alternates.length, `${route.route} ${layer.name}`).toBe(3);
-      expect(route.atmosphere.map((l) => [l.name, l.alternates.length])).toEqual([['mist', 1], ['shafts', 2]]);
+    // One kit a route: each holds the one route the game lands on in its biome.
+    for (const [route, biome] of [['land', 'temperate'], ['island', 'opensea'], ['reef', 'coral'], ['abyss', 'abyssal'], ['deck', 'banded']] as const) {
+      const one = parseSceneKit(testSceneKitText(route));
+      expect([one.biome, one.routes.map((r) => r.route)]).toEqual([biome, [route]]);
+      expect(one.routes[0]!.layers.map((l) => l.name), route).toEqual(['sky', 'far', 'middle', 'near', 'ground', 'frame']);
+      for (const layer of one.routes[0]!.layers) expect(layer.alternates.length, `${route} ${layer.name}`).toBe(3);
     }
+    expect(parseSceneKit(testSceneKitText('abyss')).routes[0]!.atmosphere.map((l) => [l.name, l.alternates.length])).toEqual([['shafts', 2]]);
   });
 
   it('what the test kit says is what the parsed kit holds', () => {
     const kit = parseSceneKit(TEXT);
-    expect(kit.ramps.map((r) => r.name)).toEqual(['sky', 'cloud', 'hill', 'wood', 'soil', 'grass', 'stone', 'water', 'mark', 'snow', 'ice']);
+    expect(kit.ramps.map((r) => r.name)).toEqual(['sky', 'cloud', 'hill', 'wood', 'soil', 'grass', 'stone', 'water', 'mark', 'leaf', 'ice']);
     expect(kit.ramps[0]?.lights.day).toEqual([0x3c6eaa, 0x5a8cc8, 0x78aae6, 0x96c8ff]);
     expect(kit.ramps[0]?.lights.night).toEqual([0x003296, 0x1450b4, 0x326ed2, 0x508cf0]);
-    expect(kit.ambient).toEqual({ day: { colour: 0, percent: 0 }, dusk: { colour: 0x402040, percent: 10 }, night: { colour: 0x101830, percent: 18 }, storm: { colour: 0x303840, percent: 12 } });
+    expect(Object.keys(kit.ramps[0]!.lights)).toEqual(['day', 'dusk', 'night', 'storm', 'snow']);
+    expect({ ...kit.bare }).toEqual({ grass: 'soil' });
     const land = kit.routes[0]!;
     expect(land.cuts).toEqual({ wide: [80, 130], tall: [174, 0] });
     expect(land.horizon).toBe(250);
@@ -80,9 +81,9 @@ describe('the scenery kit format', () => {
     expect(land.slots.map((s) => `${s.name} ${s.kind} ${s.x},${s.ground}`)).toEqual([
       'flora0 flora 200,350', 'flora1 flora 330,360', 'flora2 flora 520,350', 'ground0 ground 260,345', 'ground1 ground 400,345', 'ground2 ground 500,345',
       'water0 water 250,315', 'water1 water 400,320', 'air0 air 300,180', 'air1 air 450,160', 'herd0 herd 150,275', 'herd1 herd 430,272',
-      'settlement0 settlement 360,278', 'titan0 titan 300,245',
+      'settlement0 settlement 360,278', 'titan0 titan 300,245', 'road0 road 240,398',
     ]);
-    expect(land.covers.map((l) => [l.name, l.alternates.length])).toEqual([['far-growth', 3], ['ground-growth', 3], ['ground-snow', 3]]);
+    expect(land.covers.map((l) => [l.name, l.alternates.length])).toEqual([['far-growth', 3]]);
     expect(land.waterStates.map((l) => l.name)).toEqual(['ice', 'dry']);
     const [sky, , , near, , frame] = land.layers;
     expect({ line: sky!.line, repeat: sky!.repeat, drift: sky!.drift, ramps: sky!.ramps }).toEqual({ line: 399, repeat: true, drift: 0, ramps: ['sky', 'cloud'] });
@@ -91,9 +92,10 @@ describe('the scenery kit format', () => {
     expect(near!.drift).toBe(24);
     expect(frame!.repeat).toBe(false);
     expect(frame!.alternates.map((a) => [a.x, a.w, a.h])).toEqual([[280, 60, 30], [290, 40, 36], [296, 20, 42]]);
-    expect(kit.routes[3]!.water).toBeNull();
-    expect(kit.routes[3]!.horizon).toBeNull();
-    expect(kit.routes[4]!.slots.every((s) => s.kind === 'air')).toBe(true);
+    const abyss = parseSceneKit(testSceneKitText('abyss')).routes[0]!;
+    expect([abyss.water, abyss.horizon]).toEqual([null, null]);
+    expect({ ...parseSceneKit(testSceneKitText('reef')).bare }).toEqual({});
+    expect(parseSceneKit(testSceneKitText('deck')).routes[0]!.slots.map((s) => s.kind)).toEqual(['air', 'air', 'air', 'flora', 'flora', 'flora', 'titan', 'spot']);
   });
 
   it('layers are held in draw order whatever order the file has them in', () => {
@@ -105,8 +107,7 @@ describe('the scenery kit format', () => {
   });
 
   it('a state layer, a cover or an air layer may have one alternate, and may be left out', () => {
-    const kit = parseSceneKit(without('layer mist ', ['layer ', 'route ']));
-    expect(kit.routes[0]!.atmosphere.map((l) => l.name)).toEqual(['shafts']);
+    expect(parseSceneKit(TEXT).routes[0]!.atmosphere).toEqual([]);
     for (const name of ATMOSPHERE_LAYERS) {
       const one = parseSceneKit(tiny('', `layer ${name} line=399 repeat=1 ramps=a\nalt\n1\n`));
       expect(one.routes[0]!.atmosphere.map((l) => l.name)).toEqual([name]);
@@ -148,8 +149,8 @@ describe('what the parser refuses', () => {
   it('a kit with no day ramp is refused', () => {
     const noDay = TEXT.split('\n').filter((l) => !/^ramp \S+ day /.test(l)).join('\n');
     expect(faultsOf(noDay)).toHaveLength(11);
-    expect(faultsOf(noDay)[0]).toMatch(/^line \d+: ramp sky has no day colours: every ramp is written for day, dusk, night, storm$/);
-    expect(faultsOf(without('ramp wood night ', ['ramp ']))).toEqual([`line ${lineOf('ramp wood day')}: ramp wood has no night colours: every ramp is written for day, dusk, night, storm`]);
+    expect(faultsOf(noDay)[0]).toMatch(/^line \d+: ramp sky has no day colours: every ramp is written for day, dusk, night, storm, snow$/);
+    expect(faultsOf(without('ramp wood night ', ['ramp ']))).toEqual([`line ${lineOf('ramp wood day')}: ramp wood has no night colours: every ramp is written for day, dusk, night, storm, snow`]);
   });
 
   it('every fault of a kit is found in one reading, each on its own line of the message', () => {
@@ -159,16 +160,16 @@ describe('what the parser refuses', () => {
     text = planted('line=399 repeat=1 ramps=sky,cloud', 'line=399 repeat=2 ramps=sky,cloud', text);
     const faults = faultsOf(text);
     expect(faults.map((f) => f.replace(/^line \d+: /, ''))).toEqual([
-      "unknown light 'dawn': the lights are day, dusk, night, storm",
+      "unknown light 'dawn': the lights are day, dusk, night, storm, snow",
       'water band 329 to 301: the first row is below the last',
-      "unknown slot kind 'rock': the kinds are flora, ground, water, air, herd, settlement, titan",
+      "unknown slot kind 'rock': the kinds are flora, ground, water, air, herd, settlement, titan, road, spot",
       'repeat=2: write repeat=1 (tiled across the canvas) or repeat=0 (drawn once)',
       'route land: no layer sky (every route has sky, far, middle, near, ground, frame)',
       'water slot water0 needs a water band, and route land has none',
       'water slot water1 needs a water band, and route land has none',
       'route land line 1412: layer ice is drawn in place of the water band, and the route has none'.replace('1412', String(lineOf('layer ice ', text))),
       'route land line 1412: layer dry is drawn in place of the water band, and the route has none'.replace('1412', String(lineOf('layer dry ', text))),
-      'ramp sky has no dusk colours: every ramp is written for day, dusk, night, storm',
+      'ramp sky has no dusk colours: every ramp is written for day, dusk, night, storm, snow',
     ]);
     let thrown: unknown;
     try { parseSceneKit(text); } catch (error) { thrown = error; }
@@ -191,7 +192,7 @@ describe('what the parser refuses', () => {
     ['a second scene line', (t: string) => `${t}\nscene again height=400`, 'only one scene line: a file is one kit'],
     ['a line before the scene line', (t: string) => `route land wide=0,0 tall=0,0\n${t}`, 'line 1: route before the scene line: a kit starts with scene <biome> height=<rows>'],
     ['an unknown route', (t: string) => planted('route land ', 'route cave ', t), "unknown route 'cave': the routes are land, island, reef, abyss, deck"],
-    ['a route twice', (t: string) => planted('route island ', 'route land ', t), 'duplicate route land'],
+    ['a route twice', (t: string) => `${t}\nroute land wide=0,0 tall=0,0`, 'duplicate route land'],
     ['a layer twice', (t: string) => planted('layer middle ', 'layer far ', t), 'duplicate layer far'],
     ['a ramp light twice', (t: string) => planted('ramp sky dusk', 'ramp sky day', t), 'duplicate ramp sky day'],
     ['a bad colour', (t: string) => planted('3c6eaa', '3c6ea', t), "'3c6ea' is not a colour: write six hex digits, as in 3c6eaa"],
@@ -201,8 +202,16 @@ describe('what the parser refuses', () => {
     ['an unknown ramp on a layer', (t: string) => planted('ramps=hill', 'ramps=hull', t), 'unknown ramp hull: a ramp is written, with its four lights, before the first route'],
     ['eight ramps on a layer', (t: string) => planted('ramps=hill', 'ramps=sky,cloud,hill,wood,soil,grass,stone,water', t), 'a layer names 1 to 7 ramps; this names 8'],
     ['a ramp twice on a layer', (t: string) => planted('ramps=sky,cloud', 'ramps=sky,sky', t), 'duplicate ramp sky'],
-    ['an ambient left out', (t: string) => planted('ambient night 101830 18\n', '', t), 'kit temperate: no ambient night: write ambient <light> <colour> <parts of 100> for day, dusk, night, storm'],
-    ['an ambient above 100', (t: string) => planted('ambient night 101830 18', 'ambient night 101830 180', t), 'ambient night is 180 parts of 100: write 0 to 100'],
+    ['a ramp that falls back to dark in its last step', (t: string) => planted('3c6eaa 5a8cc8 78aae6 96c8ff', '3c6eaa 5a8cc8 78aae6 5a8cc8', t), 'ramp sky day is not dark to light: 5a8cc8 is darker than 78aae6 before it'],
+    ['a bare line of a ramp the kit lacks', (t: string) => planted('bare grass soil', 'bare grass sand', t), 'bare names ramp sand, which the kit does not have'],
+    ['a ramp shown bare as itself', (t: string) => planted('bare grass soil', 'bare grass grass', t), 'bare grass grass: a ramp is not shown as itself'],
+    ['a ramp with two bare lines', (t: string) => planted('bare grass soil', 'bare grass soil\nbare grass stone', t), 'duplicate bare grass'],
+    ['a bare line with a value missing', (t: string) => planted('bare grass soil', 'bare grass', t), 'bare needs <ramp> <ramp shown in its place on a world with no plant life>'],
+    ['a bare line after a route', (t: string) => `${t}\nbare soil stone`, 'bare after a route: write every bare line before the first route'],
+    ['a snow layer: snow is a light, not a drawing', (t: string) => `${t}\nlayer ground-snow line=399 repeat=1 ramps=soil\nalt\n1\n`, "unknown layer 'ground-snow'"],
+    ['growth on the ground: the ground is bare by colour', (t: string) => `${t}\nlayer ground-growth line=399 repeat=1 ramps=leaf\nalt\n1\n`, "unknown layer 'ground-growth'"],
+    ['a weather layer: the weather is not designed yet', (t: string) => `${t}\nlayer weather line=399 repeat=1 ramps=soil\nalt\n1\n`, "unknown layer 'weather'"],
+    ['an ambient line: lighting is not a kit\'s to say', (t: string) => planted('bare grass soil', 'ambient night 101830 18', t), "unknown directive 'ambient'"],
     ['a water band with an unknown ramp', (t: string) => planted('water 301 329 water', 'water 301 329 sea', t), 'unknown ramp sea'],
     ['a water band below the canvas', (t: string) => planted('water 301 329', 'water 301 400', t), 'water band 301 to 400 is not on the canvas below its top row (rows 1 to 399)'],
     ['a water band taller than what is above it', (t: string) => planted('water 301 329', 'water 100 200', t), 'water band 100 to 200 is 101 rows tall and only 100 rows are above it: each row of a band mirrors a row above the band'],
@@ -218,8 +227,8 @@ describe('what the parser refuses', () => {
     ['a horizon outside a cut', (t: string) => planted('horizon=250', 'horizon=120', t), 'horizon row 120 is not inside the wide cut (rows 131 to 399): both cuts show sky above it'],
     ['a layer line off the canvas', (t: string) => planted('line=399', 'line=400', t), 'line=400 is off the canvas (rows 0 to 399)'],
     ['a negative drift', (t: string) => planted('drift=24', 'drift=-1', t), 'drift=-1: write 0 to 639'],
-    ['a ground that drifts', (t: string) => planted('line=399 repeat=1 ramps=soil\n', 'line=399 repeat=1 ramps=soil drift=8\n', t), 'the ground layer drifts: plants and creatures stand on it at fixed places, so leave drift= out'],
-    ['a cover with a drift of its own', (t: string) => planted('repeat=1 ramps=grass', 'repeat=1 ramps=grass drift=4', t), 'layer ground-growth has a drift of its own: it moves with ground, so leave drift= out'],
+    ['a ground that drifts', (t: string) => planted('line=399 repeat=1 ramps=soil,grass\n', 'line=399 repeat=1 ramps=soil,grass drift=8\n', t), 'the ground layer drifts: plants and creatures stand on it at fixed places, so leave drift= out'],
+    ['a cover with a drift of its own', (t: string) => planted('repeat=1 ramps=leaf', 'repeat=1 ramps=leaf drift=4', t), 'layer far-growth has a drift of its own: it moves with far, so leave drift= out'],
     ['an alternate off the right edge', (t: string) => planted('alt x=280', 'alt x=630', t), 'it starts at column 630, is 60 wide: it would end at column 689, past the canvas (columns 0 to 639)'],
     ['a drift that carries an alternate off the canvas', (t: string) => planted('line=399 repeat=0 ramps=stone,mark', 'line=399 repeat=0 ramps=stone,mark drift=600', t), 'it starts at column 280, is 60 wide and drifts up to 600: it would end at column 939, past the canvas (columns 0 to 639)'],
     ['an alternate taller than its line', (t: string) => planted(/layer far line=\d+ /, 'layer far line=5 ', t), 'it is 40 rows tall and its last row lands on row 5: 34 rows would be above the canvas'],
@@ -235,13 +244,19 @@ describe('what the parser refuses', () => {
     ['an alternate placed off the canvas', (t: string) => planted('alt x=280', 'alt x=640', t), 'x=640 is off the canvas (columns 0 to 639)'],
     ['a canvas too short for the tall cut', (t: string) => planted('height=400', 'height=399', t), 'height 399 is outside 400 to 1024'],
     ['an empty text', () => '', 'no scene line: a kit starts with scene <biome> height=<rows>'],
-    ['a kit with no route', () => `scene none height=400\n${SCENE_LIGHTS.map((l) => `ramp a ${l} 000000 000000 000000 000000`).join('\n')}\n${AMBIENT.join('\n')}`, 'kit none: no route'],
+    ['a kit with no route', () => `scene none height=400\n${SCENE_LIGHTS.map((l) => `ramp a ${l} 000000 000000 000000 000000`).join('\n')}`, 'kit none: no route'],
     ['a reserved name', (t: string) => planted('scene temperate', 'scene __proto__', t), "'__proto__' is not a biome name: use letters, digits, _ and -"],
     ['a water state layer with no water band', (t: string) => `${tiny()}\nlayer ice line=399 repeat=1 ramps=a\nalt\n1\n`, 'layer ice is drawn in place of the water band, and the route has none'],
   ])('%s', (_what, change, message) => {
     const faults = faultsOf(change(TEXT));
     expect(faults.some((fault) => fault.includes(message)), `none of:\n${faults.join('\n')}`).toBe(true);
     expect(() => parseSceneKit(change(TEXT))).toThrow(message);
+  });
+
+  it('a faulty line is one fault: a ramp line that cannot be read is not also a missing light', () => {
+    expect(faultsOf(planted('3c6eaa', 'zzzzzz'))).toHaveLength(1);
+    expect(faultsOf(planted(' 96c8ff', ''))).toHaveLength(1);
+    expect(faultsOf(planted('3c6eaa 5a8cc8 78aae6 96c8ff', '96c8ff 78aae6 5a8cc8 3c6eaa'))).toHaveLength(1);
   });
 
   it('a kit with more ramps than a scene can hold is refused by name', () => {

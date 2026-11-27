@@ -3,34 +3,34 @@
  * comment line; a blank line ends an alternate.
  *
  *   scene <biome> height=<canvas rows, 400 to 1024>
- *   ramp <name> <day|dusk|night|storm> <RRGGBB> <RRGGBB> <RRGGBB> <RRGGBB>     dark to light; every ramp needs all four lights
- *   ambient <day|dusk|night|storm> <RRGGBB> <parts of 100>                      all four lights
+ *   ramp <name> <day|dusk|night|storm|snow> <RRGGBB> <RRGGBB> <RRGGBB> <RRGGBB> dark to light; every ramp needs all five lights
+ *   bare <ramp> <ramp>                                                          on a world with no plant life the first is shown as the second
  *   route <land|island|reef|abyss|deck> wide=<x>,<y> tall=<x>,<y> [horizon=<row>]
  *   water <first row> <last row> <ramp>                                         at most one a route
- *   slot <name> <flora|ground|water|air|herd|settlement|titan> <x> <ground>
+ *   slot <name> <flora|ground|water|air|herd|settlement|titan|road|spot> <x> <ground>
  *   layer <name> line=<y> repeat=<0|1> ramps=<name>[,<name>...] [drift=<pixels>]
  *   alt [x=<column>]
  *   <rows of pixels, one character each as in the part format: . is 0, 1-9 then a-s are 10-28>
  *
- * Ramps and ambients come before the first route. A pixel value 1-4 is the first ramp the layer names, 5-8 the
+ * Ramps and bare lines come before the first route. A pixel value 1-4 is the first ramp the layer names, 5-8 the
  * second, and so on. Every fault of a kit is found in one reading, each with its line, what is wrong and what is allowed.
  */
 import { PIXEL_CHARS } from '@cf/art-format';
 import {
-  ATMOSPHERE_LAYERS, COVERED_LAYERS, CUT_SIZE, GROWTH_LAYERS, MAX_LAYER_RAMPS, MAX_SCENE_RAMPS, MIN_ALTERNATES, SCENE_LAYERS, SCENE_LIGHTS, SCENE_MAX_HEIGHT,
-  SCENE_MIN_HEIGHT, SCENE_ROUTES, SCENE_STAGES, SCENE_WIDTH, SLOT_KINDS, SNOW_LAYERS, WATER_STATE_LAYERS,
+  ATMOSPHERE_LAYERS, CUT_SIZE, GROWTH_LAYERS, MAX_LAYER_RAMPS, MAX_SCENE_RAMPS, MIN_ALTERNATES, SCENE_LAYERS, SCENE_LIGHTS, SCENE_MAX_HEIGHT,
+  SCENE_MIN_HEIGHT, SCENE_ROUTES, SCENE_STAGES, SCENE_WIDTH, SLOT_KINDS, WATER_STATE_LAYERS,
 } from './types';
 import type {
-  SceneAlternate, SceneAmbient, SceneKit, SceneLayer, SceneLayerName, SceneLight, SceneRamp, SceneRoute, SceneRouteKit, SceneSlot, SceneStage, SceneWater, SlotKind,
+  SceneAlternate, SceneKit, SceneLayer, SceneLayerName, SceneLight, SceneRamp, SceneRoute, SceneRouteKit, SceneSlot, SceneStage, SceneWater, SlotKind,
 } from './types';
 
-const DIRECTIVES = new Set(['scene', 'ramp', 'ambient', 'route', 'water', 'slot', 'layer', 'alt']);
+const DIRECTIVES = new Set(['scene', 'ramp', 'bare', 'route', 'water', 'slot', 'layer', 'alt']);
 const NAME = /^[A-Za-z0-9_-]+$/;
 const RESERVED_NAMES: readonly string[] = ['__proto__', 'constructor', 'prototype'];
-const COVER_LAYERS: readonly string[] = [...GROWTH_LAYERS, ...SNOW_LAYERS];
+const COVER_LAYERS: readonly string[] = [...GROWTH_LAYERS];
 const LAYER_NAMES: readonly string[] = [...SCENE_LAYERS, ...COVER_LAYERS, ...WATER_STATE_LAYERS, ...ATMOSPHERE_LAYERS];
 const isBase = (name: string): boolean => (SCENE_LAYERS as readonly string[]).includes(name);
-/** The base layer a growth or snow layer lies on. */
+/** The base layer a growth layer lies on. */
 const baseOf = (cover: string): string => cover.slice(0, cover.lastIndexOf('-'));
 const hex = (colour: number): string => colour.toString(16).padStart(6, '0');
 /** How light a colour is, in whole numbers: the usual weights of red, green and blue. */
@@ -92,8 +92,10 @@ export function readSceneKit(text: string): { kit: SceneKit; faults: readonly []
   let head: { biome: string; height: number } | undefined;
   let headFaulted = false;
   const rampOrder: string[] = [];
-  const rampLights = new Map<string, { line: number; lights: Partial<Record<SceneLight, readonly [number, number, number, number]>> }>();
-  const ambient: Partial<Record<SceneLight, SceneAmbient>> = {};
+  /** `tried`: the lights a line was written for, read or not, so a faulty line is one fault and not also a missing light. */
+  const rampLights = new Map<string, { line: number; tried: Set<string>; lights: Partial<Record<SceneLight, readonly [number, number, number, number]>> }>();
+  const bare: Record<string, string> = Object.create(null) as Record<string, string>;
+  const bareLines: [string, string, number][] = [];
   const routes: SceneRouteKit[] = [];
   const seenRoutes = new Set<string>();
   let route: OpenRoute | undefined;
@@ -213,15 +215,16 @@ export function readSceneKit(text: string): { kit: SceneKit; faults: readonly []
         if (route || routes.length > 0 || seenRoutes.size > 0) throw new Error(`line ${n}: ramp after a route: write every ramp before the first route`);
         const name = checkName(args[0], n, 'ramp');
         const of = light(args[1], n);
-        if (args.length !== 6) throw new Error(`line ${n}: ramp ${name} ${of} has ${args.length - 2} colours: a ramp is four, dark to light`);
-        const colours = args.slice(2).map((c) => colour(c, n)) as [number, number, number, number];
         let entry = rampLights.get(name);
         if (!entry) {
-          entry = { line: n, lights: {} };
+          entry = { line: n, tried: new Set(), lights: {} };
           rampLights.set(name, entry);
           rampOrder.push(name);
         }
-        if (entry.lights[of]) throw new Error(`line ${n}: duplicate ramp ${name} ${of}`);
+        if (entry.tried.has(of)) throw new Error(`line ${n}: duplicate ramp ${name} ${of}`);
+        entry.tried.add(of);
+        if (args.length !== 6) throw new Error(`line ${n}: ramp ${name} ${of} has ${args.length - 2} colours: a ramp is four, dark to light`);
+        const colours = args.slice(2).map((c) => colour(c, n)) as [number, number, number, number];
         entry.lights[of] = colours;
         for (let i = 1; i < 4; i++) {
           if (lightness(colours[i]!) < lightness(colours[i - 1]!)) {
@@ -230,14 +233,15 @@ export function readSceneKit(text: string): { kit: SceneKit; faults: readonly []
         }
         return;
       }
-      case 'ambient': {
-        if (route || routes.length > 0 || seenRoutes.size > 0) throw new Error(`line ${n}: ambient after a route: write the four ambients before the first route`);
-        const of = light(args[0], n);
-        if (args.length !== 3) throw new Error(`line ${n}: ambient needs <light> <colour> <parts of 100>`);
-        if (ambient[of]) throw new Error(`line ${n}: duplicate ambient ${of}`);
-        const percent = int(args[2], n, 'the ambient\'s strength');
-        if (percent < 0 || percent > 100) throw new Error(`line ${n}: ambient ${of} is ${percent} parts of 100: write 0 to 100`);
-        ambient[of] = { colour: colour(args[1], n), percent };
+      case 'bare': {
+        if (route || routes.length > 0 || seenRoutes.size > 0) throw new Error(`line ${n}: bare after a route: write every bare line before the first route`);
+        if (args.length !== 2) throw new Error(`line ${n}: bare needs <ramp> <ramp shown in its place on a world with no plant life>`);
+        const from = checkName(args[0], n, 'ramp');
+        const to = checkName(args[1], n, 'ramp');
+        if (from === to) throw new Error(`line ${n}: bare ${from} ${to}: a ramp is not shown as itself`);
+        if (Object.hasOwn(bare, from)) throw new Error(`line ${n}: duplicate bare ${from}`);
+        bare[from] = to;
+        bareLines.push([from, to, n]);
         return;
       }
       case 'route': {
@@ -378,13 +382,13 @@ export function readSceneKit(text: string): { kit: SceneKit; faults: readonly []
   if (rampOrder.length > MAX_SCENE_RAMPS) faults.push(`the kit has ${rampOrder.length} ramps: a scene holds at most ${MAX_SCENE_RAMPS}`);
   const ramps: SceneRamp[] = rampOrder.map((name) => {
     const entry = rampLights.get(name)!;
-    for (const of of SCENE_LIGHTS) if (!entry.lights[of]) faults.push(`line ${entry.line}: ramp ${name} has no ${of} colours: every ramp is written for ${SCENE_LIGHTS.join(', ')}`);
+    for (const of of SCENE_LIGHTS) if (!entry.tried.has(of)) faults.push(`line ${entry.line}: ramp ${name} has no ${of} colours: every ramp is written for ${SCENE_LIGHTS.join(', ')}`);
     return { name, lights: entry.lights as SceneRamp['lights'] };
   });
-  for (const of of SCENE_LIGHTS) if (!ambient[of] && head) faults.push(`kit ${head.biome}: no ambient ${of}: write ambient <light> <colour> <parts of 100> for ${SCENE_LIGHTS.join(', ')}`);
+  for (const [from, to, n] of bareLines) for (const name of [from, to]) if (!rampLights.has(name)) faults.push(`line ${n}: bare names ramp ${name}, which the kit does not have`);
   if (head && routes.length === 0 && seenRoutes.size === 0) faults.push(`kit ${head.biome}: no route`);
   if (faults.length > 0 || !head) return { kit: null, faults };
-  return { kit: { biome: head.biome, height: head.height, ramps, ambient: ambient as SceneKit['ambient'], routes }, faults: [] };
+  return { kit: { biome: head.biome, height: head.height, ramps, bare, routes }, faults: [] };
 }
 
 /** Reads a kit's text. Throws a SceneKitError holding every fault found. */
