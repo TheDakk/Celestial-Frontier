@@ -25,14 +25,17 @@ export interface HiddenPart extends CheckedCreature {
   /** HIDDEN_MIN, or the part's own drawn pixel count when that is smaller. */
   needed: number;
 }
-/** An eye that shows fewer than half the pixels its frame draws in a pose (its closed frame included), at the creature's own shift. */
+/** An eye (one separate piece of an eye part's frame: a part may draw several eyes) that shows fewer than half its pixels in a pose (its closed frame included), at the creature's own shift. */
 export interface CoveredEye extends CheckedCreature {
   partId: string;
-  /** The eye's index among the creature's eyes. */
+  /** The eye part's index among the creature's eye parts. */
   index: number;
-  /** Pixels of the picture that are the eye's own. */
+  /** Which piece of the part's frame, from 1 in reading order, of `pieces`. */
+  piece: number;
+  pieces: number;
+  /** Pixels of the picture that are the piece's own. */
   shown: number;
-  /** Pixels the frame it shows in this pose draws. */
+  /** Pixels the piece draws in the frame the part shows in this pose. */
   drawn: number;
   /** Half of `drawn`, rounded up. */
   needed: number;
@@ -44,27 +47,62 @@ export interface CoveredLimb extends CheckedCreature {
   partId: string;
   /** The longer side of the box round its largest piece still showing; 0 when nothing shows. */
   reach: number;
-  /** LIMB_REACH times the tier's scale, or the limb's own length when it draws less. */
+  /** LIMB_REACH times the tier's scale, or half the limb's own length (rounded up) when that is less. */
   needed: number;
   shown: number;
   drawn: number;
 }
-/** A limb whose showing piece lies edge to edge with another limb of its sort all the way along: the two read as one. */
+/** A limb whose showing piece lies edge to edge with another limb of its sort, in one colour of the finished picture, all the way along: the two read as one. */
 export interface MergedLimbs extends CheckedCreature {
   slot: string;
   index: number;
   partId: string;
   withSlot: string;
   withIndex: number;
-  /** Pixel pairs, one of each limb, side by side. */
+  /** Pixel pairs, one of each limb, side by side, both of one value in the finished picture. */
   touch: number;
   /** The length of the piece of `slot` `index` that shows. */
   reach: number;
 }
-/** A pose in which the silhouette of a body that draws its own limbs shows fewer separate tips than at rest. */
+/** A pose in which the silhouette of a body that draws its own limbs (TIP_FAMILIES) shows fewer separate tips than at rest, by both counts. */
 export interface FewerTips extends CheckedCreature {
+  /** Tips of full length (LIMB_REACH times the tier's scale) in the pose, and at rest. */
   tips: number;
   rest: number;
+  /** All the tips counted (two thirds as long and more) in the pose, and at rest. */
+  allTips: number;
+  allRest: number;
+}
+/** A head feature or back part that stands out at rest (12 pixels or more clear of every other part, or in a colour ramp no part beside it shows) and keeps under half of them in this pose: it lies in the body, where its pixels show and it does not. */
+export interface SunkFeature extends CheckedCreature {
+  slot: string;
+  index: number;
+  partId: string;
+  /** The pixels it stands out by, in the pose and at rest. */
+  stands: number;
+  rest: number;
+}
+/** What one eye, limb or feature part shows in a picture (partViews). */
+export interface PartView {
+  /** The part's place in the recipe. */
+  k: number;
+  slot: string;
+  index: number;
+  partId: string;
+  /** The name of the frame it shows in the pose. */
+  frame: string;
+  drawn: number;
+  span: number;
+  shown: number;
+  /** Pixels of it where no other part is drawn (0 without the `bottom` picture). */
+  clear: number;
+  /** A feature: the pixels it stands out by: clear ones, and with the finished picture those in a colour ramp no part beside it shows. */
+  stands?: number;
+  /** A limb: the length of its largest showing piece, and the places it touches each other limb (by part number). */
+  reach?: number;
+  touch?: Map<number, number>;
+  /** An eye: each separate piece of its frame. */
+  pieces?: { drawn: number; shown: number }[];
 }
 export interface PackSummary {
   parts: number;
@@ -112,13 +150,14 @@ export interface PackReport {
   detached: DetachedCreature[];
   /** Requested parts that show too few pixels in a composed pose and shift. */
   hidden: HiddenPart[];
-  /** The counting checks (COUNT_LEVELS gives each one's level): eyes half covered, limbs with no piece long enough showing, limbs merged with a neighbour, poses with fewer silhouette tips than rest. */
+  /** The counting checks (COUNTED says what each holds a pack to, `countLevels` its level): eyes half covered, limbs with no piece long enough showing (coveredNearLimb and coveredLimb), limbs merged with a neighbour, poses with fewer silhouette tips than rest, features sunk in the body. */
   coveredEyes: CoveredEye[];
   coveredLimbs: CoveredLimb[];
   mergedLimbs: MergedLimbs[];
   fewerTips: FewerTips[];
-  /** What the counting checks measured: pictures (each sampled creature pose at its own shift), the eye and limb parts in them, and the silhouettes of bodies with no limb part. */
-  counted: { pictures: number; eyes: number; limbs: number; silhouettes: number };
+  sunkFeatures: SunkFeature[];
+  /** What the counting checks measured: pictures (each sampled creature pose at its own shift), the eyes in them (each piece of each eye part), the limb parts, the head features and back parts, and the silhouettes of bodies that draw their own limbs. */
+  counted: { pictures: number; eyes: number; limbs: number; features: number; silhouettes: number };
   /** The level each counting check's findings were reported at: COUNT_LEVELS, with the `countLevels` option over it. */
   countLevels: Record<CountCheck, CountLevel>;
   structure: string[];
@@ -169,13 +208,25 @@ export const SAMPLED: string;
 export const HIDDEN_MIN: number;
 /** The least length that reads as a limb, in pixels of the small canvas; times the tier's scale (1, 2, 3, 5) at each tier. */
 export const LIMB_REACH: number;
-/** A counting check, and the level its findings are reported at: `error` fails the pack, `warning` and `info` never do. */
-export type CountCheck = 'coveredEye' | 'coveredLimb' | 'mergedLimbs' | 'fewerTips';
+/** A counting check, and the level its findings are reported at: `error` fails the pack, `warning` and `info` never do. coveredNearLimb: a near limb or a wing covered in rest, approach, windup, strike or recover; coveredLimb: every other covered limb. */
+export type CountCheck = 'coveredEye' | 'coveredNearLimb' | 'coveredLimb' | 'mergedLimbs' | 'fewerTips' | 'sunkFeature';
 export type CountLevel = 'error' | 'warning' | 'info';
 /** The level of each counting check's findings. */
 export const COUNT_LEVELS: Readonly<Record<CountCheck, CountLevel>>;
-/** What each eye and limb part of a recipe shows in its label picture (numberedCopy, every part as 'label'). */
-export function partViews(recipe: Recipe, pose: string, catalogue: Catalogue, top: { w: number; h: number; pixels: Uint8Array }): { k: number; slot: string; index: number; partId: string; frame: string; drawn: number; span: number; shown: number; reach: number; touch: Map<number, number> }[];
+/** What each eye, limb and feature part of a recipe shows in its label picture `top` (numberedCopy, every part as 'label'); `bottom` the same stacked in reverse, `finished` the finished picture's pixels. */
+export function partViews(recipe: Recipe, pose: string, catalogue: Catalogue, top: { w: number; h: number; pixels: Uint8Array }, bottom?: Uint8Array, finished?: Uint8Array, cache?: Map<string, Part>): PartView[];
+/** What the part counting checks find in one picture's views at a tier: covered eyes (by piece), covered limbs, merged limbs. */
+export function countFindings(views: readonly PartView[], tier: string): {
+  eyes: { partId: string; index: number; piece: number; pieces: number; shown: number; drawn: number; needed: number }[];
+  limbs: { slot: string; index: number; partId: string; reach: number; needed: number; shown: number; drawn: number }[];
+  merged: { slot: string; index: number; partId: string; withSlot: string; withIndex: number; touch: number; reach: number }[];
+};
+/** The poses that show fewer limb tips than rest by both counts (tips at least `least` long, and all the tips given), from each pose's tip lengths. */
+export function fewerTipPoses(lengthsByPose: ReadonlyMap<string, readonly number[]>, least: number): { pose: string; tips: number; rest: number; allTips: number; allRest: number }[];
+/** The families whose bodies draw their own limbs: the only ones whose silhouette tips are counted. */
+export const TIP_FAMILIES: readonly string[];
+/** What the counting checks count, as the `counted:` line prints it. */
+export const COUNTED: string;
 /** The separate tips of a picture's silhouette at least `minLength` long, and the pixel index of each tip's end. */
 export function silhouetteTips(buffer: { w: number; h: number; pixels: Uint8Array }, minLength: number): { count: number; tips: number[]; lengths: number[] };
 /** The attach points a generated torso needs, by family (a family not listed needs the quadruped's). Plus `wing` and `wing1` once the pack holds the torso type's wings. */
@@ -184,7 +235,7 @@ export const TORSO_POINTS_BY_FAMILY: Readonly<Record<string, readonly string[]>>
 export function gapIsInfo(gap: string): boolean;
 /** For a picture assembled from the label catalogue (pixel value = slot label); null when it is one 4-connected region. */
 export function detachedSlots(buffer: { w: number; h: number; pixels: Uint8Array }): string[] | null;
-/** Options of checkPack. `sample`: the generated scaffolds (by id) whose creatures are sampled; every one when absent. Whole-pack checks run either way. `coverage`: the seeds of the coverage walk; COVERAGE_SEEDS when absent. `countLevels`: the level of a counting check for this call, over COUNT_LEVELS. */
+/** Options of checkPack. `sample`: the generated scaffolds (by id) whose creatures are sampled; every one when absent. Whole-pack checks run either way. `coverage`: the seeds of the coverage walk; COVERAGE_SEEDS when absent. `countLevels`: the level of a counting check for this call, over COUNT_LEVELS; a check or a level that does not exist throws a RangeError. */
 export interface CheckOptions { sample?: (scaffoldId: string) => boolean; coverage?: { first: number; last: number }; countLevels?: Partial<Record<CountCheck, CountLevel>> }
 /** The seeds the coverage walk covers by default. */
 export const COVERAGE_SEEDS: { readonly first: number; readonly last: number };

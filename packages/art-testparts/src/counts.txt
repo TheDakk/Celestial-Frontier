@@ -6,6 +6,7 @@
 #   and 12 tall that hang from its bottom row (a near leg's foot is one pixel wider, and touches the far leg beside it
 #   at that one place: neighbours that touch, and are still two legs); a head with eight eye places, one empty column and row between
 #   neighbours; an eye of 16 pixels with a closed frame (its lid, 4 pixels), shown when faint.
+#   a ridge (the back part of scaled skin) 5 wide and 6 tall that stands on the torso's back, clear of every other part.
 # anemone (radial, no head, no eye, no limb part): one torso that draws its own five arms, a comb of five prongs.
 palette
 colour 0 000000
@@ -116,6 +117,15 @@ frame closed anchor=0,0
 ....
 dddd
 ....
+
+part quadruped/back/ridge-sturdy/medium/v0
+frame rest anchor=2,5
+33333
+33333
+33333
+33333
+33333
+33333
 
 part quadruped/torso/fallback/medium/v0
 frame rest anchor=1,1
