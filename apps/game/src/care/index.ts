@@ -16,7 +16,7 @@ export { SCOUT_ACTION, SCOUT_RECEIPT_KIND_V1, commitScoutV1, settleScoutV1 } fro
 export type { ScoutActionInputV1, ScoutActionOutcomeV1, ScoutFactsV1 } from './scout-action';
 export { RENAME_ACTION, RENAME_RECEIPT_KIND_V1, SPECIES_NAME_MAX, cleanSpeciesName, commitRenameV1, settleRenameV1 } from './rename-action';
 export type { RenameActionInputV1, RenameActionOutcomeV1, RenameFactsV1, RenameSettleDeps } from './rename-action';
-export { EXPLORER_STAT_MAX, FED_MAX, FLAVOURS, FLAVOUR_NAMES, MEND_MEALS_MAX, XENOBOTANY_LAB, explorerMeal, feedMeal, flavourOf, mendOrder, tasteOf } from './meals';
+export { EXPLORER_STAT_MAX, FED_MAX, FLAVOURS, FLAVOUR_NAMES, MEND_MEALS_MAX, XENOBOTANY_LAB, explorerMeal, feedMeal, flavourOf, mealHeal, mendOrder, tasteOf } from './meals';
 export type { ExplorerMeal, FeedMeal, Flavour, LevelUp, MealUnlock, Taste } from './meals';
 export { BOND_LEVELS, bondOf, companionCareV1, companionLock, restMinutes } from './bond';
 export type { Bond, BondLevel, CompanionCare, CompanionLock } from './bond';

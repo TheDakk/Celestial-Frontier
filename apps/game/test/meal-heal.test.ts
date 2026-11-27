@@ -3,8 +3,8 @@
 // fixtures/v1/recorded/care-meals.json holds the legacy game's own meals (tools/record-v1-fixtures.mjs,
 // `care-meals`); its bare-handed meal of a tier is that tier's healing before gear.
 import { describe, expect, it } from 'vitest';
-import { mealHeal } from '../src/explorer-meal.js';
-import { loadRecorded } from '../../../../tests/support/v1-recorded.js';
+import { mealHeal } from '../src/care';
+import { loadRecorded } from '../../../tests/support/v1-recorded.js';
 
 interface Meal { group: string; input: { tier: number | null; gear?: number }; output: { result: { heal: number } } }
 const meals = (loadRecorded('care-meals').cases as Meal[]).filter((c) => c.group === 'meal');

@@ -26,7 +26,6 @@
 import {
   COMPANION_CARE_XP_V1, COMPANION_FEED_POLICY_V2, COMPANION_FIRST_MEAL_MEMORY_V1, COMPANION_XP_MAX_V1, companionTasteMemoryIdV1, faunaTastesV1,
 } from '@cf/domain-acquisition/companion-care';
-import { mealHeal } from '@cf/domain-acquisition/explorer-meal-internal';
 import { levelOf } from '@cf/domain-combatcore';
 import { floraStat } from '@cf/domain-strays';
 
@@ -154,6 +153,12 @@ export interface ExplorerMeal {
   /** A toxic meal left the explorer at the last point of health. */
   readonly brink: boolean;
   readonly unlocks: readonly MealUnlock[];
+}
+/** What one good meal heals: its healing before gear, raised by the worn meal gear and rounded to a whole point
+    (LEGACY celestial-frontier.html `healExplorer`, 19348). `healBase` is the meal's own rounded healing (19347); the
+    poison keys off that, never off this (19344-19346). */
+export function mealHeal(healBase: number, bonus: number): number {
+  return Math.round(healBase * (1 + bonus));
 }
 /** What one meal does to the explorer (`healExplorer` 19340-19369). `roll` is the receipt's value, or the 0.95 the
     legacy game put in its place in training. */

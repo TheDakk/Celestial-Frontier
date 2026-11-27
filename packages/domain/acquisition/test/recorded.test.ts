@@ -43,7 +43,6 @@ import {
 } from '../src/breed.js';
 import { projectCompanionAvailabilityV1 } from '../src/companion-availability.js';
 import { withCompanionBondMemoriesV1 } from '../src/companion-care.js';
-import { preflightArc5ExplorerMealV1, settleArc5ExplorerMealV1 } from '../src/explorer-meal.js';
 import { createSpecimenLotV1, type SpecimenLotId } from '../src/model.js';
 import { AMBIENT_READS, withoutAmbientSources } from '../../../../tests/support/ambient.js';
 import { preflightArc5RestV1, settleArc5RestV1 } from '../src/rest.js';
@@ -449,32 +448,5 @@ describe('@cf/domain-acquisition — injected clock and random source', () => {
     const { state, ids } = ownershipOf([{ ...first, assignment: { kind: 'mission', missionId: input.missionId } }, second]);
     expect(() => companionMissionClaimSuccessorV1(state, { creatureId: ids[0]!, missionId: input.missionId, type: input.type, length: input.length, worldKey: input.worldKey, sealed: sealed as CompanionMissionSealedV1 } as never))
       .toThrow(/bond memory active-play time is invalid/u);
-  });
-
-  it('explorer meal: the outcome draw alone decides poisoning, and a missing draw throws', () => {
-    const genome = breeding.injectedOnly[0]!.input.parents[0]!.genome;
-    const flora = { ...genome, kingdom: 'flora' };
-    const identity = canonicalGenomeIdentityV1(flora);
-    const discovery = createLegacyDiscoveryRecordV1({
-      recordId: ownershipContentId('discovery', 'meal-0') as DiscoveryRecordId, speciesId: identity.speciesId,
-      legacyCodexId: 'meal-0', legacySourceIndex: 0, from: 'Legacy', legacyLocation: null, firstForSpecies: true,
-    });
-    const lotId = ownershipContentId('specimen', 'meal-0') as SpecimenLotId;
-    const state = migrateOwnershipStateV1ToV2(createInitialOwnershipStateV1({
-      catalogSpecies: [createCatalogSpeciesV1({ identity, alias: null, firstObservationId: discovery.recordId })],
-      discoveries: [discovery], creatures: [],
-      specimenLots: [createSpecimenLotV1({ lotId, speciesId: identity.speciesId, kind: 'flora', quantity: 2, origin: 'legacy', acquisitionRecordId: discovery.recordId })],
-      biosphereProgress: [], legacyBioX: [], scoutCreatureId: null,
-    }));
-    const ready = preflightArc5ExplorerMealV1(state, { foodLotId: lotId });
-    if (ready.kind !== 'ready') throw new Error(ready.reason);
-    const physiology = { hp: 40, hpMax: 100, stats: { vit: 50, fer: 50, res: 50, agi: 50, ins: 50 } };
-    const settle = (draw: unknown) => settleArc5ExplorerMealV1(ready.preflight, physiology, 0, false, draw as number, 3);
-    expect(() => settle(undefined)).toThrow(/explorer meal outcome draw must be in \[0, 1\)/u);
-    const poisoned = settle(0);
-    const fine = settle(0.999999);
-    expect(plain(settle(0))).toEqual(plain(poisoned));
-    expect([poisoned.consequence.poisoned, fine.consequence.poisoned]).toEqual([true, false]);
-    expect(poisoned.witness).not.toBe(fine.witness);
   });
 });
