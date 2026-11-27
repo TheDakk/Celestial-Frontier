@@ -10,8 +10,9 @@ import { quotient } from './planet-noise';
 /** A composed map: w by h inks, 1 to 16, row-major from the north-west. */
 export interface GasMap { w: number; h: number; values: Uint8Array }
 
-/** One row of the 128, in the parts a wind's push is counted in. */
-const UNIT = 128 * 65536;
+/** One row of the 128, in the parts a wind's push is counted in: 128 times 65536, a power of two. */
+const UNIT_BITS = 23;
+const UNIT = 1 << UNIT_BITS;
 /** The most a hand-made plan may ask of one number: every sum then stays a whole number held exactly. */
 const MOST = 4096;
 
@@ -45,11 +46,17 @@ function refusePlan(plan: GasPlan): void {
 
 /** A ribbon's drawing in a tier and its nominal depth in the drawing's rows. */
 function ribbonSource(kit: PlanetKit, width: number, ribbon: GasRibbon): { grid: KitGrid; nominal: number } {
-  const at = width === GAS_TURN ? 0 : 2;
+  const wide = width === GAS_TURN;
   const own = kit.tables.get(`ribbon/${ribbon.name}`);
-  if (own !== undefined) return { grid: kitGrid(kit, width, own[at] ?? ''), nominal: kitWhole(own[at + 1], `ribbon/${ribbon.name}`) };
-  const rest = kitTable(kit, 'ribbons-else', 3);
-  return { grid: kitGrid(kit, width, `${rest[0]}/${ribbon.name}-${ribbon.variant}`), nominal: kitWhole(rest[width === GAS_TURN ? 1 : 2], 'ribbons-else') };
+  const rest = own === undefined ? kitTable(kit, 'ribbons-else', 3) : [];
+  // A ribbon with a table of its own names each tier's drawing and depth; any other is its kit's shared folder's
+  // drawing of its name and variant, at the folder's depth for the tier.
+  const [table, name, depth] = own !== undefined
+    ? [`ribbon/${ribbon.name}`, own[wide ? 0 : 2] ?? '', own[wide ? 1 : 3]]
+    : ['ribbons-else', `${rest[0]}/${ribbon.name}-${ribbon.variant}`, rest[wide ? 1 : 2]];
+  const nominal = kitWhole(depth, table);
+  if (nominal < 1) throw new Error(`the gas kit's table "${table}" gives a nominal depth of 0: a ribbon's drawing is 1 row deep or more`);
+  return { grid: kitGrid(kit, width, name), nominal };
 }
 
 /** A table of ink swaps ("8:11 7:2", after `skip` words) as a list: place i holds the ink that ink i becomes. All
@@ -112,7 +119,7 @@ export function gasBrush(plan: GasPlan, kit: PlanetKit, width: number): GasMap {
     for (let x = 0; x < w; x++) {
       // Held within a row of the map's two edges first: past them the row read is the edge's either way.
       const at = Math.min(h * UNIT, Math.max(0 - UNIT, displaced[y * w + x] ?? 0));
-      let from = at >> 23;
+      let from = at >> UNIT_BITS;
       const rest = 2 * (at - from * UNIT);
       if (rest > UNIT || (rest === UNIT && (from & 1) === 1)) from++;
       blown[y * w + x] = field[Math.min(h - 1, Math.max(0, from)) * w + x] ?? 0;

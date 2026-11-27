@@ -42,7 +42,7 @@ function stamp(w: number, h: number, a: number, b: number, sided: boolean): stri
 }
 
 const TEST_RIBBONS: readonly (readonly [string, number, number])[] = [
-  ['caps/north', 13, 14], ['caps/south', 16, 15], ['wide/silk', 5, 6], ['wide/underflow', 3, 4], ['zone/ice', 6, 5], ['zone/linen', 1, 5],
+  ['caps/north', 13, 14], ['caps/south', 16, 15], ['wide/silk', 5, 6], ['wide/underflow', 3, 4], ['zone/ice', 6, 5],
   ['made/sail-1', 6, 7], ['made/sail-2', 7, 6], ['belt/dawn', 2, 3], ['belt/copper', 3, 2], ['belt/festoon', 4, 2],
   ['made/scarp-1', 4, 3], ['made/scarp-2', 2, 4],
 ];
@@ -72,7 +72,7 @@ export function testGasKitText(): string {
     'table ribbon/silk wide/silk 32 wide/silk 64',
     'table ribbon/underflow wide/underflow 32 wide/underflow 64',
     'table ribbon/ice zone/ice 32 zone/ice 64',
-    'table ribbon/linen zone/linen 32 zone/linen 64',
+    'table ribbon/linen zone/linen 12 zone/shelf 8',
     'table ribbon/dawn belt/dawn 32 belt/dawn 64',
     'table ribbon/copper belt/copper 32 belt/copper 64',
     'table ribbon/festoon belt/festoon 32 belt/festoon 64',
@@ -96,6 +96,8 @@ export function testGasKitText(): string {
   for (const [width, nominal, margin, scale] of [[384, 32, 12, 1], [192, 64, 24, 2]] as const) {
     lines.push(`tier ${width}`);
     TEST_RIBBONS.forEach(([name, a, b], salt) => lines.push(grid(name, ribbon(width, nominal, margin, a, b, salt + 1))));
+    // One ribbon whose two tiers are different drawings of different depths, as some of a real kit's are.
+    lines.push(scale === 1 ? grid('zone/linen', ribbon(width, 12, 12, 1, 5, 14)) : grid('zone/shelf', ribbon(width, 8, 16, 5, 1, 15)));
     for (const [name, w, h, a, b] of TEST_STAMPS) lines.push(grid(name, name === 'storm/hood' ? ribbon(width, 16 >> (scale - 1), 0, a, b, 3) : stamp(w >> (scale - 1), Math.max(4, h >> (scale - 1)), a, b, name === 'storm/banner')));
   }
   return lines.join('\n');

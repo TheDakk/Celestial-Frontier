@@ -170,3 +170,23 @@ export function generatedPlans(kitsFolder) {
   if (run.status !== 0) throw new Error(`the kit's generator did not run: ${(run.stderr || run.error?.message || '').trim().split('\n').pop()}`);
   return run.stdout;
 }
+
+/** A plan of the game's (gasPlan) in the shape the kit's generator writes its own, so the two can be compared: each
+ *  ribbon's drawing by its file in the 384 tier with its nominal depth, the 192 tier's as `small`, and each event's
+ *  drawing. `kit` is the parsed kit, whose tables name the drawings. */
+export function planAsGenerated(plan, kit) {
+  const source = (name, variant, small) => {
+    const own = kit.tables.get(`ribbon/${name}`);
+    const [study, piece] = (own !== undefined ? own[small ? 2 : 0] : `discovery/${name}-${variant}`).split('/');
+    return `${study}/wrap${small ? 192 : 384}/${piece}.txt${small ? `/${own !== undefined ? own[3] : 64}` : ''}`;
+  };
+  return {
+    family: plan.family,
+    profile: plan.profile,
+    ramps: plan.swatches.map((rgb) => rgb.toString(16).padStart(6, '0')),
+    winds: plan.winds.map((wind) => ({ center: wind.centre, radius: wind.radius, freq: wind.frequency, amp: wind.amplitude, phase: wind.phase })),
+    ribbons: plan.ribbons.map((r) => ({ source: source(r.name, r.variant, false), nominal: Number(kit.tables.get(`ribbon/${r.name}`)?.[1] ?? 32), top: r.top, depth: r.depth, shift: r.phase, mirror: r.mirror })),
+    small: plan.ribbons.map((r) => source(r.name, r.variant, true)),
+    storms: plan.events.map((e) => ({ name: e.kind, x: e.longitude, y: e.latitude, sx: e.width, sy: e.height, mirror: e.mirror, source: `${kit.tables.get(`event/${e.kind}`)[0].replace('/', '/wrap384/')}.txt` })),
+  };
+}

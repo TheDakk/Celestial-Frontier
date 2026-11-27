@@ -43,6 +43,14 @@ describe('a gas giant\'s map composed from its plan and its kit', () => {
     expect(() => gasBrush(short, KIT, 384)).toThrow(/leave part of the map unpainted in tier 384/);
     const narrow = parsePlanetKit(TEXT.replace('table ribbon/north caps/north 32', 'table ribbon/north storm/pearls 32'));
     expect(() => gasBrush(plain(), narrow, 384)).toThrow(/the ribbon storm\/pearls is 48 wide in tier 384: a ribbon is a whole wrap/);
+    // A kit whose table gives a drawing no depth is refused by name, in the tier it is wrong in and not in the other.
+    const flat = parsePlanetKit(TEXT.replace('table ribbon/north caps/north 32 caps/north 64', 'table ribbon/north caps/north 32 caps/north 0'));
+    expect(() => gasBrush(plain(), flat, 192)).toThrow(/the gas kit's table "ribbon\/north" gives a nominal depth of 0/);
+    expect(() => gasBrush(plain(), flat, 384)).not.toThrow();
+    const none = parsePlanetKit(TEXT.replace('table ribbons-else made 32 64', 'table ribbons-else made 0 64'));
+    const sail = plain();
+    sail.ribbons[0]!.name = 'sail';
+    expect(() => gasBrush(sail, none, 384)).toThrow(/the gas kit's table "ribbons-else" gives a nominal depth of 0/);
   });
   it('a ribbon starts at its plan\'s phase and wraps, is mirrored whole, and is painted over the margin of the one before', () => {
     for (const [width] of SIZES) {
