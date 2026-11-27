@@ -1,7 +1,8 @@
 // Checks an art pack (palette, parts, scaffolds, fallbacks in the art text format) the way the renderer will use it.
 // Usage: node tools/check-pack.mjs [--require-coverage] [--coverage-seeds=<first>-<last>] <pack.txt> [more.txt ...]
-// (files are joined with a newline, then parsed). Reads only the files given and writes nothing. Exit code 0 only when
-// there is no error; a coverage gap (a generated creature or Guardian the pack cannot draw in full at rest) is no
+// (files are joined with a newline, then parsed). A file whose first directive is `scene` is a scenery kit: each such
+// file is checked on its own by tools/check-scene.mjs, and never together with a part pack. Reads only the files given
+// and writes nothing. Exit code 0 only when there is no error; a coverage gap (a generated creature or Guardian the pack cannot draw in full at rest) is no
 // error unless --require-coverage is given.
 import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
@@ -33,6 +34,7 @@ const { buildRecipe, lacksEssentialPart, buildSpeciesRecipe, speciesIrisRamp, sp
 const { assemble, compose, frameNameFor, paintMarks, poseEntryFor } = await import('@cf/art-compose');
 const { guardianFor, makeGenome } = await import('@cf/domain-genome');
 const { TEMPLATES } = await import('@cf/motion');
+const { isSceneKitText, runSceneChecks } = await import('./check-scene.mjs');
 
 /** The seven poses a generated scaffold needs: the motion kit's list for a body that strikes. */
 export const REQUIRED_POSES = TEMPLATES.quadruped.requiredPoses;
@@ -1967,13 +1969,23 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error(`check-pack: ${refused}\n${usage}`);
     process.exit(2);
   }
-  let text;
+  let texts;
   try {
-    text = files.map((f) => readFileSync(f, 'utf8')).join('\n');
+    texts = files.map((f) => readFileSync(f, 'utf8'));
   } catch (error) {
     console.error(`check-pack: ${error instanceof Error ? error.message : String(error)}`);
     process.exit(2);
   }
+  // A scenery kit is one file and is checked by the scenery checker; it is never joined to a part pack.
+  const scenes = texts.filter(isSceneKitText);
+  if (scenes.length > 0) {
+    if (scenes.length !== texts.length) {
+      console.error(`check-pack: a scenery kit is checked on its own, not with a part pack\n${usage}`);
+      process.exit(2);
+    }
+    process.exit(runSceneChecks(scenes) ? 0 : 1);
+  }
+  const text = texts.join('\n');
   const report = checkPack(text, range ? { coverage: { first: Number(range[1]), last: Number(range[2]) } } : {});
   process.stdout.write(formatReport(report));
   const shortfall = flags.includes('--require-coverage') && report.coverage !== null ? coverageShortfall(report.coverage) : null;

@@ -38,3 +38,5 @@ export function testSpeciesCatalogue(): Catalogue {
  */
 export const testCountsPackText = (): string => read('./counts.txt');
 export const testInterfaceSheetText = (): string => read('./interface.txt');
+/** The placeholder scenery kit's text (scene-test.txt): flat bands and blocks, five routes, a kit alone. */
+export const testSceneKitText = (): string => read('./scene-test.txt');

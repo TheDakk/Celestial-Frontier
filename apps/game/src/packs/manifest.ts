@@ -1,8 +1,8 @@
 import { sha256Hex } from './sha256';
 
 export const PACK_MAX_BYTES = 15_728_640;
-/** One art pack: a UTF-8 text file in an existing text format (a part catalogue or an interface sheet). */
-export interface PackEntry { readonly name: string; readonly kind: 'parts' | 'interface'; readonly file: string; readonly bytes: number; readonly sha256: string }
+/** One art pack: a UTF-8 text file in an existing text format (a part catalogue, an interface sheet or a scenery kit). */
+export interface PackEntry { readonly name: string; readonly kind: 'parts' | 'interface' | 'scene'; readonly file: string; readonly bytes: number; readonly sha256: string }
 export interface PackManifest { readonly format: 1; readonly packs: readonly PackEntry[] }
 export type PackCheck = { ok: true } | { ok: false; reason: 'wrong-hash' | 'wrong-size' };
 
@@ -14,7 +14,7 @@ function parseEntry(value: unknown, index: number): PackEntry {
   if (typeof value !== 'object' || value === null) throw new Error(`pack manifest: pack ${index} is not an object`);
   const { name, kind, file, bytes, sha256 } = value as Record<string, unknown>;
   if (typeof name !== 'string' || name === '') throw new Error(`pack manifest: pack ${index} has no name`);
-  if (kind !== 'parts' && kind !== 'interface') throw new Error(`pack manifest: pack ${name} has an unknown kind`);
+  if (kind !== 'parts' && kind !== 'interface' && kind !== 'scene') throw new Error(`pack manifest: pack ${name} has an unknown kind`);
   if (typeof file !== 'string' || !FILE.test(file)) throw new Error(`pack manifest: pack ${name} needs a plain file name`);
   if (typeof bytes !== 'number' || !Number.isInteger(bytes) || bytes < 1 || bytes > PACK_MAX_BYTES) {
     throw new Error(`pack manifest: pack ${name} has a size outside 1 to ${PACK_MAX_BYTES} bytes`);

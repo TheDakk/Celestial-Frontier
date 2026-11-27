@@ -12,7 +12,8 @@ const manifestOf = (...packs: unknown[]): unknown => ({ format: 1, packs });
 describe('pack manifest', () => {
   it('a well-formed manifest is read as it stands', () => {
     const second = { ...entry, name: 'interface', kind: 'interface', file: 'interface-v1.txt' };
-    expect(parseManifest(manifestOf(entry, second))).toEqual({ format: 1, packs: [entry, second] });
+    const third = { ...entry, name: 'temperate', kind: 'scene', file: 'scene-temperate-v1.txt' };
+    expect(parseManifest(manifestOf(entry, second, third))).toEqual({ format: 1, packs: [entry, second, third] });
     expect(parseManifest(manifestOf())).toEqual({ format: 1, packs: [] });
     expect(parseManifest(manifestOf({ ...entry, bytes: 1 })).packs[0]!.bytes).toBe(1);
     expect(parseManifest(manifestOf({ ...entry, bytes: PACK_MAX_BYTES })).packs[0]!.bytes).toBe(15_728_640);
