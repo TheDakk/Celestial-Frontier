@@ -400,4 +400,12 @@ describe('purity check: the game app', () => {
   it('apps/diagnostics is not examined', () => {
     expect(run('Math.random(); performance.now(); new Date(0);', 'apps/diagnostics/src/main.ts')).toEqual([]);
   });
+  it('holds the motion package to no clock and no random number', () => {
+    const at = (text: string) => checkPurity([{ path: 'packages/motion/src/timing.ts', text }]);
+    expect(at('export const a = Math.random();')).toEqual(['packages/motion/src/timing.ts: uses Math.random']);
+    expect(at('export const a = Date.now();')).toEqual(['packages/motion/src/timing.ts: uses Date.now']);
+    expect(at('export const a = performance.now();')).toEqual(['packages/motion/src/timing.ts: uses performance.now']);
+    expect(at('export const a = Math.floor(7 / 2);')).toEqual([]);
+    expect(checkPurity([{ path: 'packages/motion/test/a.test.ts', text: 'Date.now()' }])).toEqual([]);
+  });
 });

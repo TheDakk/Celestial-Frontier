@@ -2,7 +2,7 @@
  * A timeline: the frames of one action of one creature, each a pose name with the millisecond it starts and how long it
  * is held. Built from the action table and the timing table alone; the caller's clock plays it and never changes it.
  */
-import { idlePeriodMs, phaseDurations } from './timing';
+import { idlePeriodMs, phaseDurations, type BodyMass } from './timing';
 import { TEMPLATES, restingAction, type TemplateName } from './templates';
 
 export interface TimelineFrame {
@@ -27,11 +27,11 @@ const REST = 'rest';
  * `held` is the poses the creature's pack holds. A pose it lacks is shown as the beat's stand-in, or as rest when
  * there is none or the pack lacks that too, and counted in `gaps`. Reduced motion keeps rest and the contact only: the
  * action takes as long and lands at the same moment. With a `seed`, the resting loop (idle, or a plant's sway) lasts
- * that creature's own period. An action the template does not have, a template that is not one, and a size that is
- * not 0 to 5 are refused.
+ * that creature's own period. `sizeIndex` is the size gene, 0 to 5, or a mass class by name. An action the template
+ * does not have, a template that is not one, and a size that is neither are refused.
  */
 export function buildTimeline(
-  template: TemplateName, action: string, sizeIndex: number, held: ReadonlySet<string>, reducedMotion: boolean, seed?: number,
+  template: TemplateName, action: string, sizeIndex: BodyMass, held: ReadonlySet<string>, reducedMotion: boolean, seed?: number,
 ): Timeline {
   const body = Object.hasOwn(TEMPLATES, template) ? TEMPLATES[template] : undefined;
   if (body === undefined) throw new Error(`motion: no template ${String(template)}`);

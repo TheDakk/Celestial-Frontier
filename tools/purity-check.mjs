@@ -7,6 +7,8 @@ const DOMAIN_SRC = /^packages\/domain\/[^/]+\/src\//;
 const SCENE_SRC = /^packages\/scene\/src\//;
 const PERSISTENCE_SRC = /^packages\/persistence\/src\//;
 const AUDIO_SRC = /^packages\/audio\/src\//;
+// The motion kit's timing: it is played by a clock and never reads one.
+const MOTION_SRC = /^packages\/motion\/src\//;
 // Every packages/art-<name>/src/ folder, at any depth below it, except the placeholder parts in art-testparts.
 const ART_SRC = /^packages\/art-(?!testparts\/)[^/]+\/src\//;
 // The game app, and inside it the one folder that may read the clocks and the browser's entropy.
@@ -60,6 +62,7 @@ const GAMEPLAY_RULES = [
   [SCENE_SRC, DOMAIN_USES],
   [PERSISTENCE_SRC, FORBIDDEN_USES],
   [AUDIO_SRC, FORBIDDEN_USES],
+  [MOTION_SRC, FORBIDDEN_USES],
 ];
 
 // Rules for the renderer packages (every packages/art-*/src/ except art-testparts, which is test support).
@@ -120,7 +123,7 @@ function checkArt(path, text) {
 const isChecked = (path) => ART_SRC.test(path) || APP_SRC.test(path) || GAMEPLAY_RULES.some(([folder]) => folder.test(path));
 
 /** One message per reason per file; files under packages/domain/<name>/src/ and packages/scene/src/ get the
- *  gameplay rules, under packages/persistence/src/ and packages/audio/src/ the clock, random and art-import
+ *  gameplay rules, under packages/persistence/src/, packages/audio/src/ and packages/motion/src/ the clock, random and art-import
  *  rules, and under packages/art-<name>/src/ (except art-testparts) the renderer rules; files under
  *  apps/game/src/ get the clock, random and entropy rules, and inside its platform/ folder only the
  *  Math.random rule; files under apps/game/src/space/ may use of Math only abs, floor, ceil, round, trunc, min,

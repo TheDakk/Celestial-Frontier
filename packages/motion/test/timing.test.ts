@@ -80,6 +80,14 @@ describe('mass sets timing', () => {
     }
   });
 
+  it('a mass class may be asked for by name, as a Guardian is: the same durations as the size of that class', () => {
+    expect(massOfSizeIndex('titanic')).toBe(160);
+    expect(massOfSizeIndex('tiny')).toBe(70);
+    expect(phaseDurations('hit', 'large')).toEqual(phaseDurations('hit', 3));
+    expect(idlePeriodMs(77, 'huge')).toBe(idlePeriodMs(77, 4));
+    for (const bad of ['giant', 'constructor', '']) expect(() => massOfSizeIndex(bad as 'tiny')).toThrow(RangeError);
+  });
+
   it('a size index is one of the six mass classes, and nothing else is', () => {
     expect([0, 1, 2, 3, 4, 5].map(massOfSizeIndex)).toEqual([70, 85, 100, 120, 140, 160]);
     for (const bad of [-1, 6, 1.5, Number.NaN]) expect(() => massOfSizeIndex(bad)).toThrow(RangeError);
@@ -113,6 +121,12 @@ describe('the idle period', () => {
     expect(new Set(medium).size).toBeGreaterThan(300);
     expect(Math.min(...medium)).toBeLessThan(2610);
     expect(Math.max(...medium)).toBeGreaterThan(3390);
+  });
+
+  it('the whole seed is read: two seeds that differ only above their sixteenth bit breathe differently', () => {
+    const low = Array.from({ length: 40 }, (_, i) => idlePeriodMs(i + 1, 2));
+    const high = Array.from({ length: 40 }, (_, i) => idlePeriodMs(i + 1 + 0x10000 * (i + 3), 2));
+    expect(high.filter((ms, i) => ms !== low[i]).length).toBeGreaterThan(35);
   });
 
   it('a heavier creature breathes slower: the same seed, the period scaled by its mass', () => {

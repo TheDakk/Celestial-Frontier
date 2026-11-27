@@ -55,10 +55,13 @@ export function scaleMs(baseMs: number, massPercent: number): number {
   return Math.floor((baseMs * massPercent + 50) / 100);
 }
 
-/** The mass, in hundredths, of a creature of this size gene; a size that is not 0 to 5 is refused. */
-export function massOfSizeIndex(sizeIndex: number): number {
-  const name = Number.isInteger(sizeIndex) ? MASS_BY_SIZE_INDEX[sizeIndex] : undefined;
-  if (name === undefined) throw new RangeError(`timing: no mass class for size ${String(sizeIndex)}`);
+/** How heavy a body is: its size gene (FA_SIZE, 0 to 5), or its mass class by name (a Guardian asks for `titanic`). */
+export type BodyMass = number | MassClassName;
+
+/** The mass, in hundredths, of a body of this size gene or mass class; anything else is refused. */
+export function massOfSizeIndex(size: BodyMass): number {
+  const name = typeof size === 'string' ? size : Number.isInteger(size) ? MASS_BY_SIZE_INDEX[size] : undefined;
+  if (name === undefined || !Object.hasOwn(MASS_CLASS, name)) throw new RangeError(`timing: no mass class for size ${String(size)}`);
   return MASS_CLASS[name];
 }
 
@@ -67,8 +70,8 @@ export function hitstopMs(attackerMassPercent: number): number {
   return Math.min(scaleMs(HITSTOP.baseMs, attackerMassPercent), HITSTOP.capMs);
 }
 
-/** The phases of an action for a creature of this size gene, each scaled by its mass. */
-export function phaseDurations(action: string, sizeIndex: number): readonly Phase[] {
+/** The phases of an action for a body of this size gene or mass class, each scaled by its mass. */
+export function phaseDurations(action: string, sizeIndex: BodyMass): readonly Phase[] {
   const rows = Object.hasOwn(ACTION_PHASES, action) ? ACTION_PHASES[action] : undefined;
   if (rows === undefined) throw new Error(`timing: no phases for ${action}`);
   const mass = massOfSizeIndex(sizeIndex);
@@ -79,7 +82,7 @@ export function phaseDurations(action: string, sizeIndex: number): readonly Phas
  * The period of a creature's resting loop: a whole number of milliseconds in the table's range, picked by its seed,
  * then scaled by its mass. Two creatures with different seeds rarely breathe in step.
  */
-export function idlePeriodMs(seed: number, sizeIndex: number): number {
+export function idlePeriodMs(seed: number, sizeIndex: BodyMass): number {
   const span = IDLE_PERIOD.maxMs - IDLE_PERIOD.minMs + 1;
   return scaleMs(IDLE_PERIOD.minMs + Math.floor(mulberry32(seed | 0)() * span), massOfSizeIndex(sizeIndex));
 }

@@ -172,6 +172,14 @@ describe('what a timeline refuses', () => {
   });
 });
 
+describe('a mass class by name', () => {
+  it('a Guardian asks for its mass class and gets that class\'s holds', () => {
+    expect(buildTimeline('quadruped', 'melee', 'titanic', ALL, false)).toEqual(buildTimeline('quadruped', 'melee', 5, ALL, false));
+    expect(show(buildTimeline('quadruped', 'melee', 'large', ALL, false))).toEqual(['windup@0+168', 'strike!@168+128', 'recover@296+312']);
+    expect(() => buildTimeline('quadruped', 'melee', 'giant' as 'tiny', ALL, false)).toThrow(RangeError);
+  });
+});
+
 describe('the resting loop', () => {
   it('without a seed it is the table\'s period; with one, that creature\'s own period', () => {
     expect(show(buildTimeline('quadruped', 'idle', 2, ALL, false))).toEqual(['rest@0+3000']);
