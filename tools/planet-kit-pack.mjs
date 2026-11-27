@@ -100,10 +100,19 @@ export function readPortChecks(kitsFolder) {
   const at = text.indexOf('## Port checks');
   if (at < 0) throw new Error('gas/discovery/zonal.md has no "Port checks" section');
   const rows = [];
+  // The table's columns are found by their headings, so that it may carry others beside them.
+  let columns;
   for (const line of text.slice(at).split('\n').slice(1)) {
     if (line.startsWith('## ')) break;
-    const m = /^\|\s*(\d+)\s*\|\s*([0-9a-f]{16})\s*\|\s*([0-9a-f]{16})\s*\|\s*$/.exec(line);
-    if (m !== null) rows.push({ seed: Number(m[1]), wide: m[2], narrow: m[3] });
+    if (!line.startsWith('|')) continue;
+    const cells = line.split('|').slice(1, -1).map((cell) => cell.trim());
+    if (columns === undefined) {
+      const found = ['Seed', '384 × 128', '192 × 64'].map((heading) => cells.indexOf(heading));
+      if (found.every((i) => i >= 0)) columns = found;
+      continue;
+    }
+    const [seed, wide, narrow] = columns.map((i) => cells[i] ?? '');
+    if (/^\d+$/.test(seed) && /^[0-9a-f]{16}$/.test(wide) && /^[0-9a-f]{16}$/.test(narrow)) rows.push({ seed: Number(seed), wide, narrow });
   }
   if (rows.length === 0) throw new Error('the "Port checks" section of gas/discovery/zonal.md holds no row of a seed and two hashes');
   return rows;

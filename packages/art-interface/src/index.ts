@@ -11,3 +11,4 @@ export * from './planet-kit';
 export { gasPlan, type GasEvent, type GasPlan, type GasRibbon, type GasWind } from './planet-gas-plan';
 export * from './planet-gas-map';
 export { terranPlan, chartHeight, stripsAlong, wholeRoot, CHART_W, CHART_H, TERRAN_SUB, TERRAN_SEA, TERRAN_LAND, TERRAN_DECK, type ShorePath, type ShoreSegment, type TerranPlacement, type TerranPlan } from './planet-terran-plan';
+export * from './planet-terran-map';
