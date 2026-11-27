@@ -4,6 +4,7 @@
 // (which proves the code on the live kit, by hand). Reads the kit folder only; writes nothing. The kit's drawings
 // stay in the art agent's folder: nothing here is recorded into this repository but numbers.
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
@@ -189,4 +190,150 @@ export function planAsGenerated(plan, kit) {
     small: plan.ribbons.map((r) => source(r.name, r.variant, true)),
     storms: plan.events.map((e) => ({ name: e.kind, x: e.longitude, y: e.latitude, sx: e.width, sy: e.height, mirror: e.mirror, source: `${kit.tables.get(`event/${e.kind}`)[0].replace('/', '/wrap384/')}.txt` })),
   };
+}
+
+/* The terran kit's literal lists, as its generator states them (terran/fifth/worlds.py and terran/sixth/landscape.py):
+   the names of the drawings each choice is made among, in the kit's order. Numbers and names only. */
+export const TERRAN_TABLES = [
+  'table biomes meadow canopy sand tundra stone',
+  'table terrain mountain-range great-lake dune-sea mangrove-delta forest-edge tundra-step glacier-tongue canopy-basin upland-meadow',
+  'table marine barrier-reef volcanic-arc pack-floes small-island',
+  'table weather broad-front fair-clusters cloud-bank equator-band cloud-front',
+  'table rare opal-steps split-cay',
+  'table chain small-island volcanic-arc',
+  'table poles north-ice south-ice',
+  'table coasts ragged-shore cape bay river-mouth islet-chain fjord-coast',
+  'table ridges mountain-range green-ridge scarp plateau',
+  'table storms cyclone hook-storm split-storm polar-swirl',
+  'table fronts lee-front cloud-bank broad-front cloud-front fair-clusters',
+  'table sea-floor basin-slope shelf-break ocean-rise',
+  'table offshore atoll barrier-reef volcanic-arc small-island drowned-spur',
+  'table region/meadow upland-meadow',
+  'table region/canopy canopy-basin',
+  'table region/sand dune-sea',
+  'table region/tundra tundra-step',
+  'table region/stone watershed',
+  'table basin drowned-spur',
+  'table plains drainage-fork drainage-bend forest-edge watershed alluvial-fan green-ridge',
+];
+
+/** A plan of the game's (terranPlan) in the shape tools write the kit's generator's own, so the two can be compared. */
+export function terranPlanAsGenerated(plan) {
+  return {
+    start: plan.start,
+    cover: plan.cover,
+    waterline: plan.waterline,
+    chart: [...plan.chart],
+    paths: plan.paths.map((path) => ({ length: path.length, strips: [...path.strips] })),
+    segments: plan.segments.map((s) => [s.ax, s.ay, s.vx, s.vy, s.span, s.start, s.path]),
+    placements: plan.placements.map((p) => [p.piece, p.x, p.y, p.scale, p.flip, p.fit]),
+    colours: Object.fromEntries([...plan.colours].map(([key, rgb]) => [key, rgb.toString(16).padStart(6, '0')])),
+  };
+}
+
+/** The seeds whose terran plans are recorded: 1 to 24 and two past 2^31; the generator adds the first four seeds
+ *  from 25 on with a rare landmark and the first with no ice at either pole. */
+export const TERRAN_PLAN_SEEDS = [...Array.from({ length: 24 }, (_, i) => i + 1), 2 ** 31 + 5, 2 ** 32 - 1];
+const TERRAN_SOURCE = "the terran kit's own generator (Landscape in terran/sixth/landscape.py), run on each seed: its opening meridian, land share and waterline, the chart of 48 by 17 heights and the traced shore segments (each list as the SHA-256 of its JSON text), the paths with their strips, the ordered placements and the colours";
+const TERRAN_PYTHON = `
+import sys, json, hashlib
+sys.path.insert(0, sys.argv[1])
+from landscape import Landscape, colours
+def plan(seed):
+    land = Landscape(seed)
+    w, s = land.world, land.shore
+    paths, segments, seen = [], [], {}
+    for ax, ay, vx, vy, span, start, strips, length in s.segments:
+        if id(strips) not in seen:
+            seen[id(strips)] = len(paths)
+            paths.append(dict(length=length, strips=list(strips)))
+        segments.append([ax, ay, vx, vy, span, start, seen[id(strips)]])
+    return dict(start=w.start, cover=w.cover, waterline=w.waterline,
+        chart=[v for row in s.heights for v in row], paths=paths, segments=segments,
+        placements=[[name, x, y, scale, bool(flip), fit] for name, x, y, scale, flip, fit in land.plan],
+        colours={k: v[:3].hex() for k, v in colours(seed).items() if k != '.'})
+seeds = json.loads(sys.argv[2])
+if sys.argv[3] == 'record':
+    rare, bare, s = [], [], 25
+    while len(rare) < 4 or len(bare) < 1:
+        made = plan(s)['placements']
+        if len(rare) < 4 and any(p[0] in ('opal-steps', 'split-cay') for p in made): rare.append(s)
+        if len(bare) < 1 and not any(p[0].endswith('-ice') for p in made): bare.append(s)
+        s += 1
+    seeds = seeds + sorted(set(rare + bare))
+out = {}
+for seed in seeds:
+    made = plan(seed)
+    if sys.argv[3] == 'record':
+        for part in ('chart', 'segments'):
+            made[part] = hashlib.sha256(json.dumps(made[part], separators=(',', ':')).encode()).hexdigest()
+    out[str(seed)] = made
+print(json.dumps(dict(source=sys.argv[4], plans=out), separators=(',', ':')))
+`;
+
+/** What the terran kit's own generator plans. With `whole`, for the seeds given, every part in full; without, for
+ *  TERRAN_PLAN_SEEDS and the two it adds, as the text of the terran plans fixture (the chart and the segments as
+ *  hashes). The generator is plain Python and reads none of the kit's drawings to plan. */
+export function generatedTerranPlans(kitsFolder, whole = undefined) {
+  const args = ['-B', '-c', TERRAN_PYTHON, join(kitsFolder, 'terran', 'sixth'), JSON.stringify(whole ?? TERRAN_PLAN_SEEDS), whole === undefined ? 'record' : 'whole', TERRAN_SOURCE];
+  const run = spawnSync('python3', args, { encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } });
+  if (run.status !== 0) throw new Error(`the terran kit's generator did not run: ${(run.stderr || run.error?.message || '').trim().split('\n').pop()}`);
+  return run.stdout;
+}
+
+/** A plan in the shape of terranPlanAsGenerated with its chart and its segments each replaced by the SHA-256 of its
+ *  JSON text: the shape the terran plans fixture records. */
+export function terranPlanAsRecorded(plan) {
+  const made = terranPlanAsGenerated(plan);
+  const hashed = (part) => createHash('sha256').update(JSON.stringify(part)).digest('hex');
+  return { ...made, chart: hashed(made.chart), segments: hashed(made.segments) };
+}
+
+const TERRAN_ATLAS_PYTHON = `
+import sys, json
+sys.path.insert(0, sys.argv[1])
+from landscape import atlas
+names = json.loads(sys.argv[2])
+print(json.dumps({str(cell): {name: list(atlas(cell)[name]) for name in names} for cell in (8, 4)}, separators=(',', ':')))
+`;
+const TERRAN_MAPS_PYTHON = `
+import sys, json, hashlib
+sys.path.insert(0, sys.argv[1])
+from landscape import Landscape
+out = {}
+for seed in json.loads(sys.argv[2]):
+    land = Landscape(seed)
+    for cell in (8, 4):
+        for layer, grid in zip(('surface', 'clouds'), land.maps(cell)):
+            out[f'{seed} {48*cell} {layer}'] = hashlib.sha256(''.join(''.join(row) for row in grid).encode()).hexdigest()
+print(json.dumps(out, separators=(',', ':')))
+`;
+const python = (script, args) => {
+  const run = spawnSync('python3', ['-B', '-c', script, ...args], { encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } });
+  if (run.status !== 0) throw new Error(`the terran kit's generator did not run: ${(run.stderr || run.error?.message || '').trim().split('\n').pop()}`);
+  return run.stdout;
+};
+
+/** The terran kit as one text: the tables above and every drawing they name, each as the kit's own loader resolves
+ *  it (its load order, in which the last drawing of a name wins), the 384 tier from its eight-pixel cells and the
+ *  192 tier from its four-pixel cells. */
+export function packTerranKit(kitsFolder) {
+  const names = new Set();
+  for (const line of TERRAN_TABLES) {
+    const words = line.split(' ');
+    if (words[1] !== 'biomes') for (const name of words.slice(2)) names.add(name);
+  }
+  const atlas = JSON.parse(python(TERRAN_ATLAS_PYTHON, [join(kitsFolder, 'terran', 'sixth'), JSON.stringify([...names].sort())]));
+  const lines = ['kit 1 terran', ...TERRAN_TABLES];
+  for (const [width, cell] of [[384, '8'], [192, '4']]) {
+    lines.push(`tier ${width}`);
+    for (const name of [...names].sort()) lines.push(grid(name, atlas[cell][name]));
+  }
+  return lines.join('\n') + '\n';
+}
+
+/** The kit's own painter's maps of seeded worlds, made now: for each seed, size and layer (`<seed> <width>
+ *  surface|clouds`) the SHA-256 of the map's pigment keys, a key a pixel in row order. */
+export function generatedTerranMaps(kitsFolder, seeds) {
+  return JSON.parse(python(TERRAN_MAPS_PYTHON, [join(kitsFolder, 'terran', 'sixth'), JSON.stringify(seeds)]));
 }
