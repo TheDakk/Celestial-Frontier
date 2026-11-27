@@ -1,12 +1,13 @@
 /*
- * Which alternate of a layer a world shows, and how far the layer drifts. Each layer has a stream of its own, seeded by
- * the world's seed, the region, the layer's name and the scene renderer's version: never by a gameplay random number.
- * So a kit that gains a layer shows the same alternates of the others, and a world looks the same on every visit.
+ * What a world shows of a kit: which alternate of each layer, how far the layer drifts, and in what order the places
+ * of a kind are taken. Each has a stream of its own, seeded by the world's seed, the region, a name and the scene
+ * renderer's version: never by a gameplay random number. So a kit that gains a layer shows the same alternates of the
+ * others, and a world looks the same on every visit.
  */
 import { artStream, pick } from '@cf/art-recipe';
-import type { SceneLayer } from './types';
+import type { SceneLayer, SceneSlot, SlotKind } from './types';
 
-/** Part of every scene stream's seed: raising it changes which alternates every world shows. */
+/** Part of every scene stream's seed: raising it changes what every world shows. */
 export const SCENE_RENDERER_VERSION = 1;
 
 export interface LayerPick {
@@ -16,9 +17,29 @@ export interface LayerPick {
   readonly drift: number;
 }
 
+const stream = (worldSeed: number, regionKey: string, name: string): (() => number) =>
+  artStream(`scene\u0000${String(worldSeed)}\u0000${regionKey}`, name, SCENE_RENDERER_VERSION);
+
 /** The alternate and the drift of one layer for one world and region. The alternate is the stream's first draw, the drift its second. */
 export function pickLayer(layer: SceneLayer, worldSeed: number, regionKey: string): LayerPick {
-  const stream = artStream(`scene\u0000${String(worldSeed)}\u0000${regionKey}`, `layer:${layer.name}`, SCENE_RENDERER_VERSION);
-  const alternate = pick(stream, layer.alternates.length);
-  return { alternate, drift: layer.drift > 0 ? pick(stream, layer.drift + 1) : 0 };
+  const draws = stream(worldSeed, regionKey, `layer:${layer.name}`);
+  const alternate = pick(draws, layer.alternates.length);
+  return { alternate, drift: layer.drift > 0 ? pick(draws, layer.drift + 1) : 0 };
+}
+
+/**
+ * The places of one kind in the order this world takes them: the first thing stands on the first, the second on the
+ * second. A shuffle of the places given (each kind has its own stream), so the same plant does not stand on the same
+ * place on every world of a biome.
+ */
+export function orderPlaces(places: readonly SceneSlot[], kind: SlotKind, worldSeed: number, regionKey: string): SceneSlot[] {
+  const out = places.filter((slot) => slot.kind === kind);
+  const draws = stream(worldSeed, regionKey, `places:${kind}`);
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = pick(draws, i + 1);
+    const held = out[i]!;
+    out[i] = out[j]!;
+    out[j] = held;
+  }
+  return out;
 }

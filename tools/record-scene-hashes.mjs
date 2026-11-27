@@ -28,7 +28,7 @@ registerHooks({
 
 const { compose, hashBuffer } = await import('@cf/art-compose');
 const { buildSpeciesRecipe } = await import('@cf/art-recipe');
-const { SCENE_LIGHTS, SCENE_RENDERER_VERSION, SCENE_ROUTES, SCENE_STAGES, composeScene, parseSceneKit } = await import('@cf/art-scene');
+const { SCENE_LIGHTS, SCENE_RENDERER_VERSION, SCENE_ROUTES, SCENE_STAGES, composeScene, flattenScene, parseSceneKit, standPicture } = await import('@cf/art-scene');
 const { testSceneKitText, testSpeciesCatalogue } = await import('@cf/art-testparts');
 
 const kit = parseSceneKit(testSceneKitText());
@@ -36,22 +36,32 @@ const catalogue = testSpeciesCatalogue();
 // The placeholder plant at rest, as the game's own composer draws it.
 const plant = compose(buildSpeciesRecipe('testplant', catalogue), 'rest', catalogue).buffer;
 const REGIONS = ['temperate', 'opensea', 'coral', 'abyssal', 'banded', 'jungle', 'tundra'];
+const WATERS = ['liquid', 'frozen', 'none'];
 
-// Every route in both stages, three worlds each: 30 scenes. The light, the number of plants and the region go round
-// with the scene's number, so each light, each count from none to three and each region is recorded several times.
+// Every route in both stages, three worlds each: 30 scenes. The light, the number of plants, the region and the
+// world's state (plant life, snow, water) go round with the scene's number, so each is recorded several times.
+// `hash` is the still with the plants stood at the plants point, each on the place the world gives it; `steps` names
+// each step in order with each plane's own hash.
 const lines = [];
 let n = 0;
 for (const route of SCENE_ROUTES) {
   for (const stage of SCENE_STAGES) {
     for (let k = 0; k < 3; k++) {
-      const request = { worldSeed: 101 + 37 * n, regionKey: REGIONS[n % REGIONS.length], route, stage, light: SCENE_LIGHTS[n % SCENE_LIGHTS.length] };
+      const request = {
+        worldSeed: 101 + 37 * n, regionKey: REGIONS[n % REGIONS.length], route, stage, light: SCENE_LIGHTS[n % SCENE_LIGHTS.length],
+        vegetation: n % 2 === 0, snow: n % 5 === 0, water: WATERS[n % WATERS.length],
+      };
       const flora = n % 4;
-      const scene = composeScene(kit, { ...request, flora: Array.from({ length: flora }, () => plant) });
+      const scene = composeScene(kit, request);
+      const still = flattenScene(scene, (point, picture) => {
+        if (point === 'plants') scene.slots.flora.slice(0, flora).forEach((slot, i) => standPicture(picture, plant, slot, i));
+      });
       lines.push('    ' + JSON.stringify({
-        label: `${route}, ${stage}, world ${request.worldSeed} in ${request.regionKey}, ${request.light}, ${flora} flora`,
+        label: `${route}, ${stage}, world ${request.worldSeed} in ${request.regionKey}, ${request.light}, ${flora} flora${request.vegetation ? ', growth' : ''}${request.snow ? ', snow' : ''}, water ${request.water}`,
         ...request, flora,
-        hash: hashBuffer(scene.buffer), colours: hashBuffer({ w: scene.colours.length, h: 1, pixels: scene.colours }),
-        slots: scene.slots, gaps: scene.gaps,
+        hash: hashBuffer(still), colours: hashBuffer({ w: scene.colours.length, h: 1, pixels: scene.colours }),
+        steps: scene.steps.map((step) => (step.kind === 'plane' ? `${step.name}:${hashBuffer(step.buffer)}` : step.kind === 'water' ? `water:${step.first}-${step.last}` : step.name)),
+        ambient: scene.ambient, horizon: scene.horizon, slots: scene.slots, gaps: scene.gaps,
       }));
       n++;
     }

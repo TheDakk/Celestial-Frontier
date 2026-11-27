@@ -27,11 +27,11 @@ registerHooks({
   },
 });
 
-const { parseSceneKit, composeScene, CUT_SIZE, SCENE_STAGES, SCENE_WIDTH } = await import('@cf/art-scene');
-const { BIOME_PROFILE_KEYS_V1 } = await import('@cf/domain-biome-profile');
-
-/** The world seeds each route is composed for, in both stages, to look for a pixel no layer draws. */
-export const HOLE_SEEDS = Object.freeze({ first: 1, last: 12 });
+const { readSceneKit, CUT_SIZE, SCENE_STAGES, SCENE_WIDTH, STANDS_ON, SLOT_KINDS } = await import('@cf/art-scene');
+const { BIOME_PROFILES_V1, BIOME_PROFILE_KEYS_V1 } = await import('@cf/domain-biome-profile');
+const { BIOME_SETS } = await import('@cf/domain-strays');
+const { landingSceneRoute } = await import('@cf/domain-landing');
+const { regionAtmosphere } = await import('../apps/game/src/scenery/profile.ts');
 
 /** Whether a text is a scenery kit: its first line that is neither blank nor a comment starts with the word `scene`. */
 export function isSceneKitText(text) {
@@ -44,69 +44,239 @@ export function isSceneKitText(text) {
 }
 
 /**
- * The faults of a kit, each as one line; `ok` only when there is none. A kit that does not parse has only its parse
- * error. Otherwise: a biome the game does not have; a ramp no layer and no water band draws in; a place (slot) that
- * neither cut shows; an alternate with no drawn pixel; a route whose scene, composed for the worlds of HOLE_SEEDS in
- * either stage, has a pixel no layer draws.
+ * The places a route needs in each cut, by kind: what the legacy game stands in such a scene. Three creatures and two
+ * plants on land (13574, 13589) and one creature on a phone; up to two swimmers (12050, 12310), flyers (12571), two
+ * more of the herd (12084), a settlement (11995) and a titan (12610).
+ */
+export const SLOT_NEEDS = Object.freeze({
+  land: { wide: { ground: 3, flora: 2, air: 1, herd: 2, settlement: 1, titan: 1 }, tall: { ground: 1, flora: 1 } },
+  island: { wide: { ground: 3, flora: 1, water: 2, air: 1, settlement: 1, titan: 1 }, tall: { ground: 1 } },
+  reef: { wide: { water: 2 }, tall: { water: 1 } },
+  abyss: { wide: { water: 2 }, tall: { water: 1 } },
+  deck: { wide: { air: 2 }, tall: { air: 1 } },
+});
+/** The layer that draws each of the legacy game's region effects. */
+const EFFECT_LAYER = Object.freeze({ mist: 'mist', ash: 'drift', embers: 'drift', steam: 'steam', 'acid-halo': 'halo', shimmer: 'shimmer' });
+/** The side of the square of single pixels, alternating between two values, that is reported as a dot mesh. */
+export const DITHER_SIDE = 4;
+
+/** The type of world whose biome set holds the key, or undefined. */
+const worldTypeOf = (biome) => Object.keys(BIOME_SETS).find((type) => BIOME_SETS[type].some((row) => row.k === biome));
+
+/** 1 where the alternate draws a canvas pixel, drawn `drift` right of its written place. */
+function coverage(layer, alt, drift, height) {
+  const mask = new Uint8Array(SCENE_WIDTH * height);
+  const left = alt.x + drift;
+  const top = layer.line - (alt.h - 1);
+  const from = layer.repeat ? 0 : Math.max(0, left);
+  const to = layer.repeat ? SCENE_WIDTH : Math.min(SCENE_WIDTH, left + alt.w);
+  for (let ay = 0; ay < alt.h; ay++) {
+    const y = top + ay;
+    if (y < 0 || y >= height) continue;
+    for (let x = from; x < to; x++) {
+      const ax = (((x - left) % alt.w) + alt.w) % alt.w;
+      if (alt.pixels[ay * alt.w + ax] !== 0) mask[y * SCENE_WIDTH + x] = 1;
+    }
+  }
+  return mask;
+}
+/** 1 where the layer draws a canvas pixel whichever alternate a world picks and wherever it drifts. */
+function alwaysDrawn(layer, height) {
+  const mask = new Uint8Array(SCENE_WIDTH * height).fill(1);
+  for (const alt of layer.alternates) {
+    for (let drift = 0; drift <= layer.drift; drift++) {
+      const drawn = coverage(layer, alt, drift, height);
+      for (let i = 0; i < mask.length; i++) mask[i] &= drawn[i];
+    }
+  }
+  return mask;
+}
+const inCut = (route, stage, x, y) => {
+  const [cx, cy] = route.cuts[stage];
+  const [w, h] = CUT_SIZE[stage];
+  return x >= cx && x < cx + w && y >= cy && y < cy + h;
+};
+const inSomeCut = (route, x, y) => SCENE_STAGES.some((stage) => inCut(route, stage, x, y));
+
+/** The first square of DITHER_SIDE by DITHER_SIDE single pixels alternating between two values, as [column, row] of the drawing, or null. */
+function ditherAt(layer, alt) {
+  const at = (x, y) => alt.pixels[y * alt.w + (layer.repeat ? x % alt.w : x)];
+  const across = layer.repeat ? alt.w : alt.w - DITHER_SIDE + 1;
+  for (let y = 0; y + DITHER_SIDE <= alt.h; y++) {
+    for (let x = 0; x < across; x++) {
+      const a = at(x, y);
+      const b = at(x + 1, y);
+      if (a === b) continue;
+      let mesh = true;
+      for (let j = 0; j < DITHER_SIDE && mesh; j++) for (let i = 0; i < DITHER_SIDE && mesh; i++) mesh = at(x + i, y + j) === ((i + j) % 2 === 0 ? a : b);
+      if (mesh) return [x, y];
+    }
+  }
+  return null;
+}
+
+/**
+ * The faults of a kit, each as one line that says what is wrong, where, and what is allowed; `ok` only when there is
+ * none. A kit that cannot be read has its reading faults (all of them) and nothing else. Otherwise, of the whole kit:
+ * a biome the game does not have; no route for the landing the game makes in that biome; a ramp nothing draws in. Of
+ * each route: no horizon where the sky has bodies; fewer places of a kind in a cut than the game stands there; a place
+ * neither cut shows; a place that is not on its layer in some alternate; a layer the world's state or the region's air
+ * needs and the route lacks; an alternate that draws nothing, is never seen, repeats another, or is shaded with a dot
+ * mesh; a water band wholly under the ground; a pixel of either cut that some world would leave undrawn (every
+ * alternate at every place it can drift to, not a sample).
+ * `info` lines are not faults: a route the game never lands on in that biome.
  */
 export function checkSceneKit(text) {
-  let kit;
-  try {
-    kit = parseSceneKit(text);
-  } catch (error) {
-    return { ok: false, parseError: error instanceof Error ? error.message : String(error), problems: [], summary: null };
-  }
+  const read = readSceneKit(text);
+  if (read.kit === null) return { ok: false, parseErrors: [...read.faults], problems: [], info: [], summary: null };
+  const kit = read.kit;
   const problems = [];
-  if (!BIOME_PROFILE_KEYS_V1.includes(kit.biome)) problems.push(`kit ${kit.biome}: not a biome of the game`);
+  const info = [];
+  const known = BIOME_PROFILE_KEYS_V1.includes(kit.biome);
+  const type = worldTypeOf(kit.biome);
+  if (!known || type === undefined) problems.push(`kit ${kit.biome}: not a biome of the game (the 43 keys: ${BIOME_PROFILE_KEYS_V1.join(', ')})`);
+  const held = kit.routes.map((r) => r.route);
+  if (known && type !== undefined) {
+    const asked = landingSceneRoute(type, kit.biome);
+    if (!held.includes(asked)) problems.push(`kit ${kit.biome}: the game lands in ${kit.biome} on the ${asked} route, and the kit has no ${asked} route (it has ${held.join(', ')})`);
+    for (const route of held) if (route !== asked) info.push(`route ${route}: the game never lands in ${kit.biome} on this route (it lands on ${asked}): it is not shown`);
+  }
   const used = new Set();
   let layers = 0;
   let alternates = 0;
   let slots = 0;
   const routeProblems = [];
   for (const route of kit.routes) {
+    const say = (message) => routeProblems.push(`route ${route.route}: ${message}`);
+    const every = [...route.layers, ...route.covers, ...route.waterStates, ...route.atmosphere];
+    const has = (name) => every.some((layer) => layer.name === name);
+    const base = (name) => route.layers.find((layer) => layer.name === name);
     if (route.water !== null) used.add(route.water.ramp);
-    for (const slot of route.slots) {
-      slots++;
-      const shown = SCENE_STAGES.some((stage) => {
-        const [x, y] = route.cuts[stage];
-        const [w, h] = CUT_SIZE[stage];
-        return slot.x >= x && slot.x < x + w && slot.ground >= y && slot.ground < y + h;
-      });
-      if (!shown) routeProblems.push(`route ${route.route}: slot ${slot.name} at ${slot.x},${slot.ground} is in neither cut`);
+    slots += route.slots.length;
+
+    // What the route must hold.
+    if (route.horizon === null && (route.route === 'land' || route.route === 'island' || route.route === 'deck')) {
+      say(`no horizon: write horizon=<row> on the route line, the row where the sky meets the ${route.route === 'deck' ? 'cloud deck' : route.route === 'island' ? 'sea' : 'land'}; the sun, the moons, a ring and an aurora are placed above it`);
     }
-    for (const layer of [...route.layers, ...route.atmosphere]) {
+    if (route.route === 'island' && route.water === null) say('no water band: the island route is the shore and the sea');
+    for (const stage of SCENE_STAGES) {
+      const needs = { ...SLOT_NEEDS[route.route][stage], ...(route.route === 'land' && stage === 'wide' && route.water !== null ? { water: 1 } : {}) };
+      for (const kind of SLOT_KINDS) {
+        const need = needs[kind] ?? 0;
+        const got = route.slots.filter((slot) => slot.kind === kind && inCut(route, stage, slot.x, slot.ground)).length;
+        if (got < need) say(`${got} ${kind} slot${got === 1 ? ' is' : 's are'} in the ${stage} cut and the game stands ${need} there: add ${need - got}`);
+      }
+    }
+    for (const slot of route.slots) {
+      if (!inSomeCut(route, slot.x, slot.ground)) say(`slot ${slot.name} at ${slot.x},${slot.ground} is in neither cut`);
+      const layer = STANDS_ON[slot.kind] === null ? undefined : base(STANDS_ON[slot.kind]);
+      if (layer === undefined) continue;
+      const missing = layer.alternates.findIndex((alt) => {
+        for (let drift = 0; drift <= layer.drift; drift++) if (coverage(layer, alt, drift, kit.height)[slot.ground * SCENE_WIDTH + slot.x] === 0) return true;
+        return false;
+      });
+      if (missing >= 0) say(`${slot.kind} slot ${slot.name} at ${slot.x},${slot.ground} is not on the ${layer.name} layer in alternate ${missing + 1}: nothing is drawn there, so what stands there would float; every alternate of ${layer.name} draws that pixel`);
+    }
+    const shore = route.route === 'land' || route.route === 'island';
+    if (known && shore) {
+      if (BIOME_PROFILES_V1[kit.biome].flora.length > 0 && !route.covers.some((layer) => layer.name.endsWith('-growth'))) {
+        say(`no growth layer: ${kit.biome} has plant life, and a world without any shows the place bare; draw the plants in far-growth, middle-growth, near-growth, ground-growth or frame-growth`);
+      }
+      if ((type === 'terran' || type === 'ocean') && !has('ground-snow')) say('no ground-snow layer: snow lies on the ground of a terran or ocean world in winter');
+      const effects = regionAtmosphere(kit.biome, route.route);
+      for (const effect of effects) if (!has(EFFECT_LAYER[effect])) say(`no ${EFFECT_LAYER[effect]} layer: the game shows ${effect} in ${kit.biome}`);
+    }
+    if (route.route === 'land' && route.water !== null) {
+      for (const name of ['ice', 'dry']) if (!has(name)) say(`no ${name} layer: the band is ${name === 'ice' ? 'ice on a world whose water is frozen' : 'a dry bed on a world with no water'}`);
+    }
+
+    // Each drawing.
+    for (const layer of every) {
       layers++;
       for (const ramp of layer.ramps) used.add(ramp);
-      layer.alternates.forEach((alternate, k) => {
+      const top = (alt) => layer.line - (alt.h - 1);
+      layer.alternates.forEach((alt, k) => {
         alternates++;
-        if (alternate.pixels.every((v) => v === 0)) routeProblems.push(`route ${route.route}: layer ${layer.name} alternate ${k + 1} draws nothing`);
+        const name = `layer ${layer.name} alternate ${k + 1}`;
+        if (alt.pixels.every((v) => v === 0)) { say(`${name} draws nothing`); return; }
+        const rowsSeen = SCENE_STAGES.filter((stage) => top(alt) < route.cuts[stage][1] + CUT_SIZE[stage][1] && layer.line >= route.cuts[stage][1]);
+        let unseenAt = -1;
+        for (let drift = 0; drift <= layer.drift && unseenAt < 0 && !layer.repeat; drift++) {
+          const left = alt.x + drift;
+          if (!rowsSeen.some((stage) => left < route.cuts[stage][0] + CUT_SIZE[stage][0] && left + alt.w > route.cuts[stage][0])) unseenAt = drift;
+        }
+        if (rowsSeen.length === 0 || unseenAt >= 0) {
+          say(`${name} is outside both cuts${unseenAt > 0 ? ` when it drifts ${unseenAt}` : ''} (columns ${alt.x + Math.max(unseenAt, 0)} to ${alt.x + Math.max(unseenAt, 0) + alt.w - 1}, rows ${top(alt)} to ${layer.line}): it is never seen; the wide cut is columns ${route.cuts.wide[0]} to ${route.cuts.wide[0] + CUT_SIZE.wide[0] - 1}, rows ${route.cuts.wide[1]} to ${route.cuts.wide[1] + CUT_SIZE.wide[1] - 1}`);
+        }
+        const mesh = ditherAt(layer, alt);
+        if (mesh !== null) say(`${name}: a mesh of single pixels at column ${mesh[0]}, row ${mesh[1]} of the drawing: shade with solid stepped clusters, never dots or a checker`);
+        if (route.layers.includes(layer)) {
+          const twin = layer.alternates.findIndex((other, j) => j < k && other.w === alt.w && other.h === alt.h && other.x === alt.x && other.pixels.every((v, i) => v === alt.pixels[i]));
+          if (twin >= 0) say(`layer ${layer.name} alternates ${twin + 1} and ${k + 1} are the same drawing: each alternate is a different view`);
+        }
       });
+    }
+
+    // What every world shows: a pixel some layer draws whichever alternate is picked and wherever it drifts.
+    const always = new Map(route.layers.map((layer) => [layer.name, alwaysDrawn(layer, kit.height)]));
+    const behind = ['sky', 'far', 'middle', 'near'].map((name) => always.get(name));
+    const ground = base('ground');
+    const drawnAlways = (i) => [...always.values()].some((mask) => mask !== undefined && mask[i] === 1);
+    const band = route.water;
+    const mirrored = (x, y) => band !== null && y >= band.y0 && y <= band.y1 && behind.some((mask) => mask !== undefined && mask[(band.y0 - 1 - (y - band.y0)) * SCENE_WIDTH + x] === 1);
+    for (const stage of SCENE_STAGES) {
+      const [cx, cy] = route.cuts[stage];
+      const [w, h] = CUT_SIZE[stage];
+      let empty = 0;
+      let first = null;
+      for (let y = cy; y < cy + h; y++) {
+        for (let x = cx; x < cx + w; x++) {
+          if (drawnAlways(y * SCENE_WIDTH + x) || mirrored(x, y)) continue;
+          empty++;
+          first ??= [x, y];
+        }
+      }
+      if (empty > 0) say(`${stage} cut: ${empty} pixels that some world would show empty, the first at column ${first[0]}, row ${first[1]} of the canvas: no layer draws it in every alternate and at every drift (the sky usually fills the canvas)`);
+    }
+    if (band !== null && ground !== undefined) {
+      ground.alternates.forEach((alt, k) => {
+        const drawn = coverage(ground, alt, 0, kit.height);
+        let shows = false;
+        for (let y = band.y0; y <= band.y1 && !shows; y++) for (let x = 0; x < SCENE_WIDTH && !shows; x++) shows = drawn[y * SCENE_WIDTH + x] === 0 && inSomeCut(route, x, y);
+        if (!shows) say(`the water band (rows ${band.y0} to ${band.y1}) is wholly under the ground layer in alternate ${k + 1}: nothing of it shows; leave the water see-through in the ground`);
+      });
+      const groundAlways = always.get('ground');
+      for (const state of route.waterStates) {
+        state.alternates.forEach((alt, k) => {
+          const drawn = coverage(state, alt, 0, kit.height);
+          let open = 0;
+          let first = null;
+          for (let y = band.y0; y <= band.y1; y++) {
+            for (let x = 0; x < SCENE_WIDTH; x++) {
+              const i = y * SCENE_WIDTH + x;
+              if (drawn[i] === 1 || groundAlways[i] === 1 || !inSomeCut(route, x, y)) continue;
+              open++;
+              first ??= [x, y];
+            }
+          }
+          if (open > 0) say(`layer ${state.name} alternate ${k + 1} leaves ${open} pixels of the water band undrawn, the first at column ${first[0]}, row ${first[1]} of the canvas: it covers the whole band the cuts show`);
+        });
+      }
     }
   }
   for (const ramp of kit.ramps) if (!used.has(ramp.name)) problems.push(`ramp ${ramp.name}: no layer and no water band draws in it`);
   problems.push(...routeProblems);
-  // Composed as the game composes it, for the worlds of HOLE_SEEDS: the first world whose scene has an undrawn pixel is named.
-  for (const route of kit.routes) {
-    for (const stage of SCENE_STAGES) {
-      for (let worldSeed = HOLE_SEEDS.first; worldSeed <= HOLE_SEEDS.last; worldSeed++) {
-        const { buffer } = composeScene(kit, { worldSeed, regionKey: kit.biome, route: route.route, stage, light: 'day', flora: [] });
-        const empty = buffer.pixels.reduce((count, v) => count + (v === 0 ? 1 : 0), 0);
-        if (empty === 0) continue;
-        problems.push(`route ${route.route} ${stage}: ${empty} empty pixels (world seed ${worldSeed})`);
-        break;
-      }
-    }
-  }
   return {
-    ok: problems.length === 0, parseError: null, problems,
-    summary: { biome: kit.biome, height: kit.height, routes: kit.routes.map((r) => r.route), layers, alternates, ramps: kit.ramps.length, slots },
+    ok: problems.length === 0, parseErrors: [], problems, info,
+    summary: { biome: kit.biome, height: kit.height, routes: held, layers, alternates, ramps: kit.ramps.length, slots },
   };
 }
 
 export function formatSceneReport(report) {
   const lines = [`check-scene: ${report.ok ? 'OK' : 'FAILED'}`];
-  if (report.parseError !== null) lines.push(`error: ${report.parseError}`);
+  for (const fault of report.parseErrors) lines.push(`error: ${fault}`);
   for (const problem of report.problems) lines.push(`error: ${problem}`);
+  for (const note of report.info) lines.push(`info: ${note}`);
   if (report.summary !== null) {
     const s = report.summary;
     lines.push(`summary: kit ${s.biome}, canvas ${SCENE_WIDTH}x${s.height}, routes ${s.routes.join(' ')}, ${s.layers} layers, ${s.alternates} alternates, ${s.ramps} ramps, ${s.slots} slots`);

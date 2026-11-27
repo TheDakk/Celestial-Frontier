@@ -1,21 +1,31 @@
 /*
- * Composes a landing's scene from a kit: the six layers back to front, one alternate each by the world's seed; the
- * water band mirroring what is above it; the world's own flora on the kit's flora places; then the cut for the stage.
- * The whole canvas is composed and the cut taken from it, so nothing is scaled. Whole-number arithmetic only.
+ * Composes a landing's scene from a kit, as an ordered list of steps from far to near. A step is a plane the kit
+ * draws (one alternate by the world's seed, with its growth and its snow where the world has them), the water band's
+ * reflection, or a named point where the game draws what the kit does not: the sky's bodies, a titan, a weather
+ * event, a settlement, a herd, swimmers, plants, residents, flyers, the air, the weather. `flattenScene` plays the
+ * steps into one picture, for a still, a cache or a hash. Nothing is scaled. Whole-number arithmetic only.
  *
- * A composed scene's pixel values: 0 is nothing; 1 + 4 x ramp + shade is the kit's ramp of that number (its place in
- * `kit.ramps`) at that shade, 0 dark to 3 light; FLORA_BASE + FLORA_SPAN x n + v is pixel value v of the n-th plant
- * given, to be shown in that plant's own colours.
+ * A scene's pixel values: 0 is nothing; 1 + 4 x ramp + shade is the kit's ramp of that number (its place in
+ * `kit.ramps`) at that shade, 0 dark to 3 light; FLORA_BASE + FLORA_SPAN x n + v is pixel value v of the n-th
+ * picture stood in the scene, to be shown in that picture's own colours.
  */
 import type { Picture, PixelBuffer } from '@cf/art-compose';
-import { pickLayer } from './pick';
-import { CUT_SIZE, SCENE_LIGHTS, SCENE_WIDTH } from './types';
-import type { SceneKit, SceneLayer, SceneLight, SceneRoute, SceneRouteKit, SceneSlot, SceneStage } from './types';
+import { orderPlaces, pickLayer } from './pick';
+import { CUT_SIZE, SCENE_LIGHTS, SLOT_KINDS } from './types';
+import type { SceneAmbient, SceneKit, SceneLayer, SceneLight, SceneRoute, SceneSlot, SceneStage, SlotKind } from './types';
 
-/** The first pixel value of the first plant. */
+/** The first pixel value of the first picture stood in a scene. */
 export const FLORA_BASE = 0x8000;
-/** The pixel values kept for each plant: a creature picture's values, 0 to 28, fit below it. */
+/** The pixel values kept for each such picture: a creature picture's values, 0 to 28, fit below it. */
 export const FLORA_SPAN = 32;
+/** The most pictures that can stand in one scene: their values end at 0xFFFF. */
+export const MAX_STOOD = 1024;
+
+/** The points of a scene where the game draws, in the order they come. */
+export const INSERTION_POINTS = ['sky-bodies', 'titan', 'event', 'settlement', 'herd', 'swimmers', 'plants', 'residents', 'flyers', 'air', 'weather'] as const;
+export type InsertionPoint = (typeof INSERTION_POINTS)[number];
+/** The planes a kit draws, in the order they come. `ice` or `dry` comes in place of the reflection. */
+export type PlaneName = 'sky' | 'far' | 'middle' | 'near' | 'ice' | 'dry' | 'ground' | 'frame';
 
 export interface SceneRequest {
   readonly worldSeed: number;
@@ -23,17 +33,33 @@ export interface SceneRequest {
   readonly route: SceneRoute;
   readonly stage: SceneStage;
   readonly light: SceneLight;
-  /** Pictures of the world's own flora, each stood on a flora place the cut shows, in order; those past the last place are not drawn. */
-  readonly flora: readonly PixelBuffer[];
+  /** Whether the world has plant life: the kit's growth layers are drawn only then. */
+  readonly vegetation: boolean;
+  /** Whether snow lies: the kit's snow layers are drawn over each layer and its growth. */
+  readonly snow: boolean;
+  /** The world's water: a liquid band mirrors what is above it; a frozen one is the kit's `ice`, none its `dry` bed. */
+  readonly water: 'liquid' | 'frozen' | 'none';
 }
 export interface ScenePicture extends Picture { readonly w: number; readonly h: number; readonly pixels: Uint16Array }
+export type SceneStep =
+  | { readonly kind: 'plane'; readonly name: PlaneName; readonly buffer: ScenePicture }
+  /** The reflection: each row from `first` to `last` takes the row as far above `first` as it is below it, each pixel in its own shade of the ramp whose darkest value is `base`. Rows outside the picture are passed over. */
+  | { readonly kind: 'water'; readonly first: number; readonly last: number; readonly base: number }
+  | { readonly kind: 'insert'; readonly name: InsertionPoint };
 export interface ComposedScene {
-  readonly buffer: ScenePicture;
-  /** The colour (0xRRGGBB) of each kit pixel value in the light asked for; index 0 is 0. A plant's values are not here. */
+  readonly w: number;
+  readonly h: number;
+  /** Far to near. A plane's 0 is see-through. */
+  readonly steps: readonly SceneStep[];
+  /** The colour (0xRRGGBB) of each kit pixel value in the light asked for; index 0 is 0. The same table serves every plane. */
   readonly colours: readonly number[];
-  /** The places the cut shows, in the cut's own coordinates. */
-  readonly slots: readonly SceneSlot[];
-  /** `route:<asked>` when the kit lacks the route asked for and its first route is shown. */
+  /** What a plant or a creature stood in the scene is mixed with in the light asked for. */
+  readonly ambient: SceneAmbient;
+  /** The places the cut shows, by kind, in the cut's own coordinates, in the order this world takes them. */
+  readonly slots: Readonly<Record<SlotKind, readonly SceneSlot[]>>;
+  /** The row of the cut where the sky meets the land or the sea, or null when the route has none. */
+  readonly horizon: number | null;
+  /** `route:<asked>` when the kit lacks the route and its first is shown; `state:ice`, `state:dry`, `state:snow` when the world's state has no layer in the kit. */
   readonly gaps: readonly string[];
 }
 
@@ -43,44 +69,128 @@ export function sceneColours(kit: SceneKit, light: SceneLight): number[] {
   return [0, ...kit.ramps.flatMap((ramp) => ramp.lights[light])];
 }
 
-/** Draws the layer's picked alternate onto the canvas; rows and columns off the canvas are dropped. */
-function drawLayer(canvas: Uint16Array, height: number, layer: SceneLayer, rampNumber: ReadonlyMap<string, number>, worldSeed: number, regionKey: string): void {
-  const picked = pickLayer(layer, worldSeed, regionKey);
-  const alt = layer.alternates[picked.alternate];
+interface Cut { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
+
+/** Draws one alternate of a layer onto a cut-sized plane, `drift` pixels right of its written place; what falls outside the cut is dropped. */
+function drawAlternate(plane: Uint16Array, cut: Cut, layer: SceneLayer, alternate: number, drift: number, rampNumber: ReadonlyMap<string, number>): void {
+  const alt = layer.alternates[alternate];
   if (alt === undefined) return;
   const bases = layer.ramps.map((name) => 1 + 4 * (rampNumber.get(name) ?? 0));
-  const left = alt.x + picked.drift;
+  const left = alt.x + drift;
   const top = layer.line - (alt.h - 1);
-  const from = layer.repeat ? 0 : Math.max(0, left);
-  const to = layer.repeat ? SCENE_WIDTH : Math.min(SCENE_WIDTH, left + alt.w);
+  const from = layer.repeat ? cut.x : Math.max(cut.x, left);
+  const to = layer.repeat ? cut.x + cut.w : Math.min(cut.x + cut.w, left + alt.w);
   for (let ay = 0; ay < alt.h; ay++) {
-    const y = top + ay;
-    if (y < 0 || y >= height) continue;
+    const y = top + ay - cut.y;
+    if (y < 0 || y >= cut.h) continue;
     for (let x = from; x < to; x++) {
       const ax = (((x - left) % alt.w) + alt.w) % alt.w;
       const v = alt.pixels[ay * alt.w + ax] ?? 0;
       if (v === 0) continue;
-      canvas[y * SCENE_WIDTH + x] = (bases[(v - 1) >> 2] ?? 0) + ((v - 1) & 3);
+      plane[y * cut.w + (x - cut.x)] = (bases[(v - 1) >> 2] ?? 0) + ((v - 1) & 3);
     }
   }
 }
 
-/** Each row of the band takes the row as far above the band's first row as it is below it, each pixel in its own shade of the water's ramp. */
-function drawWater(canvas: Uint16Array, route: SceneRouteKit, rampNumber: ReadonlyMap<string, number>): void {
-  const water = route.water;
-  if (water === null) return;
-  const base = 1 + 4 * (rampNumber.get(water.ramp) ?? 0);
-  for (let y = water.y0; y <= water.y1; y++) {
-    const source = water.y0 - 1 - (y - water.y0);
-    for (let x = 0; x < SCENE_WIDTH; x++) {
-      const above = canvas[source * SCENE_WIDTH + x] ?? 0;
-      if (above !== 0) canvas[y * SCENE_WIDTH + x] = base + ((above - 1) & 3);
+/**
+ * Alternates are picked per layer from a stream of (worldSeed, regionKey, layer name, renderer version); never from
+ * gameplay random numbers. A kit that lacks the route asked for gives its first route and the gap `route:<asked>`.
+ * The light chooses the colours and the ambient only: the planes are the same in every light.
+ */
+export function composeScene(kit: SceneKit, request: SceneRequest): ComposedScene {
+  if (!Object.hasOwn(CUT_SIZE, request.stage)) throw new Error(`scene: no stage ${String(request.stage)}`);
+  const colours = sceneColours(kit, request.light);
+  if (request.water !== 'liquid' && request.water !== 'frozen' && request.water !== 'none') throw new Error(`scene: no water state ${String(request.water)}`);
+  const gaps: string[] = [];
+  let route = kit.routes.find((r) => r.route === request.route);
+  if (route === undefined) {
+    route = kit.routes[0];
+    gaps.push(`route:${request.route}`);
+  }
+  if (route === undefined) throw new Error(`scene: kit ${kit.biome} has no route`);
+  const rampNumber = new Map(kit.ramps.map((ramp, i) => [ramp.name, i]));
+  const [w, h] = CUT_SIZE[request.stage];
+  const cut: Cut = { x: route.cuts[request.stage][0], y: route.cuts[request.stage][1], w, h };
+  const covers = new Map(route.covers.map((layer) => [layer.name as string, layer]));
+  if (request.snow && !route.covers.some((layer) => layer.name.endsWith('-snow'))) gaps.push('state:snow');
+
+  const plane = (name: PlaneName, draw: (pixels: Uint16Array) => void): SceneStep => {
+    const pixels = new Uint16Array(w * h);
+    draw(pixels);
+    return { kind: 'plane', name, buffer: { w, h, pixels } };
+  };
+  const insert = (name: InsertionPoint): SceneStep => ({ kind: 'insert', name });
+  const base = (name: 'sky' | 'far' | 'middle' | 'near' | 'ground' | 'frame'): SceneStep => plane(name, (pixels) => {
+    const layer = route.layers.find((l) => l.name === name);
+    if (layer === undefined) return;
+    const picked = pickLayer(layer, request.worldSeed, request.regionKey);
+    drawAlternate(pixels, cut, layer, picked.alternate, picked.drift, rampNumber);
+    // Growth and snow lie on the alternate picked, and move with it.
+    const growth = request.vegetation ? covers.get(`${name}-growth`) : undefined;
+    if (growth !== undefined) drawAlternate(pixels, cut, growth, picked.alternate, picked.drift, rampNumber);
+    const snow = request.snow ? covers.get(`${name}-snow`) : undefined;
+    if (snow !== undefined) drawAlternate(pixels, cut, snow, picked.alternate, picked.drift, rampNumber);
+  });
+
+  const steps: SceneStep[] = [base('sky'), insert('sky-bodies'), base('far'), insert('titan'), insert('event'), base('middle'), insert('settlement'), insert('herd'), base('near')];
+  if (route.water !== null) {
+    const state = request.water === 'frozen' ? 'ice' : request.water === 'none' ? 'dry' : null;
+    const stateLayer = state === null ? undefined : route.waterStates.find((layer) => layer.name === state);
+    if (state !== null && stateLayer === undefined) gaps.push(`state:${state}`);
+    if (state !== null && stateLayer !== undefined) {
+      const picked = pickLayer(stateLayer, request.worldSeed, request.regionKey);
+      steps.push(plane(state, (pixels) => drawAlternate(pixels, cut, stateLayer, picked.alternate, picked.drift, rampNumber)));
+    } else {
+      steps.push({ kind: 'water', first: route.water.y0 - cut.y, last: route.water.y1 - cut.y, base: 1 + 4 * (rampNumber.get(route.water.ramp) ?? 0) });
     }
   }
+  steps.push(insert('swimmers'), base('ground'), insert('plants'), insert('residents'), insert('flyers'), insert('air'), insert('weather'), base('frame'));
+
+  const shown = route.slots.filter((slot) => slot.x >= cut.x && slot.x < cut.x + w && slot.ground >= cut.y && slot.ground < cut.y + h)
+    .map((slot) => ({ ...slot, x: slot.x - cut.x, ground: slot.ground - cut.y }));
+  const slots = Object.fromEntries(SLOT_KINDS.map((kind) => [kind, orderPlaces(shown, kind, request.worldSeed, request.regionKey)])) as Record<SlotKind, SceneSlot[]>;
+  const horizon = route.horizon === null ? null : route.horizon - cut.y;
+  return { w, h, steps, colours, ambient: kit.ambient[request.light], slots, horizon, gaps };
 }
 
-/** Stands a plant's picture on a place: the lowest drawn row on the ground line, the middle drawn column on the place's column. */
-function standFlora(canvas: Uint16Array, height: number, picture: PixelBuffer, slot: SceneSlot, n: number): void {
+/** The shade, 0 dark to 3 light, a pixel value is mirrored in: a kit value's own; a stood picture's value as a ramp of four. */
+const shadeOf = (value: number): number => ((value >= FLORA_BASE ? (value - FLORA_BASE) % FLORA_SPAN : value) - 1) & 3;
+
+/**
+ * The scene as one picture: the steps played in order, far to near. At each insertion point `draw` is called with the
+ * picture so far, to draw into it what the game stands there (see `standPicture`); with no `draw`, the kit alone.
+ * What is drawn before the water step is mirrored in the band; what is drawn after it lies over the band.
+ */
+export function flattenScene(scene: ComposedScene, draw?: (point: InsertionPoint, picture: ScenePicture) => void): ScenePicture {
+  const { w, h } = scene;
+  const pixels = new Uint16Array(w * h);
+  const picture: ScenePicture = { w, h, pixels };
+  for (const step of scene.steps) {
+    if (step.kind === 'insert') draw?.(step.name, picture);
+    else if (step.kind === 'plane') {
+      const from = step.buffer.pixels;
+      for (let i = 0; i < from.length; i++) if (from[i] !== 0) pixels[i] = from[i]!;
+    } else {
+      for (let y = Math.max(step.first, 0); y <= step.last && y < h; y++) {
+        const source = step.first - 1 - (y - step.first);
+        if (source < 0) continue;
+        for (let x = 0; x < w; x++) {
+          const above = pixels[source * w + x] ?? 0;
+          if (above !== 0) pixels[y * w + x] = step.base + shadeOf(above);
+        }
+      }
+    }
+  }
+  return picture;
+}
+
+/**
+ * Stands a picture (a plant's, a creature's) on a place of a scene picture: its lowest drawn row on the place's row,
+ * its middle drawn column on the place's column, whole, every drawn pixel as FLORA_BASE + FLORA_SPAN x n + its
+ * value. `n` is the picture's number in this scene: 0 to MAX_STOOD - 1. Pixels that fall outside the scene are dropped.
+ */
+export function standPicture(target: ScenePicture, picture: PixelBuffer, slot: { readonly x: number; readonly ground: number }, n: number): void {
+  if (!Number.isInteger(n) || n < 0 || n >= MAX_STOOD) throw new RangeError(`scene: picture number ${String(n)} is outside 0 to ${MAX_STOOD - 1}: a scene holds ${MAX_STOOD} stood pictures`);
   let x0 = picture.w;
   let x1 = -1;
   let y1 = -1;
@@ -88,7 +198,7 @@ function standFlora(canvas: Uint16Array, height: number, picture: PixelBuffer, s
     for (let x = 0; x < picture.w; x++) {
       const v = picture.pixels[y * picture.w + x] ?? 0;
       if (v === 0) continue;
-      if (v >= FLORA_SPAN) throw new RangeError(`scene: flora ${n} holds pixel value ${v}`);
+      if (v >= FLORA_SPAN) throw new RangeError(`scene: picture ${n} holds pixel value ${v}: a stood picture's values are below ${FLORA_SPAN}`);
       x0 = Math.min(x0, x);
       x1 = Math.max(x1, x);
       y1 = y;
@@ -100,51 +210,11 @@ function standFlora(canvas: Uint16Array, height: number, picture: PixelBuffer, s
   const base = FLORA_BASE + FLORA_SPAN * n;
   for (let py = 0; py <= y1; py++) {
     const y = py + dy;
-    if (y < 0 || y >= height) continue;
+    if (y < 0 || y >= target.h) continue;
     for (let px = x0; px <= x1; px++) {
       const v = picture.pixels[py * picture.w + px] ?? 0;
       const x = px + dx;
-      if (v !== 0 && x >= 0 && x < SCENE_WIDTH) canvas[y * SCENE_WIDTH + x] = base + v;
+      if (v !== 0 && x >= 0 && x < target.w) target.pixels[y * target.w + x] = base + v;
     }
   }
-}
-
-/**
- * Alternates are picked per layer from a stream of (worldSeed, regionKey, layer name, renderer version); never from
- * gameplay random numbers. A kit that lacks the route asked for gives its first route and the gap `route:<asked>`.
- * The light chooses the colours only: the picture is the same in every light.
- */
-export function composeScene(kit: SceneKit, request: SceneRequest): ComposedScene {
-  if (!Object.hasOwn(CUT_SIZE, request.stage)) throw new Error(`scene: no stage ${String(request.stage)}`);
-  const colours = sceneColours(kit, request.light);
-  const gaps: string[] = [];
-  let route = kit.routes.find((r) => r.route === request.route);
-  if (route === undefined) {
-    route = kit.routes[0];
-    gaps.push(`route:${request.route}`);
-  }
-  if (route === undefined) throw new Error(`scene: kit ${kit.biome} has no route`);
-  const rampNumber = new Map(kit.ramps.map((ramp, i) => [ramp.name, i]));
-  const [cutX, cutY] = route.cuts[request.stage];
-  const [w, h] = CUT_SIZE[request.stage];
-  const shown = (slot: SceneSlot): boolean => slot.x >= cutX && slot.x < cutX + w && slot.ground >= cutY && slot.ground < cutY + h;
-  const places = route.slots.filter(shown);
-
-  const canvas = new Uint16Array(SCENE_WIDTH * kit.height);
-  for (const layer of route.layers) {
-    // The water lies over everything behind the ground; the plants stand in front of the ground and behind the frame.
-    if (layer.name === 'ground') drawWater(canvas, route, rampNumber);
-    if (layer.name === 'frame') {
-      const stands = places.filter((slot) => slot.kind === 'flora');
-      request.flora.slice(0, stands.length).forEach((picture, n) => standFlora(canvas, kit.height, picture, stands[n]!, n));
-    }
-    drawLayer(canvas, kit.height, layer, rampNumber, request.worldSeed, request.regionKey);
-  }
-
-  const pixels = new Uint16Array(w * h);
-  for (let y = 0; y < h; y++) {
-    const start = (cutY + y) * SCENE_WIDTH + cutX;
-    pixels.set(canvas.subarray(start, start + w), y * w);
-  }
-  return { buffer: { w, h, pixels }, colours, slots: places.map((slot) => ({ ...slot, x: slot.x - cutX, ground: slot.ground - cutY })), gaps };
 }

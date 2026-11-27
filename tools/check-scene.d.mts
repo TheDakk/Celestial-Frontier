@@ -1,16 +1,18 @@
 export interface SceneReport {
   ok: boolean;
-  /** The parser's message when the kit does not parse; then `problems` is empty and `summary` null. */
-  parseError: string | null;
-  /** One line per fault: `kit <biome>: not a biome of the game`, `ramp <name>: no layer and no water band draws in it`,
-   *  `route <route>: slot <name> at <x>,<ground> is in neither cut`, `route <route>: layer <name> alternate <n> draws nothing`,
-   *  `route <route> <stage>: <n> empty pixels (world seed <s>)`. */
+  /** Every fault of the reading when the kit cannot be read; then `problems` is empty and `summary` null. */
+  parseErrors: string[];
+  /** One line per fault of a kit that was read: what is wrong, where, and what is allowed (see checkSceneKit). */
   problems: string[];
-  /** `layers` and `alternates` count the atmosphere layers too; `slots` every route's. */
+  /** Lines that are not faults: a route the game never lands on in the kit's biome. */
+  info: string[];
+  /** `layers` and `alternates` count every layer of every route; `slots` every route's. */
   summary: { biome: string; height: number; routes: string[]; layers: number; alternates: number; ramps: number; slots: number } | null;
 }
-/** The world seeds each route is composed for, in both stages, to look for a pixel no layer draws. */
-export const HOLE_SEEDS: { readonly first: number; readonly last: number };
+/** The places a route needs in each cut, by kind. */
+export const SLOT_NEEDS: Readonly<Record<string, Readonly<Record<'wide' | 'tall', Readonly<Record<string, number>>>>>>;
+/** The side of the square of single pixels, alternating between two values, that is reported as a dot mesh. */
+export const DITHER_SIDE: number;
 /** Whether a text is a scenery kit: its first line that is neither blank nor a comment starts with the word `scene`. */
 export function isSceneKitText(text: string): boolean;
 export function checkSceneKit(text: string): SceneReport;

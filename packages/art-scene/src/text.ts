@@ -1,79 +1,132 @@
 /*
- * The scenery kit text format. One kit a file; a line is a directive or a row of pixels; `#` starts a comment line; a
- * blank line ends an alternate.
+ * The scenery kit text format, version 2. One kit a file; a line is a directive or a row of pixels; `#` starts a
+ * comment line; a blank line ends an alternate.
  *
  *   scene <biome> height=<canvas rows, 400 to 1024>
  *   ramp <name> <day|dusk|night|storm> <RRGGBB> <RRGGBB> <RRGGBB> <RRGGBB>     dark to light; every ramp needs all four lights
- *   route <land|island|reef|abyss|deck> wide=<x>,<y> tall=<x>,<y>               the top left of the 480x270 and 292x400 cuts
- *   water <y0> <y1> <ramp>                                                      at most one a route
- *   slot <name> <flora|resident> <x> <ground>
- *   layer <sky|far|middle|near|ground|frame|mist|shafts|weather> line=<y> repeat=<0|1> ramps=<name>[,<name>...] [drift=<pixels>]
+ *   ambient <day|dusk|night|storm> <RRGGBB> <parts of 100>                      all four lights
+ *   route <land|island|reef|abyss|deck> wide=<x>,<y> tall=<x>,<y> [horizon=<row>]
+ *   water <first row> <last row> <ramp>                                         at most one a route
+ *   slot <name> <flora|ground|water|air|herd|settlement|titan> <x> <ground>
+ *   layer <name> line=<y> repeat=<0|1> ramps=<name>[,<name>...] [drift=<pixels>]
  *   alt [x=<column>]
  *   <rows of pixels, one character each as in the part format: . is 0, 1-9 then a-s are 10-28>
  *
- * Ramps come before the first route. A pixel value 1-4 is the first ramp the layer names, 5-8 the second, and so on.
+ * Ramps and ambients come before the first route. A pixel value 1-4 is the first ramp the layer names, 5-8 the
+ * second, and so on. Every fault of a kit is found in one reading, each with its line, what is wrong and what is allowed.
  */
 import { PIXEL_CHARS } from '@cf/art-format';
 import {
-  ATMOSPHERE_LAYERS, CUT_SIZE, MAX_LAYER_RAMPS, MIN_ALTERNATES, SCENE_LAYERS, SCENE_LIGHTS, SCENE_MAX_HEIGHT, SCENE_MIN_HEIGHT, SCENE_ROUTES, SCENE_STAGES, SCENE_WIDTH,
+  ATMOSPHERE_LAYERS, COVERED_LAYERS, CUT_SIZE, GROWTH_LAYERS, MAX_LAYER_RAMPS, MAX_SCENE_RAMPS, MIN_ALTERNATES, SCENE_LAYERS, SCENE_LIGHTS, SCENE_MAX_HEIGHT,
+  SCENE_MIN_HEIGHT, SCENE_ROUTES, SCENE_STAGES, SCENE_WIDTH, SLOT_KINDS, SNOW_LAYERS, WATER_STATE_LAYERS,
 } from './types';
-import type { SceneAlternate, SceneKit, SceneLayer, SceneLayerName, SceneLight, SceneRamp, SceneRoute, SceneRouteKit, SceneSlot, SceneStage, SceneWater } from './types';
+import type {
+  SceneAlternate, SceneAmbient, SceneKit, SceneLayer, SceneLayerName, SceneLight, SceneRamp, SceneRoute, SceneRouteKit, SceneSlot, SceneStage, SceneWater, SlotKind,
+} from './types';
 
-const DIRECTIVES = new Set(['scene', 'ramp', 'route', 'water', 'slot', 'layer', 'alt']);
+const DIRECTIVES = new Set(['scene', 'ramp', 'ambient', 'route', 'water', 'slot', 'layer', 'alt']);
 const NAME = /^[A-Za-z0-9_-]+$/;
 const RESERVED_NAMES: readonly string[] = ['__proto__', 'constructor', 'prototype'];
-const LAYER_NAMES: readonly string[] = [...SCENE_LAYERS, ...ATMOSPHERE_LAYERS];
-const isScene = (name: string): boolean => (SCENE_LAYERS as readonly string[]).includes(name);
+const COVER_LAYERS: readonly string[] = [...GROWTH_LAYERS, ...SNOW_LAYERS];
+const LAYER_NAMES: readonly string[] = [...SCENE_LAYERS, ...COVER_LAYERS, ...WATER_STATE_LAYERS, ...ATMOSPHERE_LAYERS];
+const isBase = (name: string): boolean => (SCENE_LAYERS as readonly string[]).includes(name);
+/** The base layer a growth or snow layer lies on. */
+const baseOf = (cover: string): string => cover.slice(0, cover.lastIndexOf('-'));
+const hex = (colour: number): string => colour.toString(16).padStart(6, '0');
+/** How light a colour is, in whole numbers: the usual weights of red, green and blue. */
+const lightness = (c: number): number => 299 * ((c >>> 16) & 255) + 587 * ((c >>> 8) & 255) + 114 * (c & 255);
 
-function checkName(name: string | undefined, line: number): string {
-  if (name === undefined || !NAME.test(name) || RESERVED_NAMES.includes(name)) throw new Error(`line ${line}: bad name ${String(name)}`);
+/** Every fault of a kit that could not be read, one a line of the message and one an entry of `faults`. */
+export class SceneKitError extends Error {
+  readonly faults: readonly string[];
+  constructor(faults: readonly string[]) {
+    super(faults.join('\n'));
+    this.name = 'SceneKitError';
+    this.faults = faults;
+  }
+}
+
+function checkName(name: string | undefined, line: number, what: string): string {
+  if (name === undefined || !NAME.test(name) || RESERVED_NAMES.includes(name)) {
+    throw new Error(`line ${line}: '${String(name)}' is not a ${what} name: use letters, digits, _ and -`);
+  }
   return name;
 }
 function int(s: string | undefined, line: number, what: string): number {
-  if (s === undefined || !/^-?\d{1,6}$/.test(s)) throw new Error(`line ${line}: bad ${what} ${String(s)}`);
+  if (s === undefined || !/^-?\d{1,6}$/.test(s)) throw new Error(`line ${line}: ${what} is '${String(s)}': write a whole number`);
   return parseInt(s, 10);
+}
+function colour(s: string | undefined, line: number): number {
+  if (s === undefined || !/^[0-9a-fA-F]{6}$/.test(s)) throw new Error(`line ${line}: '${String(s)}' is not a colour: write six hex digits, as in 3c6eaa`);
+  return parseInt(s, 16);
+}
+function light(s: string | undefined, line: number): SceneLight {
+  if (!(SCENE_LIGHTS as readonly string[]).includes(s as string)) throw new Error(`line ${line}: unknown light '${String(s)}': the lights are ${SCENE_LIGHTS.join(', ')}`);
+  return s as SceneLight;
 }
 /** `key=value` tokens as a map: only the allowed keys, each at most once, and every required key. */
 function options(tokens: readonly string[], line: number, word: string, required: readonly string[], optional: readonly string[] = []): Map<string, string> {
   const m = new Map<string, string>();
+  const takes = [...required, ...optional].join(', ');
   for (const t of tokens) {
     const eq = t.indexOf('=');
     const key = eq <= 0 ? t : t.slice(0, eq);
-    if (eq <= 0 || !(required.includes(key) || optional.includes(key)) || m.has(key)) throw new Error(`line ${line}: bad option ${key}`);
+    if (eq <= 0 || !(required.includes(key) || optional.includes(key))) throw new Error(`line ${line}: ${word} does not take '${key}': it takes ${takes}`);
+    if (m.has(key)) throw new Error(`line ${line}: ${word} has ${key} twice`);
     m.set(key, t.slice(eq + 1));
   }
-  for (const key of required) if (!m.has(key)) throw new Error(`line ${line}: ${word} needs ${key}`);
+  for (const key of required) if (!m.has(key)) throw new Error(`line ${line}: ${word} needs ${key}= (it takes ${takes})`);
   return m;
 }
 
 interface OpenAlternate { line: number; x: number; w: number; h: number; data: number[] }
 interface OpenLayer { name: SceneLayerName; line: number; at: number; repeat: boolean; drift: number; ramps: string[]; alternates: SceneAlternate[] }
-interface OpenRoute { route: SceneRoute; cuts: Record<SceneStage, readonly [number, number]>; water: SceneWater | null; slots: SceneSlot[]; layers: Map<string, SceneLayer> }
+interface OpenRoute {
+  route: SceneRoute; line: number; cuts: Record<SceneStage, readonly [number, number]>; horizon: number | null; water: SceneWater | null; waterLine: number;
+  slots: SceneSlot[]; slotLines: number[]; layers: Map<string, SceneLayer>; layerLines: Map<string, number>;
+}
 
-/** Reads a kit's text. Throws an Error that names the line, or the route and layer, of the first thing wrong. */
-export function parseSceneKit(text: string): SceneKit {
+/** Reads a kit's text: the kit, or every fault found in it. A line whose route or layer line was faulty is not read. */
+export function readSceneKit(text: string): { kit: SceneKit; faults: readonly [] } | { kit: null; faults: readonly string[] } {
+  const faults: string[] = [];
   let head: { biome: string; height: number } | undefined;
+  let headFaulted = false;
   const rampOrder: string[] = [];
-  const rampLights = new Map<string, Partial<Record<SceneLight, readonly [number, number, number, number]>>>();
+  const rampLights = new Map<string, { line: number; lights: Partial<Record<SceneLight, readonly [number, number, number, number]>> }>();
+  const ambient: Partial<Record<SceneLight, SceneAmbient>> = {};
   const routes: SceneRouteKit[] = [];
+  const seenRoutes = new Set<string>();
   let route: OpenRoute | undefined;
   let layer: OpenLayer | undefined;
   let alt: OpenAlternate | undefined;
+  /** Lines are passed over until the next line of this kind: after a faulty route line, a faulty layer line or a faulty alt line. */
+  let skip: 'route' | 'layer' | 'alt' | null = null;
 
   const where = (): string => `route ${route?.route} layer ${layer?.name} alternate ${(layer?.alternates.length ?? 0) + 1}`;
+  const height = (): number => head?.height ?? SCENE_MIN_HEIGHT;
+
   const closeAlt = (): void => {
-    if (layer && alt) {
-      if (alt.h === 0) throw new Error(`${where()} line ${alt.line}: alternate has no rows`);
-      layer.alternates.push({ w: alt.w, h: alt.h, x: alt.x, pixels: Uint8Array.from(alt.data) });
+    if (route && layer && alt) {
+      const at = `${where()} line ${alt.line}`;
+      if (alt.h === 0) faults.push(`${at}: the alternate has no rows of pixels`);
+      else {
+        const reach = alt.x + layer.drift + alt.w;
+        if (!layer.repeat && reach > SCENE_WIDTH) {
+          faults.push(`${at}: it starts at column ${alt.x}, is ${alt.w} wide${layer.drift > 0 ? ` and drifts up to ${layer.drift}` : ''}: it would end at column ${reach - 1}, past the canvas (columns 0 to ${SCENE_WIDTH - 1})`);
+        }
+        if (alt.h > layer.at + 1) faults.push(`${at}: it is ${alt.h} rows tall and its last row lands on row ${layer.at}: ${alt.h - layer.at - 1} rows would be above the canvas`);
+      }
+      layer.alternates.push({ w: Math.max(alt.w, 1), h: Math.max(alt.h, 1), x: alt.x, pixels: alt.h === 0 ? new Uint8Array(1) : Uint8Array.from(alt.data) });
     }
     alt = undefined;
   };
   const closeLayer = (): void => {
     closeAlt();
     if (route && layer) {
-      const needs = isScene(layer.name) ? MIN_ALTERNATES : 1;
-      if (layer.alternates.length < needs) throw new Error(`route ${route.route}: layer ${layer.name} has ${layer.alternates.length} alternates, needs ${needs}`);
+      const needs = isBase(layer.name) ? MIN_ALTERNATES : 1;
+      if (layer.alternates.length < needs) faults.push(`route ${route.route}: layer ${layer.name} has ${layer.alternates.length} alternates, needs ${needs}`);
       route.layers.set(layer.name, { name: layer.name, line: layer.at, repeat: layer.repeat, drift: layer.drift, ramps: layer.ramps, alternates: layer.alternates });
+      route.layerLines.set(layer.name, layer.line);
     }
     layer = undefined;
   };
@@ -81,146 +134,182 @@ export function parseSceneKit(text: string): SceneKit {
     closeLayer();
     if (route) {
       const held = route.layers;
-      for (const name of SCENE_LAYERS) if (!held.has(name)) throw new Error(`route ${route.route}: no layer ${name}`);
+      const r = route;
+      for (const name of SCENE_LAYERS) if (!held.has(name)) faults.push(`route ${r.route}: no layer ${name} (every route has ${SCENE_LAYERS.join(', ')})`);
+      for (const name of COVER_LAYERS) {
+        const cover = held.get(name);
+        const base = held.get(baseOf(name));
+        if (!cover || !base) continue;
+        if (cover.alternates.length !== base.alternates.length) {
+          faults.push(`route ${r.route} line ${r.layerLines.get(name)}: layer ${name} has ${cover.alternates.length} alternates and ${base.name} has ${base.alternates.length}: alternate n of ${name} is drawn over alternate n of ${base.name}, so there is one for each`);
+        }
+        if (cover.drift !== 0) faults.push(`route ${r.route} line ${r.layerLines.get(name)}: layer ${name} has a drift of its own: it moves with ${base.name}, so leave drift= out`);
+      }
+      const ground = held.get('ground');
+      if (ground && ground.drift !== 0) faults.push(`route ${r.route} line ${r.layerLines.get('ground')}: the ground layer drifts: plants and creatures stand on it at fixed places, so leave drift= out`);
+      if (r.water) {
+        const { y0, y1 } = r.water;
+        // Each row of the band shows a row above its first row: where a cut shows the band, it must show those rows too.
+        for (const stage of SCENE_STAGES) {
+          const top = r.cuts[stage][1];
+          const bottom = top + CUT_SIZE[stage][1] - 1;
+          const last = Math.min(y1, bottom);
+          if (last < y0 || y0 < top) continue;
+          const highest = y0 - 1 - (last - y0);
+          if (highest < top) faults.push(`route ${r.route} line ${r.waterLine}: the water band's row ${last} mirrors row ${highest}, which is above the ${stage} cut (rows ${top} to ${bottom}): move the band up, shorten it or move the cut`);
+        }
+        r.slots.forEach((slot, i) => {
+          const inBand = slot.ground >= y0 && slot.ground <= y1;
+          if (slot.kind !== 'water' && slot.kind !== 'air' && inBand) faults.push(`line ${r.slotLines[i]}: ${slot.kind} slot ${slot.name} stands on row ${slot.ground}, inside the water band (rows ${y0} to ${y1}): only a water slot is in the water`);
+          if (slot.kind === 'water' && !inBand && (r.route === 'land' || r.route === 'island')) faults.push(`line ${r.slotLines[i]}: water slot ${slot.name} is on row ${slot.ground}, outside the water band (rows ${y0} to ${y1}): a swimmer of this route is in the band`);
+        });
+      } else {
+        r.slots.forEach((slot, i) => {
+          if (slot.kind === 'water' && (r.route === 'land' || r.route === 'island')) faults.push(`line ${r.slotLines[i]}: water slot ${slot.name} needs a water band, and route ${r.route} has none`);
+        });
+        for (const name of WATER_STATE_LAYERS) if (held.has(name)) faults.push(`route ${r.route} line ${r.layerLines.get(name)}: layer ${name} is drawn in place of the water band, and the route has none`);
+      }
+      if (r.horizon !== null) {
+        const row = r.horizon;
+        r.slots.forEach((slot, i) => {
+          if (slot.kind === 'air' && slot.ground >= row) faults.push(`line ${r.slotLines[i]}: air slot ${slot.name} is on row ${slot.ground}, at or below the horizon (row ${row}): a flyer is in the sky`);
+        });
+      }
       const pickLayers = (names: readonly string[]): SceneLayer[] => names.flatMap((name) => { const l = held.get(name); return l ? [l] : []; });
-      routes.push({ route: route.route, cuts: route.cuts, water: route.water, slots: route.slots, layers: pickLayers(SCENE_LAYERS), atmosphere: pickLayers(ATMOSPHERE_LAYERS) });
+      routes.push({
+        route: r.route, cuts: r.cuts, horizon: r.horizon, water: r.water, slots: r.slots,
+        layers: pickLayers(SCENE_LAYERS), covers: pickLayers(COVER_LAYERS), waterStates: pickLayers(WATER_STATE_LAYERS), atmosphere: pickLayers(ATMOSPHERE_LAYERS),
+      });
     }
     route = undefined;
   };
   const knownRamp = (name: string, line: number): string => {
-    if (!rampLights.has(name)) throw new Error(`line ${line}: unknown ramp ${name}`);
+    if (!rampLights.has(name)) throw new Error(`line ${line}: unknown ramp ${name}: a ramp is written, with its four lights, before the first route`);
     return name;
   };
 
-  const lines = text.split('\n');
-  for (let i = 0; i < lines.length; i++) {
-    const n = i + 1;
-    const trimmed = (lines[i] as string).trim();
-    if (trimmed.startsWith('#')) continue;
-    if (trimmed === '') { closeAlt(); continue; }
-    const tok = trimmed.split(/\s+/);
-    const word = tok[0] as string;
-    const args = tok.slice(1);
-
-    if (!DIRECTIVES.has(word)) {
-      const pixels = [...trimmed].every((c) => PIXEL_CHARS.includes(c));
-      if (!alt || !layer) {
-        if (pixels) throw new Error(`line ${n}: pixel row outside an alternate`);
-        throw new Error(`line ${n}: unknown directive '${word}'`);
-      }
-      const row: number[] = [];
-      for (const c of trimmed) {
-        const v = PIXEL_CHARS.indexOf(c);
-        if (v < 0) throw new Error(`${where()} line ${n}: unknown pixel character '${c}'`);
-        if (v > layer.ramps.length * 4) throw new Error(`${where()} line ${n}: value '${c}' needs ramp ${((v - 1) >> 2) + 1} and the layer names ${layer.ramps.length}`);
-        row.push(v);
-      }
-      if (row.length > SCENE_WIDTH) throw new Error(`${where()} line ${n}: row of ${row.length} is wider than the canvas`);
-      if (alt.h === 0) alt.w = row.length;
-      else if (row.length !== alt.w) throw new Error(`${where()} line ${n}: row width ${row.length} differs from ${alt.w}`);
-      alt.data.push(...row);
-      alt.h++;
-      continue;
-    }
-    if (word !== 'scene' && !head) throw new Error(`line ${n}: ${word} before the scene line`);
-    const height = head?.height ?? 0;
-
+  const handle = (word: string, args: readonly string[], n: number): void => {
     if (word === 'alt') {
-      if (!layer) throw new Error(`line ${n}: alt outside a layer`);
+      if (!layer) throw new Error(`line ${n}: alt outside a layer: an alternate follows a layer line`);
       closeAlt();
       const x = options(args, n, word, [], ['x']).get('x');
       const at = x === undefined ? 0 : int(x, n, 'x');
-      if (at < 0 || at >= SCENE_WIDTH) throw new Error(`${where()} line ${n}: bad x ${at}`);
+      if (at < 0 || at >= SCENE_WIDTH) throw new Error(`${where()} line ${n}: x=${at} is off the canvas (columns 0 to ${SCENE_WIDTH - 1})`);
       alt = { line: n, x: at, w: 0, h: 0, data: [] };
-      continue;
+      return;
     }
     closeLayer();
-
     switch (word) {
       case 'scene': {
-        if (head) throw new Error(`line ${n}: only one scene line`);
-        const biome = checkName(args[0], n);
+        if (head || headFaulted) throw new Error(`line ${n}: only one scene line: a file is one kit`);
+        headFaulted = true;
+        const biome = checkName(args[0], n, 'biome');
         const rows = int(options(args.slice(1), n, word, ['height']).get('height'), n, 'height');
         if (rows < SCENE_MIN_HEIGHT || rows > SCENE_MAX_HEIGHT) throw new Error(`line ${n}: height ${rows} is outside ${SCENE_MIN_HEIGHT} to ${SCENE_MAX_HEIGHT}`);
         head = { biome, height: rows };
-        break;
+        return;
       }
       case 'ramp': {
-        if (route || routes.length > 0) throw new Error(`line ${n}: ramp after a route`);
-        if (args.length !== 6) throw new Error(`line ${n}: bad ramp`);
-        const name = checkName(args[0], n);
-        const light = args[1] as SceneLight;
-        if (!(SCENE_LIGHTS as readonly string[]).includes(light)) throw new Error(`line ${n}: unknown light '${light}'`);
-        const colours = args.slice(2).map((c) => {
-          if (!/^[0-9a-fA-F]{6}$/.test(c)) throw new Error(`line ${n}: bad colour`);
-          return parseInt(c, 16);
-        }) as [number, number, number, number];
-        let lights = rampLights.get(name);
-        if (!lights) {
-          lights = {};
-          rampLights.set(name, lights);
+        if (route || routes.length > 0 || seenRoutes.size > 0) throw new Error(`line ${n}: ramp after a route: write every ramp before the first route`);
+        const name = checkName(args[0], n, 'ramp');
+        const of = light(args[1], n);
+        if (args.length !== 6) throw new Error(`line ${n}: ramp ${name} ${of} has ${args.length - 2} colours: a ramp is four, dark to light`);
+        const colours = args.slice(2).map((c) => colour(c, n)) as [number, number, number, number];
+        let entry = rampLights.get(name);
+        if (!entry) {
+          entry = { line: n, lights: {} };
+          rampLights.set(name, entry);
           rampOrder.push(name);
         }
-        if (lights[light]) throw new Error(`line ${n}: duplicate ramp ${name} ${light}`);
-        lights[light] = colours;
-        break;
+        if (entry.lights[of]) throw new Error(`line ${n}: duplicate ramp ${name} ${of}`);
+        entry.lights[of] = colours;
+        for (let i = 1; i < 4; i++) {
+          if (lightness(colours[i]!) < lightness(colours[i - 1]!)) {
+            throw new Error(`line ${n}: ramp ${name} ${of} is not dark to light: ${hex(colours[i]!)} is darker than ${hex(colours[i - 1]!)} before it`);
+          }
+        }
+        return;
+      }
+      case 'ambient': {
+        if (route || routes.length > 0 || seenRoutes.size > 0) throw new Error(`line ${n}: ambient after a route: write the four ambients before the first route`);
+        const of = light(args[0], n);
+        if (args.length !== 3) throw new Error(`line ${n}: ambient needs <light> <colour> <parts of 100>`);
+        if (ambient[of]) throw new Error(`line ${n}: duplicate ambient ${of}`);
+        const percent = int(args[2], n, 'the ambient\'s strength');
+        if (percent < 0 || percent > 100) throw new Error(`line ${n}: ambient ${of} is ${percent} parts of 100: write 0 to 100`);
+        ambient[of] = { colour: colour(args[1], n), percent };
+        return;
       }
       case 'route': {
         closeRoute();
         const name = args[0] as SceneRoute;
-        if (!(SCENE_ROUTES as readonly string[]).includes(name)) throw new Error(`line ${n}: unknown route '${String(name)}'`);
-        if (routes.some((r) => r.route === name)) throw new Error(`line ${n}: duplicate route ${name}`);
-        const opts = options(args.slice(1), n, word, SCENE_STAGES);
+        if (!(SCENE_ROUTES as readonly string[]).includes(name)) throw new Error(`line ${n}: unknown route '${String(name)}': the routes are ${SCENE_ROUTES.join(', ')}`);
+        if (seenRoutes.has(name)) throw new Error(`line ${n}: duplicate route ${name}`);
+        seenRoutes.add(name);
+        const opts = options(args.slice(1), n, word, SCENE_STAGES, ['horizon']);
         const cut = (stage: SceneStage): readonly [number, number] => {
           const bits = (opts.get(stage) as string).split(',');
-          if (bits.length !== 2) throw new Error(`line ${n}: bad cut ${stage}`);
-          const x = int(bits[0], n, 'cut');
-          const y = int(bits[1], n, 'cut');
+          if (bits.length !== 2) throw new Error(`line ${n}: ${stage}= is the cut's top left corner: write ${stage}=<x>,<y>`);
+          const x = int(bits[0], n, `${stage}=`);
+          const y = int(bits[1], n, `${stage}=`);
           const [w, h] = CUT_SIZE[stage];
-          if (x < 0 || y < 0 || x + w > SCENE_WIDTH || y + h > height) throw new Error(`line ${n}: cut ${stage} ${x},${y} is outside the canvas ${SCENE_WIDTH}x${height}`);
+          if (x < 0 || y < 0 || x + w > SCENE_WIDTH || y + h > height()) throw new Error(`line ${n}: cut ${stage} ${x},${y} is outside the canvas ${SCENE_WIDTH}x${height()} (the cut is ${w}x${h})`);
           return [x, y];
         };
-        route = { route: name, cuts: { wide: cut('wide'), tall: cut('tall') }, water: null, slots: [], layers: new Map() };
-        break;
+        const cuts = { wide: cut('wide'), tall: cut('tall') };
+        let horizon: number | null = null;
+        if (opts.has('horizon')) {
+          horizon = int(opts.get('horizon'), n, 'horizon=');
+          for (const stage of SCENE_STAGES) {
+            const top = cuts[stage][1];
+            if (horizon <= top || horizon >= top + CUT_SIZE[stage][1]) throw new Error(`line ${n}: horizon row ${horizon} is not inside the ${stage} cut (rows ${top + 1} to ${top + CUT_SIZE[stage][1] - 1}): both cuts show sky above it`);
+          }
+        }
+        route = { route: name, line: n, cuts, horizon, water: null, waterLine: 0, slots: [], slotLines: [], layers: new Map(), layerLines: new Map() };
+        return;
       }
       case 'water': {
         if (!route) throw new Error(`line ${n}: water outside a route`);
-        if (route.water) throw new Error(`line ${n}: duplicate water`);
-        if (args.length !== 3) throw new Error(`line ${n}: bad water`);
-        const y0 = int(args[0], n, 'water');
-        const y1 = int(args[1], n, 'water');
-        // Each row of the band shows a row above it: the band is no taller than what is above its first row.
-        if (y0 < 1 || y1 < y0 || y1 >= height || y1 - y0 + 1 > y0) throw new Error(`line ${n}: bad water band`);
-        route.water = { y0, y1, ramp: knownRamp(checkName(args[2], n), n) };
-        break;
+        if (route.water) throw new Error(`line ${n}: duplicate water: a route has one band`);
+        if (args.length !== 3) throw new Error(`line ${n}: water needs <first row> <last row> <ramp>`);
+        const y0 = int(args[0], n, 'the band\'s first row');
+        const y1 = int(args[1], n, 'the band\'s last row');
+        const ramp = knownRamp(checkName(args[2], n, 'ramp'), n);
+        if (y1 < y0) throw new Error(`line ${n}: water band ${y0} to ${y1}: the first row is below the last`);
+        if (y0 < 1 || y1 >= height()) throw new Error(`line ${n}: water band ${y0} to ${y1} is not on the canvas below its top row (rows 1 to ${height() - 1})`);
+        if (y1 - y0 + 1 > y0) throw new Error(`line ${n}: water band ${y0} to ${y1} is ${y1 - y0 + 1} rows tall and only ${y0} rows are above it: each row of a band mirrors a row above the band`);
+        route.water = { y0, y1, ramp };
+        route.waterLine = n;
+        return;
       }
       case 'slot': {
         if (!route) throw new Error(`line ${n}: slot outside a route`);
-        if (args.length !== 4) throw new Error(`line ${n}: bad slot`);
-        const name = checkName(args[0], n);
+        if (args.length !== 4) throw new Error(`line ${n}: slot needs <name> <kind> <x> <ground>; it has ${args.length} values`);
+        const name = checkName(args[0], n, 'slot');
         if (route.slots.some((s) => s.name === name)) throw new Error(`line ${n}: duplicate slot ${name}`);
-        const kind = args[1];
-        if (kind !== 'flora' && kind !== 'resident') throw new Error(`line ${n}: unknown slot kind '${String(kind)}'`);
-        const x = int(args[2], n, 'slot');
-        const ground = int(args[3], n, 'slot');
-        if (x < 0 || x >= SCENE_WIDTH || ground < 0 || ground >= height) throw new Error(`line ${n}: slot ${name} is outside the canvas`);
+        const kind = args[1] as SlotKind;
+        if (!(SLOT_KINDS as readonly string[]).includes(kind)) throw new Error(`line ${n}: unknown slot kind '${String(kind)}': the kinds are ${SLOT_KINDS.join(', ')}`);
+        const x = int(args[2], n, 'the slot\'s column');
+        const ground = int(args[3], n, 'the slot\'s row');
+        if (x < 0 || x >= SCENE_WIDTH || ground < 0 || ground >= height()) throw new Error(`line ${n}: slot ${name} at ${x},${ground} is outside the canvas ${SCENE_WIDTH}x${height()}`);
         route.slots.push({ name, kind, x, ground });
-        break;
+        route.slotLines.push(n);
+        return;
       }
       default: { // layer
         if (!route) throw new Error(`line ${n}: layer outside a route`);
         const name = args[0] as SceneLayerName;
-        if (!LAYER_NAMES.includes(name)) throw new Error(`line ${n}: unknown layer '${String(name)}'`);
+        if (!LAYER_NAMES.includes(name)) throw new Error(`line ${n}: unknown layer '${String(name)}': the layers are ${LAYER_NAMES.join(', ')}`);
         if (route.layers.has(name)) throw new Error(`route ${route.route} line ${n}: duplicate layer ${name}`);
         const opts = options(args.slice(1), n, word, ['line', 'repeat', 'ramps'], ['drift']);
-        const at = int(opts.get('line'), n, 'line');
-        if (at < 0 || at >= height) throw new Error(`line ${n}: bad line ${at}`);
+        const at = int(opts.get('line'), n, 'line=');
+        if (at < 0 || at >= height()) throw new Error(`line ${n}: line=${at} is off the canvas (rows 0 to ${height() - 1})`);
         const repeat = opts.get('repeat');
-        if (repeat !== '0' && repeat !== '1') throw new Error(`line ${n}: bad repeat`);
-        const drift = opts.has('drift') ? int(opts.get('drift'), n, 'drift') : 0;
-        if (drift < 0 || drift >= SCENE_WIDTH) throw new Error(`line ${n}: bad drift ${drift}`);
+        if (repeat !== '0' && repeat !== '1') throw new Error(`line ${n}: repeat=${String(repeat)}: write repeat=1 (tiled across the canvas) or repeat=0 (drawn once)`);
+        const drift = opts.has('drift') ? int(opts.get('drift'), n, 'drift=') : 0;
+        if (drift < 0 || drift >= SCENE_WIDTH) throw new Error(`line ${n}: drift=${drift}: write 0 to ${SCENE_WIDTH - 1}`);
         const ramps = (opts.get('ramps') as string).split(',');
-        if (ramps.length > MAX_LAYER_RAMPS || ramps.includes('')) throw new Error(`line ${n}: a layer names 1 to ${MAX_LAYER_RAMPS} ramps`);
+        if (ramps.length > MAX_LAYER_RAMPS || ramps.includes('')) throw new Error(`line ${n}: a layer names 1 to ${MAX_LAYER_RAMPS} ramps; this names ${ramps.filter((r) => r !== '').length}`);
         for (const [k, ramp] of ramps.entries()) {
           knownRamp(ramp, n);
           if (ramps.indexOf(ramp) !== k) throw new Error(`line ${n}: duplicate ramp ${ramp}`);
@@ -228,41 +317,79 @@ export function parseSceneKit(text: string): SceneKit {
         layer = { name, line: n, at, repeat: repeat === '1', drift, ramps, alternates: [] };
       }
     }
-  }
-  closeRoute();
-  if (!head) throw new Error('no scene line');
-  const ramps: SceneRamp[] = rampOrder.map((name) => {
-    const lights = rampLights.get(name) ?? {};
-    for (const light of SCENE_LIGHTS) if (!lights[light]) throw new Error(`ramp ${name}: no ${light} ramp`);
-    return { name, lights: lights as SceneRamp['lights'] };
-  });
-  if (routes.length === 0) throw new Error(`kit ${head.biome}: no route`);
-  return { biome: head.biome, height: head.height, ramps, routes };
-}
+  };
 
-const hex = (colour: number): string => colour.toString(16).padStart(6, '0');
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const n = i + 1;
+    const trimmed = (lines[i] as string).trim();
+    if (trimmed.startsWith('#')) continue;
+    if (trimmed === '') { closeAlt(); if (skip === 'alt') skip = null; continue; }
+    const tok = trimmed.split(/\s+/);
+    const word = tok[0] as string;
 
-/** A kit as text that parseSceneKit reads back equal. */
-export function serialiseSceneKit(kit: SceneKit): string {
-  const out: string[] = [`scene ${kit.biome} height=${kit.height}`];
-  for (const ramp of kit.ramps) for (const light of SCENE_LIGHTS) out.push(`ramp ${ramp.name} ${light} ${ramp.lights[light].map(hex).join(' ')}`);
-  for (const route of kit.routes) {
-    out.push('', `route ${route.route} wide=${route.cuts.wide.join(',')} tall=${route.cuts.tall.join(',')}`);
-    if (route.water) out.push(`water ${route.water.y0} ${route.water.y1} ${route.water.ramp}`);
-    for (const slot of route.slots) out.push(`slot ${slot.name} ${slot.kind} ${slot.x} ${slot.ground}`);
-    for (const layer of [...route.layers, ...route.atmosphere]) {
-      out.push(`layer ${layer.name} line=${layer.line} repeat=${layer.repeat ? 1 : 0} ramps=${layer.ramps.join(',')}${layer.drift > 0 ? ` drift=${layer.drift}` : ''}`);
-      for (const alt of layer.alternates) {
-        out.push(alt.x > 0 ? `alt x=${alt.x}` : 'alt');
-        for (let y = 0; y < alt.h; y++) {
-          let row = '';
-          for (let x = 0; x < alt.w; x++) row += PIXEL_CHARS[alt.pixels[y * alt.w + x] ?? 0];
-          out.push(row);
-        }
-        out.push('');
+    if (!DIRECTIVES.has(word)) {
+      if (skip !== null) continue;
+      const pixels = [...trimmed].every((c) => PIXEL_CHARS.includes(c));
+      if (!alt || !layer) {
+        faults.push(pixels ? `line ${n}: pixel row outside an alternate: rows follow an alt line` : `line ${n}: unknown directive '${word}'`);
+        continue;
       }
-      out.pop();
+      const row: number[] = [];
+      let fault: string | null = null;
+      for (const c of trimmed) {
+        const v = PIXEL_CHARS.indexOf(c);
+        if (v < 0) fault ??= `${where()} line ${n}: unknown pixel character '${c}': the characters are . 1-9 a-s`;
+        else if (v > layer.ramps.length * 4) fault ??= `${where()} line ${n}: value '${c}' needs ramp ${((v - 1) >> 2) + 1} and the layer names ${layer.ramps.length}`;
+        row.push(v < 0 ? 0 : v);
+      }
+      if (row.length > SCENE_WIDTH) fault ??= `${where()} line ${n}: row of ${row.length} is wider than the canvas (${SCENE_WIDTH})`;
+      if (alt.h === 0) alt.w = row.length;
+      else if (row.length !== alt.w) fault ??= `${where()} line ${n}: row width ${row.length} differs from ${alt.w}`;
+      if (fault !== null) {
+        faults.push(fault);
+        // The rest of this alternate is passed over: one fault an alternate, not one a row.
+        alt.h = Math.max(alt.h, 1);
+        alt.data = new Array<number>(alt.w * alt.h).fill(0);
+        closeAlt();
+        skip = 'alt';
+        continue;
+      }
+      alt.data.push(...row);
+      alt.h++;
+      continue;
+    }
+    if (skip === 'route' && word !== 'route') continue;
+    if (skip === 'layer' && word === 'alt') continue;
+    skip = null;
+    if (word !== 'scene' && !head && !headFaulted) {
+      faults.push(`line ${n}: ${word} before the scene line: a kit starts with scene <biome> height=<rows>`);
+      headFaulted = true;
+    }
+    try {
+      handle(word, tok.slice(1), n);
+    } catch (error) {
+      faults.push(error instanceof Error ? error.message : String(error));
+      if (word === 'route') { route = undefined; skip = 'route'; } else if (word === 'layer') skip = 'layer'; else if (word === 'alt') skip = 'alt';
     }
   }
-  return `${out.join('\n')}\n`;
+  closeRoute();
+  if (!head && !headFaulted) faults.push('no scene line: a kit starts with scene <biome> height=<rows>');
+  if (rampOrder.length > MAX_SCENE_RAMPS) faults.push(`the kit has ${rampOrder.length} ramps: a scene holds at most ${MAX_SCENE_RAMPS}`);
+  const ramps: SceneRamp[] = rampOrder.map((name) => {
+    const entry = rampLights.get(name)!;
+    for (const of of SCENE_LIGHTS) if (!entry.lights[of]) faults.push(`line ${entry.line}: ramp ${name} has no ${of} colours: every ramp is written for ${SCENE_LIGHTS.join(', ')}`);
+    return { name, lights: entry.lights as SceneRamp['lights'] };
+  });
+  for (const of of SCENE_LIGHTS) if (!ambient[of] && head) faults.push(`kit ${head.biome}: no ambient ${of}: write ambient <light> <colour> <parts of 100> for ${SCENE_LIGHTS.join(', ')}`);
+  if (head && routes.length === 0 && seenRoutes.size === 0) faults.push(`kit ${head.biome}: no route`);
+  if (faults.length > 0 || !head) return { kit: null, faults };
+  return { kit: { biome: head.biome, height: head.height, ramps, ambient: ambient as SceneKit['ambient'], routes }, faults: [] };
+}
+
+/** Reads a kit's text. Throws a SceneKitError holding every fault found. */
+export function parseSceneKit(text: string): SceneKit {
+  const read = readSceneKit(text);
+  if (read.kit === null) throw new SceneKitError(read.faults);
+  return read.kit;
 }
