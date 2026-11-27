@@ -2,9 +2,13 @@
  * Readers of a region's biome profile (the legacy game's BIOME_PROFILES, held by @cf/domain-biome-profile): its
  * signature colour as a tint, whether animals live there, its flora families, its hazard and its weather word, and
  * the air the legacy game draws from the last two. Pure lookups; a key that is no region says nothing.
+ *
+ * `regionHasFauna` says what the profile lists and decides nothing: in the legacy game the animals met and tamed are the
+ * world's roster's in every region. Whether a region with no fauna family shows none waits for the fauna filter's design.
  */
 import { BIOME_PROFILES_V1 } from '@cf/domain-biome-profile';
 import type { BiomeProfileFloraFamilyV1, BiomeProfileHazardV1, BiomeProfileV1, BiomeProfileWeatherV1 } from '@cf/domain-biome-profile';
+import type { SceneRoute } from '@cf/domain-landing';
 import { BIOME_SETS } from '@cf/domain-strays';
 
 const profileOf = (regionKey: string): BiomeProfileV1 | undefined =>
@@ -69,26 +73,34 @@ export function regionWeatherWord(regionKey: string): BiomeProfileWeatherV1 | nu
   return profileOf(regionKey)?.weather ?? null;
 }
 
-export type AtmosphereEffect = 'mist' | 'ash' | 'embers' | 'steam' | 'acid-halo' | 'shimmer' | 'shafts';
+export type AtmosphereEffect = 'mist' | 'ash' | 'embers' | 'steam' | 'acid-halo' | 'shimmer';
 
 /**
- * The air the legacy game draws over a region's scene (`_hdVistaEco`, 11709-11739), in the order it draws it: low
- * mist; drifting ash, or embers in its place; rising steam; an acid halo; a shimmer band; light shafts in the deep.
- * Each is found as the legacy game finds it, by letters in the weather word and the region's key, or in the hazard.
- * Two of its findings are kept as they are: "ash" is found in the hazard "flash-flood", so a canyon has drifting ash;
- * "salt-glare" is looked for in the weather word and is only ever a hazard, so it never shows a shimmer.
+ * The air the legacy game draws over a region's scene (`_hdVistaEco`, 11709-11733), in the order it draws it: low
+ * mist; drifting ash, or embers in its place; rising steam; an acid halo; a shimmer band. Each is found as the legacy
+ * game finds it, by letters in the weather word and the region's key, or in the hazard.
+ *
+ * Only the land and the island routes have it. The legacy game reaches this rule through its land and shore painter
+ * alone (`hdVista`, 12619): a gas world's deck (12987), the deep (13046) and the reef (13064) are other painters and
+ * never draw it. So a hot-glow deck has no embers, and the rule's sixth test (light shafts in a lightless region,
+ * 11734) can never be met: the deep's shafts are the abyss scene's own (11402), and are not listed here.
+ *
+ * Two improvements over the legacy game, by Dakk's decision of 2026-11-27:
+ * - LEGACY 11716 looks for the letters "ash" anywhere, and finds them in the hazard "flash-flood": a canyon had
+ *   drifting ash. Here "ash" must begin a word.
+ * - LEGACY 11731 looks for "salt-glare" in the weather word, where it never is (it is a hazard): the salt flat never
+ *   shimmered. Here it is looked for in the hazard too.
  */
-export function regionAtmosphere(regionKey: string): readonly AtmosphereEffect[] {
+export function regionAtmosphere(regionKey: string, route: SceneRoute): readonly AtmosphereEffect[] {
   const profile = profileOf(regionKey);
-  if (profile === undefined) return [];
+  if (profile === undefined || (route !== 'land' && route !== 'island')) return [];
   const air = `${profile.weather} ${regionKey}`;
   const hazard = profile.hazard ?? '';
   const effects: AtmosphereEffect[] = [];
   if (/mist|humid|swamp|marsh/.test(air)) effects.push('mist');
-  if (/ash|ember/.test(`${air} ${hazard}`)) effects.push(/ember/.test(`${air} ${hazard}`) ? 'embers' : 'ash');
+  if (/\bash|ember/.test(`${air} ${hazard}`)) effects.push(/ember/.test(`${air} ${hazard}`) ? 'embers' : 'ash');
   if (/steam|cryo|geyser/.test(air)) effects.push('steam');
   if (/acid/.test(hazard)) effects.push('acid-halo');
-  if (/salt-glare|mirage/.test(air)) effects.push('shimmer');
-  if (regionKey === 'abyssal' || /lightless/.test(air)) effects.push('shafts');
+  if (/salt-glare|mirage/.test(`${air} ${hazard}`)) effects.push('shimmer');
   return effects;
 }

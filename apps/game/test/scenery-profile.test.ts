@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BIOME_PROFILES_V1, BIOME_PROFILE_KEYS_V1 } from '@cf/domain-biome-profile';
-import { earthLandingComposition } from '@cf/domain-landing';
+import { earthLandingComposition, landingSceneRoute } from '@cf/domain-landing';
 import { BIOME_SETS } from '@cf/domain-strays';
 import {
   TINT_LIMITS, regionAtmosphere, regionFloraFamilies, regionHasFauna, regionHazard, regionTintClass, regionWeatherWord, sceneTint, vistaTintPercent,
@@ -8,7 +8,8 @@ import {
 
 /** Every region, with the type of world whose biome set holds it. */
 const REGIONS = Object.entries(BIOME_SETS).flatMap(([type, set]) => set.map((row) => ({ key: String(row.k), type })));
-const of = (effect: string): string[] => BIOME_PROFILE_KEYS_V1.filter((key) => regionAtmosphere(key).includes(effect as never));
+/** The regions that show an effect, each on the route the game lands it on. */
+const of = (effect: string): string[] => BIOME_PROFILE_KEYS_V1.filter((key) => regionAtmosphere(key, landingSceneRoute(REGIONS.find((r) => r.key === key)!.type, key)).includes(effect as never));
 
 describe('the signature colour', () => {
   it('all 43 profile keys give a tint inside their class\'s limits', () => {
@@ -91,29 +92,45 @@ describe('the fauna, the flora, the hazard and the weather word', () => {
       expect(regionFloraFamilies(key)).toEqual([]);
       expect(regionHazard(key)).toBeNull();
       expect(regionWeatherWord(key)).toBeNull();
-      expect(regionAtmosphere(key)).toEqual([]);
+      expect(regionAtmosphere(key, 'land')).toEqual([]);
     }
   });
 });
 
 describe('the air of a region (the legacy game\'s reading of its weather word and hazard)', () => {
-  it('each effect is in the regions the legacy game shows it in', () => {
+  it('each effect is in the regions the legacy game shows it in, with its two slips repaired', () => {
     expect(of('mist')).toEqual(['jungle', 'marsh', 'swamp', 'mangrove', 'volcisle']);
-    // The legacy game looks for the letters "ash" in the hazard, and finds them in "flash-flood": a canyon has drifting ash.
-    expect(of('ash')).toEqual(['volcisle', 'canyon', 'ashwaste']);
-    expect(of('embers')).toEqual(['emberfield', 'hotglow']);
+    // Improvement over LEGACY 11716: it finds the letters "ash" inside the hazard "flash-flood" and gives a canyon drifting ash.
+    expect(of('ash')).toEqual(['volcisle', 'ashwaste']);
+    expect(regionAtmosphere('canyon', 'land')).toEqual([]);
+    expect(of('embers')).toEqual(['emberfield']);
     expect(of('steam')).toEqual(['cryogeyser']);
     expect(of('acid-halo')).toEqual(['sulfurdeck', 'acidhaze']);
-    // The legacy game looks for "salt-glare" in the weather word, where it never is: the salt flat does not shimmer, the salt pan does (mirage-heat).
-    expect(of('shimmer')).toEqual(['saltpan']);
-    expect(of('shafts')).toEqual(['abyssal']);
+    // Improvement over LEGACY 11731: it looks for the hazard "salt-glare" in the weather word, so the salt flat never shimmers.
+    expect(of('shimmer')).toEqual(['saltflat', 'saltpan']);
+    expect(regionAtmosphere('saltflat', 'land')).toEqual(['shimmer']);
   });
 
   it('a region shows its effects in the legacy game\'s order, embers in place of ash, and most regions show none', () => {
-    expect(regionAtmosphere('volcisle')).toEqual(['mist', 'ash']);
-    expect(regionAtmosphere('emberfield')).toEqual(['embers']);
-    expect(regionAtmosphere('temperate')).toEqual([]);
-    expect(BIOME_PROFILE_KEYS_V1.filter((key) => regionAtmosphere(key).length > 0)).toHaveLength(14);
-    for (const key of BIOME_PROFILE_KEYS_V1) expect(regionAtmosphere(key).includes('ash') && regionAtmosphere(key).includes('embers'), key).toBe(false);
+    expect(regionAtmosphere('volcisle', 'island')).toEqual(['mist', 'ash']);
+    expect(regionAtmosphere('emberfield', 'land')).toEqual(['embers']);
+    expect(regionAtmosphere('temperate', 'land')).toEqual([]);
+    expect(REGIONS.filter(({ key, type }) => regionAtmosphere(key, landingSceneRoute(type, key)).length > 0)).toHaveLength(12);
+  });
+
+  it('only the land and the shore have this air: the legacy game never draws it on a cloud deck, in the deep or on the reef', () => {
+    // hotglow is a gas world's region: its weather word is "ember-cloud", and the legacy deck draws no embers (12987, 12952).
+    expect(regionAtmosphere('hotglow', 'deck')).toEqual([]);
+    expect(regionAtmosphere('hotglow', 'land')).toEqual(['embers']);
+    // The deep's light shafts are the abyss scene's own (11402), not this rule's.
+    expect(regionAtmosphere('abyssal', 'abyss')).toEqual([]);
+    expect(regionAtmosphere('coral', 'reef')).toEqual([]);
+    for (const key of BIOME_PROFILE_KEYS_V1) {
+      for (const route of ['deck', 'abyss', 'reef'] as const) expect(regionAtmosphere(key, route), `${key} ${route}`).toEqual([]);
+      expect(regionAtmosphere(key, 'island'), key).toEqual(regionAtmosphere(key, 'land'));
+    }
+    // Every effect is shown by some region on the route the game lands it on.
+    const shown = new Set(REGIONS.flatMap(({ key, type }) => regionAtmosphere(key, landingSceneRoute(type, key))));
+    expect([...shown].sort()).toEqual(['acid-halo', 'ash', 'embers', 'mist', 'shimmer', 'steam']);
   });
 });
