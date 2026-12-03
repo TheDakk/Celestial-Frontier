@@ -38,6 +38,25 @@ function refusePlan(plan: TerranPlan): void {
   }
 }
 
+/** A tier's coast strip by name, or one line saying it is missing or too small to read: a strip is read to its
+ *  column 45 and its row 6, in cells of the tier. */
+function stripOf(kit: PlanetKit, width: number, name: string): KitGrid {
+  const cell = width === TURN ? 8 : 4;
+  const strip = kitGrid(kit, width, name);
+  if (strip.w < quotient(45 * cell + 7, 8) || strip.h < 6 * cell) throw new Error(`the coast strip ${name} of tier ${width} is ${strip.w} by ${strip.h}: a strip is ${quotient(45 * cell + 7, 8)} by ${6 * cell} or more`);
+  return strip;
+}
+
+/** The kit's lists whose every drawing some world is laid with, and those of which the first is. */
+const LAID = ['ridges', 'storms', 'fronts', 'sea-floor', 'offshore', 'terrain', 'marine', 'rare', 'chain', 'poles', 'plains'];
+/** One line naming the first drawing the tier lacks of those a world may be laid with, or its first coast strip too
+ *  small: a kit that cannot lay every world lays none, and says which drawing, whatever the seed. */
+function refuseKit(kit: PlanetKit, width: number): void {
+  for (const name of kitTable(kit, 'coasts')) stripOf(kit, width, name);
+  for (const list of LAID) for (const name of kitTable(kit, list)) kitGrid(kit, width, name);
+  for (const list of ['basin', ...kitTable(kit, 'biomes').map((biome) => `region/${biome}`)]) kitGrid(kit, width, kitTable(kit, list)[0] ?? '');
+}
+
 /** The pigments of a set of keys, as a mark a pigment: marks[v] is 1 when the key of value v is in the set. */
 function marks(kit: PlanetKit, keys: string): Uint8Array {
   const set = new Uint8Array(kit.keys.length);
@@ -90,7 +109,7 @@ function shorePainted(plan: TerranPlan, kit: PlanetKit, width: number): Uint8Arr
   }
   const reach = REACH * TERRAN_SUB;
   const best = new Float64Array(w * h).fill(reach * reach);
-  const strips = plan.paths.map((path) => path.strips.map((name) => kitGrid(kit, width, name)));
+  const strips = plan.paths.map((path) => path.strips.map((name) => stripOf(kit, width, name)));
   for (const segment of plan.segments) {
     const { ax, ay, vx, vy, span, start } = segment;
     const path = plan.paths[segment.path];
@@ -134,8 +153,7 @@ function shorePainted(plan: TerranPlan, kit: PlanetKit, width: number): Uint8Arr
           if (depth < 0 && column >= 44 * path.length) { slot++; column -= 42 * path.length; }
           const strip = drawn[slot % drawn.length];
           const from = wideDiv(column * cell, 8 * path.length);
-          if (strip === undefined || row >= strip.h || from >= strip.w) throw new Error(`the coast strip ${strip?.name ?? ''} of tier ${width} is ${strip?.w ?? 0} by ${strip?.h ?? 0}: a strip is ${quotient(45 * cell + 7, 8)} by ${6 * cell} or more`);
-          grid[at] = strip.values[row * strip.w + from] ?? 0;
+          grid[at] = strip?.values[row * strip.w + from] ?? 0;
         }
       }
     }
@@ -261,11 +279,13 @@ export function squaresFinished(source: Uint8Array, w: number, h: number): Uint8
 /**
  * A living world's two maps as its drawings are laid, before the finish: the shore, the plan's drawings in order
  * (those for the deck on the deck), then the basin and plain surveys. 384 by 128 or 192 by 64. Throws one line for
- * a kit that is not terran, a width that is neither, and a plan made by hand that cannot be laid.
+ * a kit that is not terran or lacks a drawing a world may be laid with, a width that is neither, and a plan made by
+ * hand that cannot be laid.
  */
 export function terranLaid(plan: TerranPlan, kit: PlanetKit, width: number): TerranMaps {
   if (kit.type !== 'terran') throw new Error(`a living world is composed from a terran kit, not a ${kit.type} kit`);
   if (width !== TURN && width !== TURN >> 1) throw new Error(`a terran map is ${TURN} or ${TURN >> 1} wide, not ${width}`);
+  refuseKit(kit, width);
   refusePlan(plan);
   const [w, h] = [width, quotient(width, 3)];
   const surface = shorePainted(plan, kit, width);

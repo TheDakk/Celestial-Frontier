@@ -63,6 +63,32 @@ describe('a living world\'s maps composed from its plan and its kit', () => {
     // The plans of the kit's rules are none of them refused: 300 seeds, the far ones among them.
     for (const seed of [...Array.from({ length: 300 }, (_, i) => i), 2 ** 31 + 5, 2 ** 32 - 1]) expect(() => terranLaid(terranPlan(seed, KIT), KIT, 192), `seed ${seed}`).not.toThrow();
   });
+  it('a kit that lacks a drawing some world is laid with, or whose coast strip is too small to read, lays no world of that size and names the drawing, whatever the seed', () => {
+    /** The test kit's text less one drawing of one tier. */
+    const without = (width: number, name: string): string => {
+      const lines = testTerranKitText().split('\n');
+      const tier = lines.indexOf(`tier ${width}`);
+      const at = lines.findIndex((line, i) => i > tier && line.startsWith(`grid ${name} `));
+      lines.splice(at, 1 + Number(lines[at]!.split(' ')[3]));
+      return lines.join('\n');
+    };
+    // The rare landmark split-cay is laid on about one world in forty; the plans of seeds 1 to 3 hold none.
+    for (const seed of [1, 2, 3]) expect(planOf(seed).placements.some((p) => p.piece === 'split-cay')).toBe(false);
+    for (const [name, list] of [['split-cay', 'rare'], ['drainage-bend', 'plains'], ['drowned-spur', 'basin'], ['watershed', 'a region'], ['polar-swirl', 'storms'], ['fjord-coast', 'coasts']] as const) {
+      const kit = parsePlanetKit(without(192, name));
+      for (const seed of [1, 2, 3]) {
+        expect(() => terranMaps(planOf(seed), kit, 192), `${name} of ${list}, seed ${seed}`).toThrow(`the terran kit has no drawing "${name}" in tier 192`);
+        expect(() => terranMaps(planOf(seed), kit, 384), `${name} of ${list}, seed ${seed}`).not.toThrow();
+      }
+    }
+    // A strip is read to its column 45 and its row 6 in cells of its tier: 23 by 24 pixels at 192 wide.
+    const strip = (w: number, h: number): string => [testTerranKitText(), 'tier 192', `grid bay ${w} ${h}`, ...Array.from({ length: h }, () => 'j'.repeat(w))].join('\n');
+    for (const seed of [1, 2, 3]) {
+      expect(() => terranMaps(planOf(seed), parsePlanetKit(strip(22, 24)), 192)).toThrow('the coast strip bay of tier 192 is 22 by 24: a strip is 23 by 24 or more');
+      expect(() => terranMaps(planOf(seed), parsePlanetKit(strip(24, 23)), 192)).toThrow('the coast strip bay of tier 192 is 24 by 23: a strip is 23 by 24 or more');
+      expect(() => terranMaps(planOf(seed), parsePlanetKit(strip(23, 24)), 192)).not.toThrow();
+    }
+  });
   it('water lies where the chart is under the waterline and land where it is not, the strips keeping to their own side of the shore: all but a pixel here and there that lies on the shore itself', () => {
     const [water, dry] = [among(TERRAN_SEA), among(TERRAN_LAND)];
     for (const seed of [1, 2, 3, 5, 8]) {
