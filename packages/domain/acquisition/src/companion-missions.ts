@@ -158,17 +158,24 @@ export function sealCompanionMissionV1(input: Readonly<{
 
 export type CompanionMissionDispatchRefusalV1 =
   | 'creature-not-found' | 'creature-exhibit' | 'creature-assigned' | 'creature-injured' | 'bond-too-low' | 'clock-exhausted';
+export type CompanionMissionCreatureRefusalV1 = Exclude<CompanionMissionDispatchRefusalV1, 'creature-not-found'>;
 
-/** Why this companion cannot take this length now, or null. `activePlayMs` is the committed snapshot. */
-export function companionMissionDispatchRefusalV1(ownership: OwnershipStateV2, creatureId: string, length: CompanionMissionLengthV1, activePlayMs: number): CompanionMissionDispatchRefusalV1 | null {
-  const creature = ownership.creatures.find((row) => row.creatureId === creatureId);
-  if (creature === undefined) return 'creature-not-found';
+/** The send's rule on ONE creature: why this companion cannot take this length now, or null. It asks nothing of how
+ * creatures are kept. `activePlayMs` is the committed snapshot. */
+export function companionMissionCreatureRefusalV1(creature: Pick<CreatureInstanceV1, 'genome' | 'assignment' | 'hurt' | 'bond'>, length: CompanionMissionLengthV1, activePlayMs: number): CompanionMissionCreatureRefusalV1 | null {
   if (creature.genome.exhibit === true) return 'creature-exhibit';
   if (projectCompanionAvailabilityV1(creature, activePlayMs).blocks.dispatch) return 'creature-assigned';
   if ((creature.hurt ?? 0) >= MISSION_RATES_V1.maxDispatchHurt) return 'creature-injured';
   if (companionBondLevelV1(creature.bond?.memories.length ?? 0) < MISSION_RATES_V1.lengths[length].minBondLevel) return 'bond-too-low';
   if (activePlayMs + MISSION_RATES_V1.lengths[length].activeMinutes * 60_000 > MAX_ACTIVE_PLAY_MS) return 'clock-exhausted';
   return null;
+}
+
+/** Why this companion cannot take this length now, or null. `activePlayMs` is the committed snapshot. */
+export function companionMissionDispatchRefusalV1(ownership: OwnershipStateV2, creatureId: string, length: CompanionMissionLengthV1, activePlayMs: number): CompanionMissionDispatchRefusalV1 | null {
+  const creature = ownership.creatures.find((row) => row.creatureId === creatureId);
+  if (creature === undefined) return 'creature-not-found';
+  return companionMissionCreatureRefusalV1(creature, length, activePlayMs);
 }
 
 function successor(parent: OwnershipStateV2, creatureAfter: CreatureInstanceV1): OwnershipStateV2 {
@@ -198,14 +205,25 @@ export const COMPANION_MISSION_LONG_MEMORY_V1 = 'mission:first:long' as const;
 export const companionMissionMementoIdV1 = (worldKey: string): string => `memento:mission:${worldKey}`;
 const MEMENTO_MAX = 128;
 
-/** Claim: the companion comes home with the sealed XP and wound, and its bond gains the mission's firsts; the first Long
- * return from a world also adds a memento. Returns the memento ID it added (null when none). */
-export function companionMissionClaimSuccessorV1(parent: OwnershipStateV2, input: Readonly<{
-  creatureId: string; missionId: string; type: CompanionMissionTypeV1; length: CompanionMissionLengthV1; worldKey: string;
-  sealed: CompanionMissionSealedV1; activePlayMs: number;
-}>): Readonly<{ creatureBefore: CreatureInstanceV1; creatureAfter: CreatureInstanceV1; successor: OwnershipStateV2; memento: string | null }> {
-  const before = parent.creatures.find((row) => row.creatureId === input.creatureId);
-  if (before === undefined) throw new Error('companion mission creature is not owned');
+export interface CompanionMissionReturnInputV1 {
+  readonly missionId: string;
+  readonly type: CompanionMissionTypeV1;
+  readonly length: CompanionMissionLengthV1;
+  readonly worldKey: string;
+  readonly sealed: CompanionMissionSealedV1;
+  readonly activePlayMs: number;
+}
+export interface CompanionMissionReturnV1 {
+  /** What the claim changes on the creature; everything else about it stays. */
+  readonly changes: Readonly<Pick<CreatureInstanceV1, 'assignment' | 'xp' | 'hurt' | 'bond'>>;
+  /** The memento this return added (null when none). */
+  readonly memento: string | null;
+}
+
+/** The claim's rule on ONE creature: it comes home with the sealed XP (capped) and the larger of its hurt and the sealed
+ * wound, and its bond gains the mission's firsts; the first Long return from a world also adds a memento. It asks nothing
+ * of how creatures are kept: the caller builds the creature from `changes` in its own model. */
+export function companionMissionReturnV1(before: Pick<CreatureInstanceV1, 'assignment' | 'xp' | 'hurt' | 'bond'>, input: CompanionMissionReturnInputV1): CompanionMissionReturnV1 {
   if (before.assignment?.kind !== 'mission' || before.assignment.missionId !== input.missionId) throw new Error('companion mission assignment does not match');
   let bond = withCompanionBondMemoriesV1(before.bond, [
     { id: companionMissionTypeMemoryIdV1(input.type), kind: 'mission' },
@@ -220,14 +238,25 @@ export function companionMissionClaimSuccessorV1(parent: OwnershipStateV2, input
       bond = Object.freeze({ ...bond, mementoIds: Object.freeze([...bond.mementoIds, id]) });
     }
   }
-  const after = createCreatureInstanceV2({
-    ...before,
-    assignment: null,
-    xp: input.sealed.xp > 0 ? Math.min(COMPANION_XP_MAX_V1, (before.xp ?? 0) + input.sealed.xp) : before.xp,
-    hurt: input.sealed.hurt > 0 ? Math.max(before.hurt ?? 0, input.sealed.hurt) : before.hurt,
-    bond,
+  return Object.freeze({
+    changes: Object.freeze({
+      assignment: null,
+      xp: input.sealed.xp > 0 ? Math.min(COMPANION_XP_MAX_V1, (before.xp ?? 0) + input.sealed.xp) : before.xp,
+      hurt: input.sealed.hurt > 0 ? Math.max(before.hurt ?? 0, input.sealed.hurt) : before.hurt,
+      bond,
+    }),
+    memento,
   });
-  return Object.freeze({ creatureBefore: before, creatureAfter: after, successor: successor(parent, after), memento });
+}
+
+/** Claim, on the second ownership model: the one creature's return (`companionMissionReturnV1`) set into its successor.
+ * Returns the memento ID it added (null when none). */
+export function companionMissionClaimSuccessorV1(parent: OwnershipStateV2, input: CompanionMissionReturnInputV1 & Readonly<{ creatureId: string }>): Readonly<{ creatureBefore: CreatureInstanceV1; creatureAfter: CreatureInstanceV1; successor: OwnershipStateV2; memento: string | null }> {
+  const before = parent.creatures.find((row) => row.creatureId === input.creatureId);
+  if (before === undefined) throw new Error('companion mission creature is not owned');
+  const home = companionMissionReturnV1(before, input);
+  const after = createCreatureInstanceV2({ ...before, ...home.changes });
+  return Object.freeze({ creatureBefore: before, creatureAfter: after, successor: successor(parent, after), memento: home.memento });
 }
 
 /** Recall: home unhurt with nothing (the sealed result is discarded unseen). */
