@@ -27,9 +27,9 @@ const posesOf = (found: readonly { pose: string }[]): string[] => POSES.filter((
 /** What every counting check and pose measure found, by name. */
 const found = (r: PackReport): Record<string, number> => ({
   eyes: r.coveredEyes.length, limbs: r.coveredLimbs.length, merged: r.mergedLimbs.length, tips: r.fewerTips.length, sunk: r.sunkFeatures.length,
-  undrawn: r.undrawnParts.length, lidMissing: r.missingLids.length, lidAcross: r.acrossLids.length, lidUnseen: r.unseenLids.length, spurs: r.poseSpurs.length, crossed: r.crossedLimbs.length,
+  undrawn: r.undrawnParts.length, lidMissing: r.missingLids.length, lidAcross: r.acrossLids.length, lidUnseen: r.unseenLids.length, spurs: r.poseSpurs.length,
 });
-const NOTHING = { eyes: 0, limbs: 0, merged: 0, tips: 0, sunk: 0, undrawn: 0, lidMissing: 0, lidAcross: 0, lidUnseen: 0, spurs: 0, crossed: 0 };
+const NOTHING = { eyes: 0, limbs: 0, merged: 0, tips: 0, sunk: 0, undrawn: 0, lidMissing: 0, lidAcross: 0, lidUnseen: 0, spurs: 0 };
 /** The named species of a pack, checked without its generated scaffolds. */
 const checkSpecies = (text: string): PackReport => checkPack(text, { sample: () => false, coverage: { first: 1, last: 1 } });
 
@@ -78,7 +78,7 @@ const spursOf = (rows: readonly string[], counts?: (label: number) => boolean): 
 
 /** A limb's view written by hand, against rest. */
 const limb = (k: number, slot: string, drawnHere: number, restDrawn: number, more: Partial<PartView> = {}): PartView =>
-  ({ k, slot, index: k, partId: `p${k}`, frame: 'strike', drawn: drawnHere, span: 12, shown: drawnHere, reach: 12, touch: new Map(), shows: 1, oneFrame: true, across: new Map(), restDrawn, ...more });
+  ({ k, slot, index: k, partId: `p${k}`, frame: 'strike', drawn: drawnHere, span: 12, shown: drawnHere, reach: 12, touch: new Map(), restDrawn, ...more });
 /** An eye part's view written by hand, against rest. */
 const eye = (more: Partial<PartView>): PartView =>
   ({ k: 0, slot: 'eyes', index: 0, partId: 'p0', frame: 'f', drawn: 8, span: 4, shown: 8, pieces: [{ drawn: 8, shown: 8 }], restDrawn: 8, shut: false, eyes: 1, restEyes: 1, lids: 1, lidSide: 4, restSide: 4, ...more });
@@ -127,22 +127,6 @@ describe('the pose measures: the edges of each rule, on views written by hand', 
     expect(unseen({})).toEqual([]);
     expect(unseen({ lid: 0, lids: 0 })).toEqual([]);
     expect(unseen({ lid: 0, shown: 0 })).toEqual([]);
-  });
-
-  it('limbs cross when a one-piece limb shows as two pieces with another limb of its sort over it, beside both, the edge in one colour at 2 places', () => {
-    const crossed = (a: Partial<PartView>, across: { pieces: number; edge: number; same: number; over: number | null }, otherSlot = 'nearLimbs'): number =>
-      countFindings([limb(0, 'farLimbs', 36, 36, { shows: 2, across: new Map([[1, across]]), ...a }), limb(1, otherSlot, 36, 36)], 'medium').crossed.length;
-    const lying = { pieces: 2, edge: 6, same: 4, over: 5 };
-    expect(crossed({}, lying)).toBe(1);
-    expect(countFindings([limb(0, 'farLimbs', 36, 36, { shows: 2, across: new Map([[1, lying]]) }), limb(1, 'nearLimbs', 36, 36)], 'medium').crossed)
-      .toEqual([{ slot: 'farLimbs', index: 0, partId: 'p0', withSlot: 'nearLimbs', withIndex: 1, pieces: 2, edge: 6, same: 4 }]);
-    expect(crossed({ shows: 1 }, lying)).toBe(0); // one piece showing: nothing lies across it
-    expect(crossed({ oneFrame: false }, lying)).toBe(0); // a frame drawn in two pieces shows as two by itself
-    expect(crossed({}, { ...lying, pieces: 1 })).toBe(0); // beside one of the pieces only
-    expect([crossed({}, { ...lying, same: 1 }), crossed({}, { ...lying, same: 2 })]).toEqual([0, 1]); // shaded apart they read
-    expect(crossed({}, { ...lying, over: 0 })).toBe(0); // the other limb lies beside it, not over it
-    expect(crossed({}, { ...lying, over: null })).toBe(1); // not known which lies undermost: the pieces decide
-    expect(crossed({}, lying, 'nearWings')).toBe(0); // a wing over a leg is no crossing of legs
   });
 });
 
@@ -221,8 +205,8 @@ describe('checkPack measures each pose against rest', () => {
     const r = checkPack(SOUND);
     expect(r.ok).toBe(true);
     expect(found(r)).toEqual(NOTHING);
-    for (const kind of ['undrawn', 'closed eye', 'pose spurs', 'crossed']) expect(linesOf(r, `info: ${kind}`)).toEqual([]);
-    expect(linesOf(r, 'measured: found 0 undrawn parts, 0 closed eyes missing, 0 closed eyes across, 0 closed eyes unseen, 0 poses with spurs, 0 crossed limbs. Measured: ')).toHaveLength(1);
+    for (const kind of ['undrawn', 'closed eye', 'pose spurs']) expect(linesOf(r, `info: ${kind}`)).toEqual([]);
+    expect(linesOf(r, 'measured: found 0 undrawn parts, 0 closed eyes missing, 0 closed eyes across, 0 closed eyes unseen, 0 poses with spurs. Measured: ')).toHaveLength(1);
     expect(linesOf(r, 'counted: 413 pictures, 2569 eyes, 1708 limbs, 14 head features and back parts, 70 silhouettes; found 0 covered eyes, 0 covered limbs (0 a near limb or a wing while standing), 0 merged limbs, 0 poses with fewer limb tips, 0 sunk features. Counted: ')).toHaveLength(1);
     // the control of the two-eye tests below: the counts pack with a two-eye part and its two lids is sound too
     expect(found(checkPack(withTwoEyes(twoEyes())))).toEqual(NOTHING);
@@ -387,25 +371,6 @@ describe('checkPack measures each pose against rest', () => {
     expect(Math.min(...both.poseSpurs.map((s) => s.rest))).toBeGreaterThanOrEqual(SPUR_EXCESS);
   });
 
-  it('crossed limbs: a far leg drawn across under a near leg in the same shade is found, in that pose only; shaded apart it is not', () => {
-    // far leg 0 in strike: a bar 12 wide and 3 tall, three rows under the torso, that near leg 0 stands across
-    const bar = (value: string): string => `frame across anchor=4,0\n${[...Array.from({ length: 3 }, () => '.'.repeat(12)), ...Array.from({ length: 3 }, () => value.repeat(12))].join('\n')}`;
-    const crossing = (value: string): string => inStrike('entry farLimbs 0 across 0 0', withFrame('quadruped/farLimbs/leg/medium/v0', bar(value)));
-    const r = checkPack(crossing('3'));
-    expect(linesOf(r, 'error:')).toEqual([]);
-    expect(found(r)).toEqual({ ...NOTHING, crossed: r.crossedLimbs.length });
-    expect(r.crossedLimbs.length).toBeGreaterThan(0);
-    expect(posesOf(r.crossedLimbs)).toEqual(['strike']);
-    // the bar's two top rows are the near leg's colour on both sides of it; its bottom row is shaded
-    expect(new Set(r.crossedLimbs.map((c) => `${c.slot} ${c.index} under ${c.withSlot} ${c.withIndex}: ${c.pieces} pieces, ${c.edge} places`))).toEqual(new Set(['farLimbs 0 under nearLimbs 0: 2 pieces, 6 places']));
-    expect(r.crossedLimbs.every((c) => c.same >= 2 && c.same <= 4)).toBe(true);
-    expect(r.crossedLimbs.some((c) => c.same === 4)).toBe(true);
-    expect(linesOf(r, 'info: crossed limbs')).toHaveLength(1);
-    expect(linesOf(r, 'info: crossed limbs')[0]).toMatch(/^info: crossed limbs farLimbs 0 under nearLimbs 0 on quadruped\/sturdy\/medium in \d+ creature poses \(poses: strike\), e\.g\. .* pose strike: farLimbs 0 shows as 2 pieces, edge to edge with nearLimbs 0 at 6 places, \d of them in one colour$/);
-    // the same crossing with the far leg in another colour ramp (the underside's): the two can be told apart, and it is not listed
-    expect(found(checkPack(crossing('a')))).toEqual(NOTHING);
-  });
-
   it('every pose measure is information: none fails a pack; raised for one call, each fails it or warns', () => {
     const faults: Record<string, string> = {
       undrawnPart: inStrike('entry nearLimbs 0 stub 0 0', withFrame('quadruped/nearLimbs/leg/medium/v0', 'frame stub anchor=1,0\n.3..')),
@@ -424,7 +389,7 @@ describe('checkPack measures each pose against rest', () => {
       expect(warned.ok, check).toBe(true);
       expect(linesOf(warned, 'warning: ').length, check).toBeGreaterThan(0);
     }
-    expect(checkPack(SOUND, { countLevels: { undrawnPart: 'error', lidMissing: 'error', lidAcross: 'error', lidUnseen: 'error', poseSpurs: 'error', crossedLimbs: 'error' } }).ok).toBe(true);
+    expect(checkPack(SOUND, { countLevels: { undrawnPart: 'error', lidMissing: 'error', lidAcross: 'error', lidUnseen: 'error', poseSpurs: 'error' } }).ok).toBe(true);
   });
 });
 

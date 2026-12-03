@@ -162,8 +162,6 @@ export const LID_CONTRAST = 32;
 const LID_FAR = 100;
 /** A pose is listed for its outline spurs when it shows this many more than rest does. */
 export const SPUR_EXCESS = 5;
-/** Limbs that cross are listed when the edge between them has this many places in one colour of the finished picture. */
-const CROSS_SAME = 2;
 
 /** The seeds shapedGenome tries, from 1. */
 const SHAPE_SEEDS = 64;
@@ -221,8 +219,7 @@ export const MEASURED =
   'Closed eye unseen: in ' + SHUT_POSE + ', an eye part none of whose marks (showing pixels of one value, joined, ' + LID_MARK + ' or more) differs by ' + LID_CONTRAST + ' from the pixels round it: the CIELAB difference to the drawn pixels within ' + LID_REACH + ' of the mark, ' +
   'taken a quarter of the way up from the least. A named species is measured in its own colours; a generated creature, whose colours are its genes\', only for a mark of the very same pixel value as those pixels. ' +
   'Pose spurs: single pixels standing out of the outline of the finished picture (a pixel joined by one side to a flat run of three, or a pixel on such a one-wide pixel), on any part but a limb or an eye; a pose is listed when it shows ' + SPUR_EXCESS + ' or more above rest\'s count. ' +
-  'Crossed limbs: a limb whose frame is one piece and which shows as two or more pieces with one other limb of its sort lying over it beside two of them, the edge between the two in one colour of the finished picture at ' + CROSS_SAME + ' places or more. ' +
-  'A body that draws its limbs inside its torso frame (a crab, an octopus, an urchin, a jelly) has no limb part, so neither an undrawn limb nor a crossing can be measured on it.';
+  'A body that draws its limbs inside its torso frame (a crab, an octopus, an urchin, a jelly) has no limb part, so an undrawn limb cannot be measured on it.';
 
 /** The slots whose missing part is information: a back part, a head feature, a wing (or sails), a body feature. */
 const INFO_SLOTS = ['back', 'headFeature', 'farWings', 'nearWings', 'bodyFeature'];
@@ -718,7 +715,7 @@ const LEVELS = ['error', 'warning', 'info'];
 export const COUNT_LEVELS = Object.freeze({
   coveredEye: 'info', coveredNearLimb: 'error', coveredLimb: 'info', mergedLimbs: 'info', fewerTips: 'info', sunkFeature: 'info',
   // the pose measures (MEASURED): every one is information until the owner raises it
-  undrawnPart: 'info', lidMissing: 'info', lidAcross: 'info', lidUnseen: 'info', poseSpurs: 'info', crossedLimbs: 'info',
+  undrawnPart: 'info', lidMissing: 'info', lidAcross: 'info', lidUnseen: 'info', poseSpurs: 'info',
 });
 /** Which of the two covered-limb checks a covered limb is a finding of. */
 const coveredLimbCheck = (found) => (found.slot !== 'farLimbs' && STANDING_POSES.includes(found.pose) ? 'coveredNearLimb' : 'coveredLimb');
@@ -944,10 +941,6 @@ function landedAt(recipe, k, pose, catalogue, cache, frame) {
  * `restDrawn`, the pixels that frame draws. An eye also has `shut` (the pose is SHUT_POSE), `eyes` and `restEyes`, `lids`,
  * `lidSide`, `restSide` and `framePieces` (eyesAgainstRest), and in SHUT_POSE with `finished`, `lid`: how clearly its closed eye shows
  * (lidContrast, by `differ`: how two pixel values of the finished picture differ; valuesDiffer when not given).
- * A limb also has `shows`, its separate showing pieces; `oneFrame`, whether its frame draws one piece; and `across`, for
- * each other limb beside it: `pieces`, how many of its showing pieces that limb lies beside (side to side or corner to
- * corner), `edge`, the pixel pairs edge to edge between them, `same`, those of one value in the finished picture (all of
- * them without `finished`), and `over`, the pixels where that limb is seen and this one lies undermost (null without `bottom`).
  */
 export function partViews(recipe, pose, catalogue, top, bottom, finished, cache = new Map(), differ = valuesDiffer) {
   const { w, h, pixels } = top;
@@ -963,7 +956,7 @@ export function partViews(recipe, pose, catalogue, top, bottom, finished, cache 
     if (frame === undefined) return;
     const view = { k, slot: rp.slot, index: rp.index, partId: rp.partId, frame: name, drawn: drawnIn(frame), span: frameShape(frame).span, shown: 0 };
     if (kind === 3) Object.assign(view, { stands: 0, over: [], beside: 0 });
-    if (kind === 2) Object.assign(view, { reach: 0, touch: new Map(), shows: 0, oneFrame: frameShape(frame).pieces.length === 1, across: new Map() });
+    if (kind === 2) Object.assign(view, { reach: 0, touch: new Map() });
     // against rest: the frame the part shows at rest, when it holds one
     const rest = kind === 3 ? undefined : frameShownIn(part, rp, recipe, 'rest', catalogue).frame;
     if (rest !== undefined) {
@@ -978,20 +971,12 @@ export function partViews(recipe, pose, catalogue, top, bottom, finished, cache 
   if (views.length === 0) return views;
   const seen = new Uint8Array(pixels.length);
   const stack = [];
-  /** The other limb of `view` at part number k, in its `across`. */
-  const acrossOf = (view, k) => {
-    let a = view.across.get(k);
-    if (a === undefined) { a = { pieces: 0, edge: 0, same: 0, over: bottom === undefined ? null : 0 }; view.across.set(k, a); }
-    return a;
-  };
   for (let start = 0; start < pixels.length; start++) {
     const t = pixels[start];
     if (sort[t] === 0) continue;
     const view = viewOf[t];
     view.shown++;
     if (view.own !== undefined) view.own.push(start);
-    // a limb seen where another limb lies undermost: it lies over that one
-    if (sort[t] === 2 && bottom !== undefined && bottom[start] !== t && sort[bottom[start]] === 2) acrossOf(viewOf[bottom[start]], t - LABEL_BASE).over++;
     if (sort[t] === 3) {
       // a feature: a pixel of it stands out where it is clear; one over another part is kept, with the colours beside the feature
       if (bottom !== undefined && bottom[start] === t) view.stands++;
@@ -1006,9 +991,6 @@ export function partViews(recipe, pose, catalogue, top, bottom, finished, cache 
     if (sort[t] !== 2 || seen[start] === 1) continue;
     // a limb: this piece of it, and what it touches
     let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-    /** The other limbs this piece lies beside, by label: [pairs edge to edge, those of one colour]. */
-    const beside = new Map();
-    view.shows++;
     seen[start] = 1;
     stack.push(start);
     while (stack.length > 0) {
@@ -1023,11 +1005,6 @@ export function partViews(recipe, pose, catalogue, top, bottom, finished, cache 
           if ((dx === 0 && dy === 0) || nx < 0 || nx >= w || j < 0 || j >= pixels.length) continue;
           const u = pixels[j];
           if (u === t) { if (seen[j] === 0) { seen[j] = 1; stack.push(j); } continue; }
-          if (sort[u] === 2) {
-            let pairs = beside.get(u);
-            if (pairs === undefined) { pairs = [0, 0]; beside.set(u, pairs); }
-            if ((dx === 0) !== (dy === 0)) { pairs[0]++; if (finished === undefined || finished[i] === finished[j]) pairs[1]++; }
-          }
           // edge to edge with another limb: each pair is met once from each side, so count it from one
           if ((dx === 0) !== (dy === 0) && sort[u] === 2 && u > t && (finished === undefined || finished[i] === finished[j])) {
             view.touch.set(u - LABEL_BASE, (view.touch.get(u - LABEL_BASE) ?? 0) + 1);
@@ -1037,10 +1014,6 @@ export function partViews(recipe, pose, catalogue, top, bottom, finished, cache 
       }
     }
     view.reach = Math.max(view.reach, x1 - x0 + 1, y1 - y0 + 1);
-    for (const [u, [edge, same]] of beside) {
-      const a = acrossOf(view, u - LABEL_BASE);
-      a.pieces++; a.edge += edge; a.same += same;
-    }
   }
   // A feature's pixel over another part stands out when it is in a colour ramp no part beside the feature shows.
   for (const view of views) {
@@ -1097,13 +1070,10 @@ export function partViews(recipe, pose, catalogue, top, bottom, finished, cache 
  * `lidAcross` when its longest lid mark is as long as the eyes at rest are spread, less a pixel (one lid across them).
  * `lidUnseen`: each eye part that when shut draws a lid and shows it, with no mark differing by LID_CONTRAST from the
  * pixels round it.
- * `crossed`: each limb of a one-piece frame that shows as two or more pieces, with one other limb of its sort beside two
- * of them and over it (where the views say what lies undermost), the edge between the two in one colour at CROSS_SAME
- * places or more.
  */
 export function countFindings(views, tier) {
   const least = LIMB_REACH * TIER_SCALE[tier];
-  const found = { eyes: [], limbs: [], merged: [], undrawn: [], lidMissing: [], lidAcross: [], lidUnseen: [], crossed: [] };
+  const found = { eyes: [], limbs: [], merged: [], undrawn: [], lidMissing: [], lidAcross: [], lidUnseen: [] };
   const needOf = (v) => Math.min(least, Math.ceil(v.span / 2));
   const covered = (v) => v.reach < needOf(v);
   const byK = new Map(views.map((v) => [v.k, v]));
@@ -1129,13 +1099,6 @@ export function countFindings(views, tier) {
     if (!LIMB_SLOTS.includes(v.slot)) continue;
     if (v.restDrawn !== undefined && v.restDrawn >= UNDRAWN_REST && v.drawn * UNDRAWN_SHARE < v.restDrawn) {
       found.undrawn.push({ slot: v.slot, index: v.index, partId: v.partId, frame: v.frame, drawn: v.drawn, restDrawn: v.restDrawn });
-    }
-    if (v.oneFrame === true && v.shows >= 2) {
-      for (const [k, a] of v.across) {
-        const other = byK.get(k);
-        if (a.pieces < 2 || a.same < CROSS_SAME || !sameSortOfLimb(v.slot, other.slot) || a.over === 0) continue;
-        found.crossed.push({ slot: v.slot, index: v.index, partId: v.partId, withSlot: other.slot, withIndex: other.index, pieces: v.shows, edge: a.edge, same: a.same });
-      }
     }
     if (covered(v)) {
       found.limbs.push({ slot: v.slot, index: v.index, partId: v.partId, reach: v.reach, needed: needOf(v), shown: v.shown, drawn: v.drawn });
@@ -1721,7 +1684,7 @@ export function checkPack(text, options = {}) {
   try {
     catalogue = parseCatalogueText(text);
   } catch (error) {
-    return { ok: false, parseError: error instanceof Error ? error.message : String(error), summary: null, sampled: SAMPLED, partial: null, composed: 0, variants: 0, gaps: [], edge: [], detached: [], hidden: [], coveredEyes: [], coveredLimbs: [], mergedLimbs: [], fewerTips: [], sunkFeatures: [], counted: { pictures: 0, eyes: 0, limbs: 0, features: 0, silhouettes: 0 }, undrawnParts: [], missingLids: [], acrossLids: [], unseenLids: [], poseSpurs: [], crossedLimbs: [], countLevels: { ...COUNT_LEVELS }, structure: [], unreachable: [], failures: [], neck: [], info: [], coverage: null };
+    return { ok: false, parseError: error instanceof Error ? error.message : String(error), summary: null, sampled: SAMPLED, partial: null, composed: 0, variants: 0, gaps: [], edge: [], detached: [], hidden: [], coveredEyes: [], coveredLimbs: [], mergedLimbs: [], fewerTips: [], sunkFeatures: [], counted: { pictures: 0, eyes: 0, limbs: 0, features: 0, silhouettes: 0 }, undrawnParts: [], missingLids: [], acrossLids: [], unseenLids: [], poseSpurs: [], countLevels: { ...COUNT_LEVELS }, structure: [], unreachable: [], failures: [], neck: [], info: [], coverage: null };
   }
   const parts = [...catalogue.parts.values()];
   const summary = {
@@ -1751,7 +1714,6 @@ export function checkPack(text, options = {}) {
   const acrossLids = [];
   const unseenLids = [];
   const poseSpurs = [];
-  const crossedLimbs = [];
   const numberedFrames = new Map();
   const unreachable = [];
   const neck = [];
@@ -1853,7 +1815,6 @@ export function checkPack(text, options = {}) {
           for (const l of found.lidMissing) missingLids.push({ ...where, ...l });
           for (const l of found.lidAcross) acrossLids.push({ ...where, ...l });
           for (const l of found.lidUnseen) unseenLids.push({ ...where, ...l });
-          for (const c of found.crossed) crossedLimbs.push({ ...where, ...c });
           spursByPose.set(pose, outlineSpurs(top, out.buffer.pixels, (label) => label < LABEL_BASE || spurParts[label - LABEL_BASE] !== false));
           counted.pictures++;
           for (const v of views) {
@@ -2119,12 +2080,12 @@ export function checkPack(text, options = {}) {
   const counts = {
     coveredEye: coveredEyes, coveredNearLimb: coveredLimbs.filter((l) => coveredLimbCheck(l) === 'coveredNearLimb'),
     coveredLimb: coveredLimbs.filter((l) => coveredLimbCheck(l) === 'coveredLimb'), mergedLimbs, fewerTips, sunkFeature: sunkFeatures,
-    undrawnPart: undrawnParts, lidMissing: missingLids, lidAcross: acrossLids, lidUnseen: unseenLids, poseSpurs, crossedLimbs,
+    undrawnPart: undrawnParts, lidMissing: missingLids, lidAcross: acrossLids, lidUnseen: unseenLids, poseSpurs,
   };
   const countsOk = Object.keys(COUNT_LEVELS).every((check) => countLevels[check] !== 'error' || counts[check].length === 0);
   const ok = gaps.every((g) => !g.error) && edge.length === 0 && detached.length === 0 && hidden.length === 0 && countsOk && structure.length === 0 && unreachable.length === 0 && failures.length === 0;
   const partial = skipped.length === 0 ? null : skipped;
-  return { ok, parseError: null, summary, sampled: SAMPLED, partial, composed, variants, gaps, edge, detached, hidden, coveredEyes, coveredLimbs, mergedLimbs, fewerTips, sunkFeatures, counted, undrawnParts, missingLids, acrossLids, unseenLids, poseSpurs, crossedLimbs, countLevels, structure, unreachable, failures, neck, info, coverage: coverageOf(catalogue, options.coverage ?? COVERAGE_SEEDS) };
+  return { ok, parseError: null, summary, sampled: SAMPLED, partial, composed, variants, gaps, edge, detached, hidden, coveredEyes, coveredLimbs, mergedLimbs, fewerTips, sunkFeatures, counted, undrawnParts, missingLids, acrossLids, unseenLids, poseSpurs, countLevels, structure, unreachable, failures, neck, info, coverage: coverageOf(catalogue, options.coverage ?? COVERAGE_SEEDS) };
 }
 
 const compact = (record) => Object.entries(record).map(([k, v]) => `${k} ${v}`).join(', ');
@@ -2211,7 +2172,7 @@ export function formatReport(report) {
     lines.push(`${levels.sunkFeature}: sunk feature ${key} ${posesIn(items)}, e.g. ${example(first)}: stands out by ${first.stands} pixels, ${first.rest} at rest, needs half of that`);
   }
   // The pose measures (MEASURED), each at its own level, one line per part and scaffold, the poses named.
-  lines.push(`measured: found ${report.undrawnParts.length} undrawn parts, ${report.missingLids.length} closed eyes missing, ${report.acrossLids.length} closed eyes across, ${report.unseenLids.length} closed eyes unseen, ${report.poseSpurs.length} poses with spurs, ${report.crossedLimbs.length} crossed limbs. Measured: ${MEASURED}`);
+  lines.push(`measured: found ${report.undrawnParts.length} undrawn parts, ${report.missingLids.length} closed eyes missing, ${report.acrossLids.length} closed eyes across, ${report.unseenLids.length} closed eyes unseen, ${report.poseSpurs.length} poses with spurs. Measured: ${MEASURED}`);
   for (const [key, items] of group(report.undrawnParts, (d) => [`${d.slot} ${d.index} (${d.partId}) on ${d.scaffold}`])) {
     const first = items[0];
     const eyes = first.restEyes === undefined ? '' : `${first.eyes} of the ${first.restEyes} eyes it draws at rest, `;
@@ -2230,10 +2191,6 @@ export function formatReport(report) {
   for (const [scaffold, items] of group(report.poseSpurs, (d) => [d.scaffold])) {
     const first = items.reduce((most, d) => (d.spurs - d.rest > most.spurs - most.rest ? d : most));
     lines.push(`${levels.poseSpurs}: pose spurs on ${scaffold} ${posesIn(items)}, e.g. ${example(first)}: ${first.spurs} single pixels stand out of its outline, ${first.rest} at rest`);
-  }
-  for (const [key, items] of group(report.crossedLimbs, (d) => [`${d.slot} ${d.index} under ${d.withSlot} ${d.withIndex} on ${d.scaffold}`])) {
-    const first = items[0];
-    lines.push(`${levels.crossedLimbs}: crossed limbs ${key} ${posesIn(items)}, e.g. ${example(first)}: ${first.slot} ${first.index} shows as ${first.pieces} pieces, edge to edge with ${first.withSlot} ${first.withIndex} at ${first.edge} places, ${first.same} of them in one colour`);
   }
   for (const p of report.structure) lines.push(`error: ${p}`);
   for (const p of report.unreachable) lines.push(`error: ${p}`);
