@@ -5,12 +5,12 @@
    every device, and the kit's own for the same seed. The names of drawings are the kit's, from its tables. */
 import { kitTable, type PlanetKit } from './planet-kit';
 import { quotient } from './planet-noise';
+import { TURN, dice, floorDiv, nearestEven, wideDiv, wrapped, type Dice } from './planet-terran-whole';
 
 /** One in a height or a place across the globe: sixteen fractional bits. */
 const Q = 65536;
 /** The parts of a large-chart pixel a coast is traced in. */
 export const TERRAN_SUB = 256;
-const TURN = 384;
 const ROUND = TURN * TERRAN_SUB;
 /** The chart: a height every eight large pixels, 48 round the globe and 17 from pole to pole. */
 export const CHART_W = 48;
@@ -45,61 +45,8 @@ export const TERRAN_SEA = 'abcdefgh';
 export const TERRAN_LAND = 'ijklmnopqrstuvwxABCD';
 export const TERRAN_DECK = '.IJKL';
 
-const MASK = (1n << 64n) - 1n;
-/** The terran kits' sequence of draws (SplitMix64): `below(n)` is the next whole number from 0 to n - 1. */
-interface Dice { below(count: number): number; between(low: number, high: number): number; pick<T>(values: readonly T[]): T; shuffled<T>(values: readonly T[]): T[] }
-function dice(seed: bigint): Dice {
-  let state = seed & MASK;
-  const below = (count: number): number => {
-    state = (state + 0x9e3779b97f4a7c15n) & MASK;
-    let z = state;
-    z = ((z ^ (z >> 30n)) * 0xbf58476d1ce4e5b9n) & MASK;
-    z = ((z ^ (z >> 27n)) * 0x94d049bb133111ebn) & MASK;
-    return Number(((z ^ (z >> 31n)) * BigInt(count)) >> 64n);
-  };
-  const between = (low: number, high: number): number => low + below(high - low + 1);
-  return {
-    below, between,
-    pick: (values) => values[below(values.length)] as (typeof values)[number],
-    shuffled: (values) => {
-      const all = [...values];
-      for (let i = all.length - 1; i > 0; i--) {
-        const j = below(i + 1);
-        [all[i], all[j]] = [all[j] as (typeof all)[number], all[i] as (typeof all)[number]];
-      }
-      return all;
-    },
-  };
-}
-
-/** floor(a / d) for d of 1 or more and a under 2^31 either side of 0. */
-function floorDiv(a: number, d: number): number {
-  return a >= 0 ? quotient(a, d) : 0 - quotient(d - 1 - a, d);
-}
-/** floor(a / d) for any whole numbers a and d, d not 0, a product too large for the above. */
-function wideDiv(a: number, d: number): number {
-  let [n, under] = d < 0 ? [BigInt(0 - a), BigInt(0 - d)] : [BigInt(a), BigInt(d)];
-  const below = n < 0n;
-  if (below) n = under - 1n - n;
-  let bits = 0n;
-  while (under << (bits + 1n) <= n) bits++;
-  let q = 0n;
-  for (let bit = bits; bit >= 0n; bit--) {
-    if (under << bit > n) continue;
-    n -= under << bit;
-    q |= 1n << bit;
-  }
-  return Number(below ? -q : q);
-}
 /** floor(a / 2^bits) for a whole number a under 2^53 either side of 0. */
 const shifted = (a: number, bits: number): number => Number(BigInt(a) >> BigInt(bits));
-/** a over d to the nearest whole number, an exact half going to the even one; a is 0 or more, d 1 or more. */
-function nearestEven(a: number, d: number): number {
-  const whole = wideDiv(a, d);
-  const twice = 2 * (a - whole * d);
-  return twice > d || (twice === d && (whole & 1) === 1) ? whole + 1 : whole;
-}
-const wrapped = (a: number, n: number): number => ((a % n) + n) % n;
 /** The whole root of n (0 or more, under 2^52): the largest r with r * r not past n. `most` is a whole number the
  *  root is known not to pass, where one is known: the search is the shorter for it. */
 export function wholeRoot(n: number, most = 67108864): number {

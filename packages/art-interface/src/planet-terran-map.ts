@@ -6,56 +6,14 @@
 import { kitGrid, kitTable, type KitGrid, type PlanetKit } from './planet-kit';
 import { quotient } from './planet-noise';
 import { TERRAN_SEA, TERRAN_SUB, chartHeight, wholeRoot, type TerranPlan } from './planet-terran-plan';
+import { TURN, dice, floorDiv, nearestEven, wideDiv, wrapped } from './planet-terran-whole';
 
 /** A world's two maps, w by h pigments each, row-major from the north-west: a pigment is its key's place among the
  *  kit's keys, and 0 is clear (the cloud deck's open sky). */
 export interface TerranMaps { w: number; h: number; surface: Uint8Array; clouds: Uint8Array }
 
-const TURN = 384;
-const MASK = (1n << 64n) - 1n;
 /** How far from a shore its strips reach, in large-chart pixels. */
 const REACH = 20;
-
-/** The terran kits' sequence of draws, for the two surveys' own streams. */
-function dice(seed: bigint): { below(count: number): number; between(low: number, high: number): number } {
-  let state = seed & MASK;
-  const below = (count: number): number => {
-    state = (state + 0x9e3779b97f4a7c15n) & MASK;
-    let z = state;
-    z = ((z ^ (z >> 30n)) * 0xbf58476d1ce4e5b9n) & MASK;
-    z = ((z ^ (z >> 27n)) * 0x94d049bb133111ebn) & MASK;
-    return Number(((z ^ (z >> 31n)) * BigInt(count)) >> 64n);
-  };
-  return { below, between: (low, high) => low + below(high - low + 1) };
-}
-/** floor(a / d) for d of 1 or more and a under 2^31 either side of 0. */
-const floorDiv = (a: number, d: number): number => (a >= 0 ? quotient(a, d) : 0 - quotient(d - 1 - a, d));
-/** The powers of two a double holds as a count, and (while a division runs) the divisor times each. */
-const POWERS = new Float64Array(53);
-for (let i = 0, power = 1; i < 53; i++, power += power) POWERS[i] = power;
-const STEPS = new Float64Array(53);
-/** floor(a / d) by shift and subtract, for a whole number a of 0 or more under 2^53 and d of 1 or more: whole
- *  numbers a double holds exactly, doubled, subtracted and compared, never divided. */
-function wideDiv(a: number, d: number): number {
-  let top = 0;
-  STEPS[0] = d;
-  while (2 * (STEPS[top] ?? 0) <= a) { STEPS[top + 1] = 2 * (STEPS[top] ?? 0); top++; }
-  let [rest, q] = [a, 0];
-  for (let bit = top; bit >= 0; bit--) {
-    const step = STEPS[bit] ?? 0;
-    if (step > rest) continue;
-    rest -= step;
-    q += POWERS[bit] ?? 0;
-  }
-  return q;
-}
-/** a over d to the nearest whole number, an exact half going to the even one; d is 1 or more, a under 2^31. */
-function nearestEven(a: number, d: number): number {
-  const whole = floorDiv(a, d);
-  const twice = 2 * (a - whole * d);
-  return twice > d || (twice === d && (whole & 1) === 1) ? whole + 1 : whole;
-}
-const wrapped = (a: number, n: number): number => ((a % n) + n) % n;
 
 /** The pigments of a set of keys, as a mark a pigment: marks[v] is 1 when the key of value v is in the set. */
 function marks(kit: PlanetKit, keys: string): Uint8Array {
@@ -203,14 +161,7 @@ function plainsFilled(surface: Uint8Array, w: number, h: number, plan: TerranPla
   const open = (x: number, y: number): number => (surface[(y * pitch + (pitch >> 1)) * w + x * pitch + (pitch >> 1)] === plain ? 1 : 0);
   const vacant = new Uint8Array(96 * 32);
   for (let y = 0; y < 32; y++) for (let x = 0; x < 96; x++) vacant[y * 96 + x] = open(x, y);
-  const shuffled = (count: number): number[] => {
-    const all = Array.from({ length: count }, (_, i) => i);
-    for (let i = count - 1; i > 0; i--) {
-      const j = rng.below(i + 1);
-      [all[i], all[j]] = [all[j] ?? 0, all[i] ?? 0];
-    }
-    return all;
-  };
+  const shuffled = (count: number): number[] => rng.shuffled(Array.from({ length: count }, (_, i) => i));
   const phase = rng.below(96);
   for (const sector of shuffled(8)) {
     for (const belt of shuffled(3)) {
