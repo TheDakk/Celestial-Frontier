@@ -23,6 +23,7 @@ import {
   mapNavOf,
   navigationAuthorityFailureFor,
   provenNavForCode,
+  provenNavForPlace,
   type NavAuthoritySave,
 } from './search-travel';
 
@@ -35,6 +36,8 @@ export interface NavController {
   enterSystem(candidate: { seed: number; x: number; y: number }): NavOutcome;
   ascend(): NavOutcome;
   travelToCode(code: string): NavOutcome;
+  /** Travels to a charted place (a card's `where`): a galaxy, a system, or the system of a world. */
+  travelToPlace(place: unknown): NavOutcome;
   /** At boot: the saved route, or the universe when it cannot be proven. A route that had to change is stored
    *  once. A new expedition is seated in Sol by its first stored route (`solRoute`). */
   restore(savedView: unknown): NavOutcome;
@@ -112,6 +115,11 @@ export function createNavController(ports: NavPorts): NavController {
     },
     travelToCode(code) {
       const target = provenNavForCode(code);
+      const shown = target === null ? null : mapNavOf(target);
+      return target === null || shown === null ? refuse('not-proven') : gate(target, shown);
+    },
+    travelToPlace(place) {
+      const target = provenNavForPlace(place);
       const shown = target === null ? null : mapNavOf(target);
       return target === null || shown === null ? refuse('not-proven') : gate(target, shown);
     },

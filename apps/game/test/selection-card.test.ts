@@ -2,7 +2,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Descriptor } from '@cf/domain-descriptors';
 import { createSearchBox } from '../src/screens/search-box';
-import { createSelectionCard } from '../src/screens/selection-card';
+import { createSelectionCard, type CardPorts } from '../src/screens/selection-card';
+import { SURVEY_CATALOG } from '../src/screens/strings';
+import type { SurveyWorld } from '../src/world';
 import { recordCanvasPainting } from './support/fake-canvas';
 
 recordCanvasPainting();
@@ -42,10 +44,12 @@ describe('the survey card', () => {
     expect(card.el.hasAttribute('data-more-below')).toBe(false);
   });
 
-  it('shows no rarity for a world, nor for a grade that is missing or malformed', () => {
+  it('a world\'s grade is unread until the world is grounded; a grade that is missing or malformed shows none', () => {
     const card = createSelectionCard(host());
     const rarity = (d: Descriptor): boolean => { card.show(d, null, null); return card.el.querySelector('[data-row="Rarity"]') !== null; };
-    expect(rarity({ ...GALAXY, planetSeed: 133 })).toBe(false);
+    // A card that knows nothing of the expedition reads a world from orbit (LEGACY 13822-13830).
+    expect(rarity({ ...GALAXY, planetSeed: 133 })).toBe(true);
+    expect(card.el.querySelector('[data-row="Rarity"]')!.lastChild!.textContent).toBe('Unread — land to reveal this world’s grade');
     expect(rarity({ title: 'x', rows: [] })).toBe(false);
     expect(rarity({ ...GALAXY, designation: { tier: 99, name: 'Exotic' } })).toBe(false);
     expect(rarity({ ...GALAXY, designation: { tier: 4 } })).toBe(false);
@@ -72,6 +76,88 @@ describe('the survey card', () => {
     expect(document.activeElement).toBe(card.el.querySelector('[data-survey-close]'));
     card.hide();
     expect([card.open, run.mock.calls.length]).toEqual([false, 1]);
+  });
+});
+
+describe('the survey card of a world, from what the join knows of it', () => {
+  const WORLD: Descriptor = {
+    title: 'Kaum', sub: 'Terran world', planetSeed: 77, logId: 'p77', badge: 'Civilized', designation: { tier: 6, name: 'Mythic' },
+    rows: [['Spectral class', 'Violet — Mythic', 'grade'], ['Climate', 'Warm, with long dry seasons'], ['Gravity', 'Light gravity'], ['Life', 'Abundant', 'bio'],
+      ['Fauna', 'Grazers', 'bio', 'sp:1'], ['Flora', 'Reeds', 'bio', 'sp:2'], ['Civilization', 'The Kaumi — a river people', 'civ'], ['Tech era', 'Bronze age', 'civ']],
+  };
+  const world = (more: Partial<SurveyWorld> = {}): SurveyWorld => ({
+    grounded: false, landed: false, known: false, biome: { name: 'Crystal world', full: 'singing glass under a hard light', rare: true },
+    life: { kind: 'signatures', total: 2 }, now: { weather: 'dust', season: null, time: 'day' }, ...more,
+  });
+  const cardOf = (known: SurveyWorld, more: Partial<CardPorts> = {}) => {
+    const ports: CardPorts = { facts: () => ({ atlas: { charted: false, fav: false, home: false }, world: known, discover: null, rosterLine: null, cardExpand: 0 }), press: vi.fn(), fold: vi.fn(), locale: 'en', ...more };
+    const card = createSelectionCard(host(), () => undefined, ports);
+    card.show(WORLD, null, null);
+    return { card, ports, text: (name: string): string | null => card.el.querySelector<HTMLElement>(`[data-row="${name}"]`)?.textContent ?? null };
+  };
+
+  it('from orbit: named by its biome, its grade unread, its life a count of signatures, its people only signals', () => {
+    const { card, text } = cardOf(world());
+    expect(card.el.querySelector('[data-sel="sub"]')!.textContent).toBe('Crystal world · Civilized');
+    expect([text('Rarity'), text('Biome'), text('Environment'), text('life'), text('Civilization'), text('Now')]).toEqual([
+      'RarityUnread — land to reveal this world’s grade', 'Biomesinging glass under a hard light', 'EnvironmentWarm · Light gravity — land for the full survey',
+      '2 life signatures — land to survey the biosphere', 'CivilizationSignals from an organized world — land to make contact', 'Nowdust storm · local day',
+    ]);
+    expect([card.el.querySelector('[data-fold]'), card.el.querySelector('[data-row="Tech era"]'), card.el.querySelector('.survey-tag')!.textContent]).toEqual([null, null, 'Procedural survey']);
+  });
+
+  it('stood on and its people met: the grade reads, a rare biome says so, the folds stand, and the foot says ground-surveyed', () => {
+    const { card, text } = cardOf(world({ grounded: true, landed: true, known: true, life: null }));
+    expect([text('Rarity'), text('Biome'), card.el.querySelector('.survey-tag')!.textContent]).toEqual(['RarityMythic', 'Biomesinging glass under a hard light — a rare kind of world', 'Ground-surveyed']);
+    expect([...card.el.querySelectorAll<HTMLElement>('[data-fold]')].map((head) => [head.dataset.fold, head.getAttribute('aria-expanded')])).toEqual([['1', 'false'], ['2', 'false']]);
+    expect(text('Tech era')).toBe('Tech eraBronze age');
+  });
+
+  it('every word of those states that is the interface\'s own is in the catalogue', () => {
+    for (const known of [world(), world({ grounded: true, landed: true, known: true }), world({ now: { weather: null, season: 'high summer', time: 'night' } })]) {
+      const { card } = cardOf(known);
+      const shown: string[] = [];
+      const walker = document.createTreeWalker(card.el, 4);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const words = (n.nodeValue ?? '').trim();
+        if (words && !n.parentElement!.closest('[data-l10n-skip]')) shown.push(words);
+      }
+      expect(shown.filter((words) => !SURVEY_CATALOG.strings.includes(words))).toEqual([]);
+      expect(shown).toEqual(expect.arrayContaining(['life signatures', '— land to survey the biosphere', 'Biome']));
+      card.hide();
+    }
+  });
+
+  it('a press goes to the join once and the card is drawn again from what it then knows, the focus kept', async () => {
+    let charted = false;
+    const press = vi.fn(() => { charted = true; });
+    const fold = vi.fn();
+    const { card } = cardOf(world({ grounded: true }), {
+      press, fold,
+      facts: () => ({ atlas: { charted, fav: false, home: false }, world: world({ grounded: true }), discover: null, rosterLine: null, cardExpand: fold.mock.calls.length % 2 }),
+    });
+    const add = card.el.querySelector<HTMLButtonElement>('[data-act="add"]')!;
+    add.focus();
+    add.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    const now = card.el.querySelector<HTMLButtonElement>('[data-key="atlas"]')!;
+    expect([press.mock.calls, now.dataset.act, now.textContent, document.activeElement === now]).toEqual([[['add', WORLD]], 'del', '✓ In Star Atlas', true]);
+    card.el.querySelector<HTMLButtonElement>('[data-fold="1"]')!.click();
+    expect([fold.mock.calls, card.el.querySelector('[data-fold="1"]')!.getAttribute('aria-expanded')]).toEqual([[[1]], 'true']);
+    // Asked to refresh, the card is drawn again only when what the join knows has changed: a reader is not disturbed.
+    const head = card.el.querySelector('[data-fold="1"]');
+    card.refresh();
+    expect(card.el.querySelector('[data-fold="1"]')).toBe(head);
+    charted = false;
+    card.refresh();
+    expect([card.el.querySelector('[data-fold="1"]') === head, card.el.querySelector('[data-key="atlas"]')!.textContent]).toEqual([false, '+ Add to Star Atlas']);
+    // A press that settles after the card has closed draws nothing.
+    card.el.querySelector<HTMLButtonElement>('[data-act="land"]')!.click();
+    card.hide();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect([card.open, card.el.childElementCount, press.mock.calls.length]).toEqual([false, 0, 2]);
   });
 });
 

@@ -1,6 +1,7 @@
 /* The join of the app: it boots the save, starts the systems and hands each the ports it needs from the
    others. Everything of the browser arrives through `ShellEnv`, so the whole app runs the same under a test. */
 import type { SaveStateV2, StorageBackend } from '@cf/persistence';
+import { settleAtlasChangeV1, type AtlasChange } from '../atlas';
 import type { Bus } from '../bus';
 import type { GameEvents, InputMode, PersistState, SizeClass } from '../events';
 import { mountInputMode } from '../input';
@@ -24,8 +25,11 @@ import {
 import { mountChrome, type Chrome } from './chrome';
 import { mapScreen } from './map';
 import { NOTICE_WORDS, mountNotices } from './notices';
+import { READ_ONLY_WORDS } from './read-only';
 import { createScreenRegistry, type ScreenContext, type ScreenRegistry } from './registry';
 import { settingsScreen, type StatusFacts } from './settings';
+import { atlasScreen } from './star-atlas';
+import { surveyCardPorts } from './survey-ports';
 
 /** The stable livery of the ship, as the game has always painted it: the reach gates read the ship through it. */
 export const SHIP_LIVERY_SEED = 0x5111;
@@ -188,8 +192,17 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
     });
   }) ?? null;
 
+  const locale = localeFromSearch(env.search);
+  const readOnly = (): boolean => !loop.mayWrite();
+  const atlasChange = (change: AtlasChange) => settleAtlasChangeV1({ door: loop, bus, live: () => live, codecNow: clocks.wallNow }, change);
   registry.registerScreen(mapScreen({
     nav, sound, toast, panels,
+    card: surveyCardPorts({
+      live: () => live, extensions: () => runtime.extensions, activePlayMs: () => runtime.activePlayMs(), epoch: () => loop.publishedEpoch(),
+      systemInView: () => (nav.nav.mode === 'system' ? nav.nav.star.seed : null),
+      door: loop, readOnly, atlas: atlasChange, bus, wallNow: clocks.wallNow, toast, locale,
+      foldsChanged() { bus.emit('settings:changed', { field: 'cardExpand' }); void loop.request('settings'); },
+    }),
     live: () => live,
     epoch: () => loop.publishedEpoch(),
     now: clocks.monotonicNow,
@@ -198,9 +211,17 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
     reducedMotion: () => motionReduced(live.motionMode, env.reducedMotion.matches()),
     covers: () => [...env.host.querySelectorAll('.top-bar, .dock-button')].map((cover) => cover.getBoundingClientRect()),
   }));
+  registry.registerScreen(atlasScreen({
+    live: () => live, readOnly, change: atlasChange, toast, locale,
+    refuseReadOnly() { toast.show(READ_ONLY_WORDS.title, READ_ONLY_WORDS.text, true); },
+    travel: (place) => nav.travelToPlace(place).ok,
+    here: () => (nav.nav.mode === 'universe' ? null : { x: nav.nav.gal.x, y: nav.nav.gal.y }),
+    now: clocks.monotonicNow,
+    close() { panels.close(); },
+  }));
   registry.registerScreen(settingsScreen({
     live: () => live,
-    readOnly: () => !loop.mayWrite(),
+    readOnly,
     changed(field) {
       if (field === 'sndOn' || field === 'sfxVol') sound.applyVolume();
       if (field === 'tipsOn' && !live.tipsOn) tooltips.hide();
@@ -212,7 +233,7 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
       get: () => listening,
       set(modes) { listening = Object.freeze({ ...modes }); writeAudioAccessibilityPrefs(env.preferences, listening); },
     },
-    locale: localeFromSearch(env.search),
+    locale,
     protect: {
       registry: REGISTRY, clocks, bus, runtime, gate, toast,
       store: (extensionWrites) => loop.request('lifecycle', extensionWrites),

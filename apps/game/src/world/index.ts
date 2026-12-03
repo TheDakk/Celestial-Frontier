@@ -14,6 +14,8 @@ export type {
 } from './roster';
 export { SURVEY_FOLD_BITS, surveyRows } from './survey-folds';
 export type { SurveyCard, SurveyCardItem, SurveyFold, SurveyRow, SurveySummary } from './survey-folds';
+export { SURVEY_NOW_WORDS, SURVEY_ROSTER_SHOWN, SURVEY_SEASONS, surveyNow, surveyNowParts, surveyNowText, surveyWorld } from './survey-world';
+export type { SurveyLife, SurveyNow, SurveyWorld } from './survey-world';
 export { WORLD_SWITCHES } from './switches';
 export { worldRulesAt } from './world-rules';
 export { LAND_BUTTON, landButtonStep } from './land-button';

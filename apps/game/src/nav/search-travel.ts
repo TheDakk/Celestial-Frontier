@@ -70,3 +70,17 @@ export function provenNavForCode(code: string): Exclude<NavState, { mode: 'unive
   const resolved = navFromCanonicalCF1Address(address);
   return resolved.ok ? resolved.state : null;
 }
+
+/** The place a card's `where` names (`{ type, gal, star, pseed }`, as the legacy game's cards and Atlas rows hold
+ *  it), proven from the game's own sources; null when it names no real place. */
+export function provenNavForPlace(place: unknown): Exclude<NavState, { mode: 'universe' }> | null {
+  const where = place as { type?: unknown; gal?: unknown; star?: unknown; pseed?: unknown } | null | undefined;
+  if (where === null || typeof where !== 'object') return null;
+  const resolved = where.type === 'galaxy' ? resolveCF1GalaxyAddress({ galaxy: where.gal })
+    : where.type === 'star' ? resolveCF1StarAddress({ galaxy: where.gal, star: where.star })
+      : where.type === 'planet' ? resolveCF1WorldAddress({ galaxy: where.gal, star: where.star, planet: { seed: where.pseed } })
+        : null;
+  if (resolved === null || !resolved.ok) return null;
+  const nav = navFromCanonicalCF1Address(resolved.address);
+  return nav.ok ? nav.state : null;
+}

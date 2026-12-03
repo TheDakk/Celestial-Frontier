@@ -1,5 +1,9 @@
+import { WEATHER_WORD } from '@cf/domain-landing';
+import { RARITY_V17 } from '@cf/domain-speciestraits';
+import { ATLAS_EMPTY, ATLAS_FILTERS, atlasEmptyLens } from '../atlas';
 import { UPDATE_WORDS } from '../offline';
 import { catalog, type StringCatalog } from '../ui';
+import { LAND_BUTTON, SURVEY_NOW_WORDS, SURVEY_SEASONS } from '../world';
 
 /** Every string the Settings panel shows, in the order it shows them. */
 export const SETTINGS_CATALOG: StringCatalog = catalog('settings', [
@@ -35,3 +39,34 @@ export const SETTINGS_CATALOG: StringCatalog = catalog('settings', [
 
 /** Every string the offline and update control shows. */
 export const UPDATE_CATALOG: StringCatalog = catalog('update', Object.values(UPDATE_WORDS));
+
+/** Every string the survey card shows that is the interface's own. The words of a place (its title, its rows, the
+ *  lines of its life) are the game's generated text for that place: the card marks them as data. */
+export const SURVEY_CATALOG: StringCatalog = catalog('survey', [...new Set([
+  'Survey card', 'Close Survey card', 'Enter galaxy', 'Enter system',
+  '+ Add to Star Atlas', 'Bookmark this place — travel back anytime from the Star Atlas.', '✓ In Star Atlas', 'Remove from your Star Atlas.',
+  'Favorite — also saves to your Star Atlas', 'Remove favorite', 'Set as home — also saves to your Star Atlas', 'Clear home', '★', '☆', '⌂',
+  LAND_BUTTON.label, LAND_BUTTON.tip,
+  'Rarity', ...RARITY_V17.map((rarity) => rarity.name), 'Unread — land to reveal this world’s grade', 'Biome', '— a rare kind of world',
+  'Environment', '— land for the full survey', 'The full environmental survey — atmosphere, water, weather and more',
+  'The census — tech era, local calendar and population',
+  SURVEY_NOW_WORDS.key, SURVEY_NOW_WORDS.clear, ...Object.values(WEATHER_WORD), ...SURVEY_SEASONS, ...Object.values(SURVEY_NOW_WORDS.time), '·',
+  'life signatures', '— land to survey the biosphere', 'Discover Life',
+  'Life forms', 'This world’s living roster — tame beasts and scavenge growths to fill your Compendium',
+  'more species — open the Compendium to see them all', '· top 8 shown',
+  'Ground-surveyed', 'Procedural survey',
+])]);
+
+/** Every string the Star Atlas shows that is the interface's own; a row's name, line and badge are the place's. */
+export const ATLAS_CATALOG: StringCatalog = catalog('atlas', [...new Set([
+  'Star Atlas', 'Close Star Atlas',
+  ATLAS_EMPTY.first, ATLAS_EMPTY.open, ATLAS_EMPTY.button, '.', ATLAS_EMPTY.last, ...ATLAS_FILTERS.map(atlasEmptyLens),
+  'Atlas view', 'List', 'Chart', 'Atlas filter', 'All', '★', '☆', '⌂', '×', '❋',
+  'Worlds you have stood on — planetfall charts them automatically', 'Worlds you have settled', 'Life, signals & civilizations',
+  'Travel to your home', '⌂ Travel Home',
+  'Favorite', 'Remove favorite', 'Set as home', 'Clear home', 'Remove', 'Remove from Star Atlas',
+  'tap an entry to travel · ☆ favorite · ⌂ home · × remove',
+  'Star chart of your charted places — use the List view for full keyboard access',
+  'your reach across the universe · tap a light to travel · brighter = more charted there',
+  'removed — tap to undo',
+])]);

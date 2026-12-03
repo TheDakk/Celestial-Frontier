@@ -14,6 +14,7 @@ import {
 } from '../ui';
 import { el, row } from './dom';
 import { createProtectView, type ProtectPorts } from './protect';
+import { READ_ONLY_WORDS } from './read-only';
 import type { ScreenDef } from './registry';
 import { SETTINGS_CATALOG } from './strings';
 import { createUpdateView } from './update';
@@ -55,11 +56,6 @@ export interface SettingsPorts {
   toast: Toast;
 }
 
-/** What the game says when a control would change an expedition this page cannot store. */
-const READ_ONLY_WORDS = Object.freeze({
-  title: 'Read-only expedition',
-  text: 'Inspection remains available, but this action cannot change the expedition until save authority is restored.',
-});
 const SAVE_WORDS: Readonly<Record<StatusFacts['save'], string>> = {
   ok: 'Stored on this device', held: 'Protected: nothing is written', 'reload-required': 'Reload needed',
 };

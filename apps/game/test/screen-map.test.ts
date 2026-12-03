@@ -12,7 +12,7 @@ import descriptors from '../../../fixtures/current/descriptors.json' with { type
 import { HOME as HOME_GALAXY, SOL as SOL_STAR } from './nav-support';
 import { NOW, namedState } from './save-support';
 import { atUniverse, canvas, card, cardRows, cardTitle, fire, key, keyboardFocus, rest, storedRoute, tap } from './screen-map-support';
-import { bootPage, pretendLayout, pretendSize, runFrames } from './shell-support';
+import { bootPage, pretendLayout, pretendSize, runFrames, settled } from './shell-support';
 import { recordCanvasPainting } from './support/fake-canvas';
 
 recordCanvasPainting();
@@ -22,6 +22,28 @@ beforeEach(() => { vi.restoreAllMocks(); recordCanvasPainting(); });
 
 /** How near a planet's middle a press by mouse selects it, in screen pixels. */
 const PLANET_BY_MOUSE = 19.2;
+
+/** A world's recorded rows as its card lays them out (LEGACY 13813-13896, 13994): the plain rows, the environment,
+ *  its life as one line counting the species, the census under its heading, the signal. */
+function asWorldCard(rows: string[][]): string[][] {
+  const environment = new Set(['Made of', 'Atmosphere', 'Climate', 'Water', 'Gravity', 'Magnetism', 'Weather', 'Seasons']);
+  const census = new Set(['Tech era', 'Local year', 'Population']);
+  const of = (keep: (name: string) => boolean): string[][] => rows.filter(([name, , , tag]) => tag === undefined && keep(name!)).map(([name, value]) => [name!, value!]);
+  const species = rows.filter(([, , , tag]) => tag?.startsWith('sp:')).length;
+  return [
+    ...of((name) => name !== 'Spectral class' && name !== 'Civilization' && name !== '⟁ Signal' && !environment.has(name) && !census.has(name)),
+    ...of((name) => environment.has(name)), ['life', `${species} life forms detected`],
+    ...of((name) => name === 'Civilization'), ...of((name) => census.has(name)), ...of((name) => name === '⟁ Signal'),
+  ];
+}
+/** The same of the card on the page: its generated rows in order, a fold's heading with them. */
+function worldCardRows(): string[][] {
+  return [...card().querySelectorAll<HTMLElement>('.survey-row[data-l10n-skip], .fold-head[data-fold="2"], [data-row="discover"] [data-l10n-skip]')].map((one) => {
+    if (one.matches('.fold-head')) return [one.querySelector('.fold-key')!.textContent!, one.querySelector('.fold-digest')!.textContent!];
+    if (!one.matches('.survey-row')) return ['life', /\d+ life forms detected/.exec(one.textContent!)![0]];
+    return [one.dataset.row!, one.lastChild!.textContent!];
+  });
+}
 
 describe('the map screen', () => {
   it('tapping the home galaxy opens its card; Enter galaxy enters it; the route is saved', async () => {
@@ -140,6 +162,8 @@ describe('the map screen', () => {
     canvas().focus();
     key(canvas(), 'ArrowRight');
     key(canvas(), 'Enter');
+    // Opening the card is the survey, which is stored: it is over before storage is read below.
+    await settled();
     expect(cardTitle()).not.toBe('Sun (Sol)');
     const enter = card().querySelector<HTMLButtonElement>('[data-act="travel"]')!;
     expect(enter.textContent).toBe('Enter system');
@@ -223,8 +247,12 @@ describe('the map screen', () => {
     rest(page);
     await keyboardFocus();
     key(canvas(), 'Enter');
-    // A world's rarity is not shown before it is landed on.
-    shown(recorded('planet', (input) => input.planet === 133 && input.epoch === 0), false);
+    // Home is grounded from the start, so its grade reads; its rows stand as the legacy card lays them out, and
+    // its life is a count until the biosphere is scanned.
+    const earth = recorded('planet', (input) => input.planet === 133 && input.epoch === 0);
+    expect([cardTitle(), card().querySelector('[data-sel="sub"]')!.textContent]).toEqual([earth.title, `${earth.sub} · ${earth.badge}`]);
+    expect(worldCardRows()).toEqual(asWorldCard(earth.rows));
+    expect(card().querySelector('[data-row="Rarity"]')!.lastChild!.textContent).toBe('Legendary');
   });
 
   it('the descriptor is asked with the published epoch', async () => {
@@ -239,10 +267,10 @@ describe('the map screen', () => {
     canvas().focus();
     key(canvas(), 'Enter');
     const recorded = (epoch: number): string[][] => (descriptors.cases.find((c) => c.input.kind === 'planet' && c.input.planet === 133 && c.input.epoch === epoch)!
-      .output as unknown as { rows: string[][] }).rows.filter(([name]) => name !== 'Spectral class').map(([name, value]) => [name!, value!]);
+      .output as unknown as { rows: string[][] }).rows;
     expect(cardTitle()).toBe('Earth');
-    expect(cardRows()).toEqual(recorded(12));
-    expect(recorded(12)).not.toEqual(recorded(0));
+    expect(worldCardRows()).toEqual(asWorldCard(recorded(12)));
+    expect(asWorldCard(recorded(12))).not.toEqual(asWorldCard(recorded(0)));
   });
 
   it('Escape closes the card before it ascends', async () => {

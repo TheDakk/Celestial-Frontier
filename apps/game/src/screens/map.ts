@@ -22,11 +22,13 @@ import { createFrameCoalescer, currentSheet, drawLines, edged, interfaceGaps, sh
 import { el } from './dom';
 import type { ScreenDef } from './registry';
 import { createSearchBox } from './search-box';
-import { createSelectionCard, type CardAction } from './selection-card';
+import { createSelectionCard, type CardAction, type CardPorts } from './selection-card';
 
 export interface MapPorts {
   nav: NavController;
-  live(): Pick<SaveStateV2, 'primeFill' | 'chartsOn' | 'fxOn' | 'customNames'>;
+  live(): Pick<SaveStateV2, 'primeFill' | 'chartsOn' | 'fxOn' | 'customNames' | 'cardExpand'>;
+  /** What the survey card knows of a place and what its presses do; `surveyed` is told of each card opened. */
+  card: CardPorts & { surveyed(descriptor: Descriptor): void };
   /** The committed ecology epoch: every card and picture reads this one. */
   epoch(): number;
   sound: { whoosh(): void; ping(): void };
@@ -47,9 +49,14 @@ type Selected = { body: MapBody; x: number; y: number } & MapKeyTarget;
 
 export function mapScreen(ports: MapPorts): ScreenDef {
   const { nav } = ports;
+  /** Opens the card of a world of the system in view by its name: the layout check's way in. */
+  let openWorld: ((name: string) => void) | null = null;
+  const survey = (id: string, world: string, cardExpand: number): ScreenDef['fixtures'][number] =>
+    ({ id, setup() { ports.live().cardExpand = cardExpand; openWorld?.(world); } });
   return {
     id: 'map',
-    fixtures: [{ id: 'map', setup() {} }],
+    // The survey card of home with both folds open and with both closed, and of a world read from orbit.
+    fixtures: [{ id: 'map', setup() {} }, survey('survey-earth', 'Earth', 3), survey('survey-earth-folded', 'Earth', 0), survey('survey-mars', 'Mars', 0)],
     mount(root, ctx) {
       const canvas = el('canvas', { class: 'map' });
       const ring = el('div', { class: 'map-focus', 'aria-hidden': 'true', hidden: true }, el('span'));
@@ -64,7 +71,7 @@ export function mapScreen(ports: MapPorts): ScreenDef {
         // However the card closes, the orbits and the small bodies go on.
         if (!card.open) { orbits.release(); smalls.release(); }
         redraw.request();
-      });
+      }, ports.card);
       root.dataset.card = 'closed';
       const view = (): Viewport => ({ w: area.clientWidth, h: area.clientHeight });
       const minSide = (): number => minSideOf(view());
@@ -136,6 +143,8 @@ export function mapScreen(ports: MapPorts): ScreenDef {
         const { descriptor, action, ping } = cardOf(body);
         if (descriptor === null) return false;
         card.show(descriptor, action, opener);
+        // A card that is opened is surveyed (the legacy game, 13756-13761).
+        ports.card.surveyed(descriptor);
         // Every body's card holds the orbits while it is open, so what is read stays where it was pressed.
         if (nav.nav.mode === 'system') {
           orbits.hold();
@@ -207,6 +216,7 @@ export function mapScreen(ports: MapPorts): ScreenDef {
           if (hit !== null) select(hit.body, null);
           else if (about !== null) {
             card.show(about, null, null);
+            ports.card.surveyed(about);
             // A ring is no body: its card holds no orbit, one it replaces included.
             orbits.release();
             smalls.release();
@@ -236,6 +246,10 @@ export function mapScreen(ports: MapPorts): ScreenDef {
         show(target) { held = target?.key ?? null; redraw.request(); },
       });
       const stopGestures = mountGestures(canvas, root.ownerDocument, onGesture);
+      openWorld = (name) => {
+        const found = targets().find((target) => target.body.kind === 'planet' && target.label === name);
+        if (found !== undefined) select(found.body, null);
+      };
       const search = createSearchBox(root, (text) => nav.travelToCode(text).ok);
 
       const onKey = (event: KeyboardEvent): void => {
@@ -269,7 +283,8 @@ export function mapScreen(ports: MapPorts): ScreenDef {
         }),
         ctx.bus.on('layout:size-class', () => redraw.request()),
         ctx.bus.on('settings:changed', () => redraw.request()),
-        ctx.bus.on('save:committed', () => redraw.request()),
+        // What the card shows of its place follows what is stored: its Atlas marks, its folds, its life.
+        ctx.bus.on('save:committed', () => { card.refresh(); redraw.request(); }),
         ctx.bus.on('pack:status', () => redraw.request()),
       ];
 
@@ -359,6 +374,7 @@ export function mapScreen(ports: MapPorts): ScreenDef {
       redraw.request();
 
       return () => {
+        openWorld = null;
         redraw.cancel();
         keys.dispose();
         stopGestures();

@@ -35,8 +35,13 @@ export function mountChrome(root: HTMLElement, deps: {
       disposers.push(screen.mount(stage, deps.ctx));
       continue;
     }
+    const { count } = screen.dock;
+    const counted = count === undefined ? null : el('span', { class: 'dock-count', 'data-l10n-skip': true });
+    const showCount = (): void => { if (counted !== null) counted.textContent = String(count!()); };
+    showCount();
     const button = el('button', { type: 'button', class: 'dock-button', 'data-screen': screen.id },
-      icon(screen.dock.icon, { decorative: true }), el('span', {}, screen.dock.label));
+      icon(screen.dock.icon, { decorative: true }), el('span', {}, screen.dock.label), counted);
+    if (counted !== null) disposers.push(deps.ctx.bus.on('save:committed', showCount));
     dock.append(button);
     // The header holds the panel's title and its close control on a solid bar: the rows scroll under it.
     const title = el('div', { class: 'sheet-title' });
@@ -47,6 +52,7 @@ export function mountChrome(root: HTMLElement, deps: {
     deps.panels.register({
       id: screen.id, el: panel, btns: [button],
       onOpen: () => {
+        showCount();
         title.replaceChildren(...(screen.title === undefined ? [] : [screen.title()]));
         unmount = screen.mount(body, deps.ctx);
       },

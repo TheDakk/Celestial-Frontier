@@ -88,9 +88,14 @@ async function show(): Promise<readonly string[]> {
   const fixture = params.get('fixture') ?? 'map';
   const ctx = { bus, sizeClass: () => document.documentElement.dataset['sizeClass'] as 'compact' | 'medium' | 'wide', inputMode: () => input };
   const screen = docked.find((candidate) => candidate.fixtures.some((state) => state.id === fixture));
+  /** A state of a screen drawn on the stage, which is mounted from the start: its setup brings it there. */
+  const staged = shell.registry.screens().filter((candidate) => candidate.dock === undefined)
+    .flatMap((candidate) => candidate.fixtures).find((state) => state.id === fixture && state.id !== 'map');
   if (screen !== undefined) {
     screen.fixtures.find((state) => state.id === fixture)!.setup(ctx);
     dockButton(screen.id).click();
+  } else if (staged !== undefined) {
+    staged.setup(ctx);
   } else if (fixture === 'map-card') {
     // By the keyboard, as a player may: the arrows walk the worlds to Earth, Enter opens its card.
     const map = host.querySelector<HTMLElement>('canvas.map')!;
@@ -106,7 +111,8 @@ async function show(): Promise<readonly string[]> {
   await frames(2);
   const shown = (selector: string): boolean => host.querySelector<HTMLElement>(selector)?.checkVisibility() === true;
   if (screen !== undefined && !shown(`#panel-${screen.id} .panel-body > *`)) throw new Error(`the panel of ${fixture} did not open`);
-  if (fixture === 'map-card' && !shown('.stage .card [data-sel="title"]')) throw new Error('no survey card opened');
+  if ((fixture === 'map-card' || staged !== undefined) && !shown('.stage .card [data-sel="title"]')) throw new Error('no survey card opened');
+  if (staged !== undefined && !shown('.stage .card [data-act="land"]')) throw new Error(`the card of ${fixture} is not a world's`);
   if (!shown('canvas.map') || !shown('.map-captions canvas')) throw new Error('the map and its words are not drawn');
   if ((params.get('save') ?? 'ok') !== 'ok' && !shown('.notices .notice')) throw new Error('the held save shows no notice');
 
@@ -116,7 +122,7 @@ async function show(): Promise<readonly string[]> {
     plantFault(fault as Fault, host);
   }
   await frames(3);
-  return [...MAP_FIXTURES, ...docked.flatMap((candidate) => candidate.fixtures.map((state) => state.id))];
+  return [...new Set([...MAP_FIXTURES, ...shell.registry.screens().flatMap((candidate) => candidate.fixtures.map((state) => state.id))])];
 }
 
 const measured = (): LayoutProblem[] => [...checkLayout(collectBoxes(host), { w: innerWidth, h: innerHeight }, input), ...checkScrollCues(collectScrollAreas(host))];

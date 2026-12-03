@@ -28,6 +28,12 @@ export interface GameEvents {
   'landing:arrived': { address: CanonicalCF1WorldAddress; regionKey: string | null; route: SceneRoute; firstLanding: boolean };
   /** A star or a world was surveyed (its card locked, or stood on), whether or not that showed anything new. */
   'survey:done': { address: CanonicalCF1StarAddress | CanonicalCF1WorldAddress };
+  /** A place was charted in the Star Atlas: `id` is the id of its card (`p133` is Earth). The legacy game's
+   *  `atlas-add`. Said by a press of Add, of the card's star or home mark on a place not yet charted, and by the
+   *  first landing that charts a world; never by an undo. */
+  'atlas:add': { id: string };
+  /** The Star Atlas was opened or closed. The legacy game's `atlas-open`. */
+  'atlas:open': { open: boolean };
   /** A product carrier of the save could not be read or made at boot; said at every boot while it is so. */
   'save:carrier-refused': { carrier: string; reason: string };
   'settings:changed': { field: string };
