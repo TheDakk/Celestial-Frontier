@@ -278,10 +278,9 @@ export function terranPlan(seed: number, kit: PlanetKit): TerranPlan {
   const traced = shore(chart, dice(BigInt(key) ^ 0x434f415354n), coasts);
 
   // The drawings the height field's own streams place: terrain and offshore pieces at the highest and lowest of 16
-  // sites a sector, island chains in a sector that is mostly water, cloud, and one world in twenty's rare landmark.
+  // sites a sector, island chains in a sector that is mostly water, and one world in twenty's rare landmark.
   // Here and in the ordered list below, of candidates exactly as good the first drawn is kept.
-  type Inherited = TerranPlacement & { sort: 'land' | 'sea' | 'cloud' };
-  const inherited: Inherited[] = [];
+  const inherited: TerranPlacement[] = [];
   const r = dice(BigInt(key) ^ 0x575247n);
   const selected = r.shuffled(terrain).slice(0, r.between(2, 5));
   const outer = r.shuffled(marine).slice(0, r.between(1, 3));
@@ -297,7 +296,7 @@ export function terranPlan(seed: number, kit: PlanetKit): TerranPlan {
         if (n === 0 || score > best) [bx, by, best] = [x, y, score];
       }
       const piece = r.pick(pool);
-      inherited.push({ piece, x: bx, y: by, scale: r.between(64, 155), flip: r.below(2) === 1, fit: sort === 'land' ? TERRAN_LAND : TERRAN_SEA, sort });
+      inherited.push({ piece, x: bx, y: by, scale: r.between(64, 155), flip: r.below(2) === 1, fit: sort === 'land' ? TERRAN_LAND : TERRAN_SEA });
     }
   }
   const ocean = dice(BigInt(key) ^ 0x434159n);
@@ -314,15 +313,20 @@ export function terranPlan(seed: number, kit: PlanetKit): TerranPlan {
     for (let j = 0; j < count; j++) {
       const px = x + j * ocean.between(10, 16);
       const py = y + slope * j * ocean.between(4, 7);
-      inherited.push({ piece: island, x: px, y: py, scale: ocean.between(60, 108), flip: ocean.below(2) === 1, fit: TERRAN_SEA, sort: 'sea' });
+      inherited.push({ piece: island, x: px, y: py, scale: ocean.between(60, 108), flip: ocean.below(2) === 1, fit: TERRAN_SEA });
     }
   }
-  const cloudTypes = r.shuffled(weather);
+  // The kit's earlier rules laid up to five clouds here, from its `weather` list. Its sixth rules lay none of them
+  // (the deck holds only the storms and fronts of the ordered list), but the landmark's draws follow theirs on this
+  // stream: so the draws are taken (the list's shuffle, the count, a phase, and four a cloud) and nothing is kept.
+  r.shuffled(weather);
   const clouds = r.between(0, 5);
-  const cloudPhase = r.below(TURN);
+  r.below(TURN);
   for (let i = 0; i < clouds; i++) {
-    const x = (cloudPhase + floorDiv((100 * i + r.between(-22, 22)) * TURN, 100 * clouds) + TURN) % TURN;
-    inherited.push({ piece: cloudTypes[i] ?? '', x, y: r.between(14, 108), scale: r.between(70, 150), flip: r.below(2) === 1, fit: TERRAN_DECK, sort: 'cloud' });
+    r.between(-22, 22);
+    r.between(14, 108);
+    r.between(70, 150);
+    r.below(2);
   }
   let landmark: TerranPlacement | undefined;
   if (made.rare) {
@@ -367,7 +371,7 @@ export function terranPlan(seed: number, kit: PlanetKit): TerranPlan {
     const biome = made.inland[made.biomeIndex(region, wideDiv(y * Q, 128))] ?? '';
     place(kitTable(kit, `region/${biome}`)[0] ?? '', x, y, 85, 145, 'j');
   });
-  for (const { sort, ...placement } of inherited) if (sort !== 'cloud') placements.push(placement);
+  placements.push(...inherited);
   const kept = rng.shuffled(ridges).slice(0, rng.between(2, 4));
   sited(rng.between(5, 9), true, (x, y) => place(rng.pick(kept), x, y, 85, 141, TERRAN_LAND, false));
   sited(rng.between(3, 6), false, (x, y) => place(rng.pick(offshore), x, y, 82, 139, TERRAN_SEA));
