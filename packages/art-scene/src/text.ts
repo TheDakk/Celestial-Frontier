@@ -1,10 +1,10 @@
 /*
- * The scenery kit text format, version 2. One kit a file; a line is a directive or a row of pixels; `#` starts a
+ * The scenery kit text format, version 3. One kit a file; a line is a directive or a row of pixels; `#` starts a
  * comment line; a blank line ends an alternate.
  *
  *   scene <biome> height=<canvas rows, 400 to 1024>
  *   ramp <name> <day|dusk|night|storm|snow> <RRGGBB> <RRGGBB> <RRGGBB> <RRGGBB> dark to light; every ramp needs all five lights
- *   bare <ramp> <ramp>                                                          on a world with no plant life the first is shown as the second
+ *   bare <ramp> <ramp>                                                          on a world with no plant life the first is shown as the second, but for the snow light
  *   route <land|island|reef|abyss|deck> wide=<x>,<y> tall=<x>,<y> [horizon=<row>]
  *   water <first row> <last row> <ramp>                                         at most one a route
  *   slot <name> <flora|ground|water|air|herd|settlement|titan|road|spot> <x> <ground>
@@ -186,7 +186,7 @@ export function readSceneKit(text: string): { kit: SceneKit; faults: readonly []
     route = undefined;
   };
   const knownRamp = (name: string, line: number): string => {
-    if (!rampLights.has(name)) throw new Error(`line ${line}: unknown ramp ${name}: a ramp is written, with its four lights, before the first route`);
+    if (!rampLights.has(name)) throw new Error(`line ${line}: unknown ramp ${name}: a ramp is written, with its five lights, before the first route`);
     return name;
   };
 
@@ -386,6 +386,7 @@ export function readSceneKit(text: string): { kit: SceneKit; faults: readonly []
     return { name, lights: entry.lights as SceneRamp['lights'] };
   });
   for (const [from, to, n] of bareLines) for (const name of [from, to]) if (!rampLights.has(name)) faults.push(`line ${n}: bare names ramp ${name}, which the kit does not have`);
+  for (const [from, to, n] of bareLines) if (Object.hasOwn(bare, to)) faults.push(`line ${n}: bare ${from} ${to}: ${to} has a bare line of its own (bare ${to} ${bare[to]}): a ramp is shown as one that is itself on every world`);
   if (head && routes.length === 0 && seenRoutes.size === 0) faults.push(`kit ${head.biome}: no route`);
   if (faults.length > 0 || !head) return { kit: null, faults };
   return { kit: { biome: head.biome, height: head.height, ramps, bare, routes }, faults: [] };

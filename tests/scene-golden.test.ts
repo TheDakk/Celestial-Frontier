@@ -39,7 +39,7 @@ describe('the recorded scenes', () => {
     expect(new Set(fixture.entries.map((e) => e.vegetation))).toEqual(new Set([true, false]));
     expect(new Set(fixture.entries.map((e) => e.water))).toEqual(new Set(['liquid', 'frozen', 'none']));
     expect(new Set(fixture.entries.map((e) => e.worldSeed)).size).toBe(30);
-    // The scenes are different pictures, and the four lights four sets of colours.
+    // The scenes are different pictures, and the five lights five sets of colours.
     expect(new Set(fixture.entries.map((e) => e.hash)).size).toBe(30);
     // The colours differ by the kit, the light and, where a kit has a bare ramp, the world's plant life.
     expect(new Set(fixture.entries.map((e) => e.colours)).size).toBeGreaterThan(10);

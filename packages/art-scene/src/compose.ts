@@ -38,7 +38,7 @@ export interface SceneRequest {
   readonly route: SceneRoute;
   readonly stage: SceneStage;
   readonly light: SceneLight;
-  /** Whether the world has plant life: the kit's growth layers are drawn only then, and without it a ramp with a `bare` line is shown as its bare ramp. */
+  /** Whether the world has plant life: the kit's growth layers are drawn only then, and without it a ramp with a `bare` line is shown as its bare ramp, but for the snow light. */
   readonly vegetation: boolean;
   /** The world's water: a liquid band mirrors what is above it; a frozen one is the kit's `ice`, none its `dry` bed. */
   readonly water: 'liquid' | 'frozen' | 'none';
@@ -66,12 +66,14 @@ export interface ComposedScene {
 
 /**
  * The colour of each kit pixel value under a light: index 0 is 0, then each ramp's four colours in the kit's order.
- * On a world with no plant life (`vegetation` false) a ramp with a `bare` line has its bare ramp's colours instead.
+ * On a world with no plant life (`vegetation` false) a ramp with a `bare` line has its bare ramp's colours instead,
+ * but not under the snow light: lying snow is the ground of a lifeless world as of a living one (the legacy game, 11961).
  */
 export function sceneColours(kit: SceneKit, light: SceneLight, vegetation = true): number[] {
   if (!(SCENE_LIGHTS as readonly string[]).includes(light)) throw new Error(`scene: no light ${String(light)}`);
-  const shown = (name: string): string => (!vegetation && Object.hasOwn(kit.bare, name) ? kit.bare[name]! : name);
-  return [0, ...kit.ramps.flatMap((ramp) => (kit.ramps.find((r) => r.name === shown(ramp.name)) ?? ramp).lights[light])];
+  if (vegetation || light === 'snow') return [0, ...kit.ramps.flatMap((ramp) => ramp.lights[light])];
+  const named = new Map(kit.ramps.map((ramp) => [ramp.name, ramp]));
+  return [0, ...kit.ramps.flatMap((ramp) => ((Object.hasOwn(kit.bare, ramp.name) ? named.get(kit.bare[ramp.name]!) : undefined) ?? ramp).lights[light])];
 }
 
 interface Cut { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
@@ -104,6 +106,7 @@ function drawAlternate(plane: Uint16Array, cut: Cut, layer: SceneLayer, alternat
  */
 export function composeScene(kit: SceneKit, request: SceneRequest): ComposedScene {
   if (!Object.hasOwn(CUT_SIZE, request.stage)) throw new Error(`scene: no stage ${String(request.stage)}`);
+  if (typeof request.vegetation !== 'boolean') throw new Error(`scene: vegetation is ${String(request.vegetation)}: say true or false`);
   const colours = sceneColours(kit, request.light, request.vegetation);
   if (request.water !== 'liquid' && request.water !== 'frozen' && request.water !== 'none') throw new Error(`scene: no water state ${String(request.water)}`);
   const gaps: string[] = [];

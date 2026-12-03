@@ -108,8 +108,8 @@ export interface SceneKit {
   readonly height: number;
   /** Every ramp of the kit, in the order written: a ramp's place here is its number in a composed scene. */
   readonly ramps: readonly SceneRamp[];
-  /** For a ramp named here: the ramp it is shown in on a world with no plant life (grass shown as soil). */
+  /** For a ramp named here: the ramp it is shown in on a world with no plant life (grass shown as soil), in every light but snow. */
   readonly bare: Readonly<Record<string, string>>;
-  /** One or more routes; the first is shown when a route asked for is not here. */
+  /** The routes read. A kit drawn for the game holds the one route of its biome (the checker's rule); the composer shows the first when the route asked for is not here. */
   readonly routes: readonly SceneRouteKit[];
 }

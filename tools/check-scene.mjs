@@ -122,7 +122,7 @@ function ditherAt(layer, alt) {
  * a biome the game does not have; no route for the landing the game makes in that biome; a ramp nothing draws in. Of
  * each route: a route the game never lands on in that biome; no horizon where the sky has bodies; fewer places of a kind in a cut than the game stands there; a place
  * neither cut shows; a place that is not on its layer in some alternate; a layer the world's state or the region's air
- * needs and the route lacks; growth drawn in a ramp another layer uses; an alternate that draws nothing, is never seen, repeats another, or is shaded with a dot
+ * needs and the route lacks; growth drawn in a ramp another layer uses; a ramp shown bare in a ramp growth draws in; an alternate that draws nothing, is never seen, repeats another, or is shaded with a dot
  * mesh; a water band wholly under the ground; a pixel of either cut that some world would leave undrawn (every
  * alternate at every place it can drift to, not a sample).
  * `info` lines are not faults: an air layer the game does not show in that biome, which nothing draws today.
@@ -181,7 +181,9 @@ export function checkSceneKit(text) {
     }
     const shore = route.route === 'land' || route.route === 'island';
     const growths = route.covers;
-    if (known && shore && BIOME_PROFILES_V1[kit.biome].flora.length > 0 && growths.length === 0 && Object.keys(kit.bare).length === 0) {
+    // A bare line changes the place only where the ground is drawn in its ramp.
+    const bared = Object.keys(kit.bare).some((ramp) => base('ground')?.ramps.includes(ramp));
+    if (known && shore && BIOME_PROFILES_V1[kit.biome].flora.length > 0 && growths.length === 0 && !bared) {
       say(`nothing changes on a world with no plant life: ${kit.biome} has plants, and a lifeless world shows the place bare; draw the plants in far-growth, middle-growth, near-growth or frame-growth, or give the ground's grass a bare line (bare <ramp> <ramp>)`);
     }
     // Growth draws in ramps of its own, so the game can turn a world's leaf colour without touching rock or water.
@@ -191,6 +193,10 @@ export function checkSceneKit(text) {
         const sharer = Object.hasOwn(kit.bare, ramp) ? undefined : route.water?.ramp === ramp ? 'the water band' : others.find((layer) => layer.ramps.includes(ramp))?.name;
         if (sharer !== undefined) say(`layer ${growth.name} draws in ramp ${ramp}, which ${sharer === 'the water band' ? sharer : `layer ${sharer}`} also draws in: growth has ramps of its own, so a world's leaf colour can be turned without touching the rest`);
       }
+    }
+    for (const [from, to] of Object.entries(kit.bare)) {
+      const growth = growths.find((layer) => layer.ramps.includes(to));
+      if (growth !== undefined) say(`bare ${from} ${to}: layer ${growth.name} draws in ramp ${to}, and a world with no plant life has no growth: show ${from} as a ramp of the bare place`);
     }
     const effects = known ? regionAtmosphere(kit.biome, route.route) : [];
     for (const effect of effects) if (!has(EFFECT_LAYER[effect])) say(`no ${EFFECT_LAYER[effect]} layer: the game shows ${effect} in ${kit.biome}`);

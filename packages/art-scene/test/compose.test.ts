@@ -345,6 +345,15 @@ describe('what the world\'s own card decides', () => {
     expect(sceneColours(reef, 'day', false)).toEqual(sceneColours(reef, 'day', true));
   });
 
+  it('under lying snow a lifeless world keeps the snow ground of a living one, as in the legacy game', () => {
+    // The kit's grass and soil are different colours under snow, so a swap would show.
+    const [grass, soil] = ['grass', 'soil'].map((name) => KIT.ramps.find((r) => r.name === name)!) as [SceneKit['ramps'][number], SceneKit['ramps'][number]];
+    expect(grass.lights.snow).not.toEqual(soil.lights.snow);
+    expect(composeScene(KIT, ask({ light: 'snow', vegetation: false })).colours).toEqual(composeScene(KIT, ask({ light: 'snow', vegetation: true })).colours);
+    // In every other light the lifeless ground is soil.
+    for (const light of SCENE_LIGHTS.filter((l) => l !== 'snow')) expect(sceneColours(KIT, light, false), light).not.toEqual(sceneColours(KIT, light, true));
+  });
+
   it('growth lies on the alternate the world picked, and moves with it', () => {
     // Each alternate of the near layer is one pixel at another column; its growth is one pixel right above it.
     const alts = (row: number, value: string): string => [20, 60, 100].map((x) => `alt x=${x}\n${value}\n`).join('\n');
@@ -461,5 +470,9 @@ describe('what the composer refuses', () => {
     expect(() => composeScene(KIT, ask({ light: 'dawn' as 'day' }))).toThrow('scene: no light dawn');
     expect(() => composeScene(KIT, ask({ light: 'constructor' as 'day' }))).toThrow('scene: no light constructor');
     expect(() => composeScene(KIT, ask({ water: 'steam' as 'none' }))).toThrow('scene: no water state steam');
+  });
+
+  it('a request that does not say whether the world has plant life', () => {
+    expect(() => composeScene(KIT, ask({ vegetation: undefined as unknown as boolean }))).toThrow('scene: vegetation is undefined: say true or false');
   });
 });

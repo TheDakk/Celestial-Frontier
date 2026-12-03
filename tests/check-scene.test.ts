@@ -240,6 +240,34 @@ describe('checkSceneKit', () => {
     expect(problemsOf(planted('repeat=1 ramps=leaf', 'repeat=1 ramps=leaf,grass'))).toEqual([]);
   });
 
+  it('growth alone answers for a lifeless world: a kit with a growth layer needs no bare line', () => {
+    expect(problemsOf(planted('bare grass soil\n', ''))).toEqual([]);
+  });
+
+  it('a bare line answers for a lifeless world only when the ground is drawn in its ramp', () => {
+    const nothing = 'route land: nothing changes on a world with no plant life: temperate has plants';
+    const noGrowth = withoutLayer(KIT, 'layer far-growth ');
+    expect(problemsOf(noGrowth).filter((p) => p.startsWith(nothing))).toEqual([]);
+    // The clouds shown as sky: the ground never changes.
+    expect(problemsOf(planted('bare grass soil', 'bare cloud sky', noGrowth)).filter((p) => p.startsWith(nothing))).toHaveLength(1);
+  });
+
+  it('a ramp is not shown bare in a ramp growth draws in: a lifeless world has no leaves', () => {
+    expect(problemsOf(planted('bare grass soil', 'bare grass leaf'))).toEqual(['route land: bare grass leaf: layer far-growth draws in ramp leaf, and a world with no plant life has no growth: show grass as a ramp of the bare place']);
+  });
+
+  it('growth has no ramp of the air\'s either', () => {
+    const vapour = ['day', 'dusk', 'night', 'storm', 'snow'].map((l) => `ramp vapour ${l} 000000 111111 222222 333333`).join('\n');
+    const text = `${planted('ramp mark day', `${vapour}\nramp mark day`, planted('repeat=1 ramps=leaf', 'repeat=1 ramps=vapour'))}layer steam line=300 repeat=1 ramps=vapour\n${[1, 2].map((v) => `alt\n${String(v).repeat(8)}\n`).join('\n')}`;
+    expect(problemsOf(text)).toEqual(['ramp leaf: no layer and no water band draws in it', 'route land: layer far-growth draws in ramp vapour, which layer steam also draws in: growth has ramps of its own, so a world\'s leaf colour can be turned without touching the rest']);
+  });
+
+  it('a titan stands on no layer: its place may be in the open sky', () => {
+    // Row 150 is sky alone: the far range ends at row 250 and is 40 rows tall.
+    expect(problemsOf(planted('slot titan0 titan 300 245', 'slot titan0 titan 300 150'))).toEqual([]);
+    expect(problemsOf(planted('slot herd0 herd 150 275', 'slot herd0 herd 150 150'))).toHaveLength(1);
+  });
+
   it('an air layer the game does not show in that biome is said: nothing draws it today', () => {
     const steam = checkSceneKit(`${KIT}layer steam line=300 repeat=1 ramps=cloud\n${[1, 2].map((v) => `alt\n${String(v).repeat(8)}\n`).join('\n')}`);
     expect([steam.ok, steam.problems]).toEqual([true, []]);

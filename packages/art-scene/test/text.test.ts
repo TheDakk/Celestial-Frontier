@@ -199,7 +199,7 @@ describe('what the parser refuses', () => {
     ['a ramp of three', (t: string) => planted(' 96c8ff', '', t), 'ramp sky day has 3 colours: a ramp is four, dark to light'],
     ['a ramp written light to dark', (t: string) => planted('3c6eaa 5a8cc8 78aae6 96c8ff', '96c8ff 78aae6 5a8cc8 3c6eaa', t), 'ramp sky day is not dark to light: 78aae6 is darker than 96c8ff before it'],
     ['a ramp after a route', (t: string) => `${t}\nramp late day 000000 000000 000000 000000`, 'ramp after a route: write every ramp before the first route'],
-    ['an unknown ramp on a layer', (t: string) => planted('ramps=hill', 'ramps=hull', t), 'unknown ramp hull: a ramp is written, with its four lights, before the first route'],
+    ['an unknown ramp on a layer', (t: string) => planted('ramps=hill', 'ramps=hull', t), 'unknown ramp hull: a ramp is written, with its five lights, before the first route'],
     ['eight ramps on a layer', (t: string) => planted('ramps=hill', 'ramps=sky,cloud,hill,wood,soil,grass,stone,water', t), 'a layer names 1 to 7 ramps; this names 8'],
     ['a ramp twice on a layer', (t: string) => planted('ramps=sky,cloud', 'ramps=sky,sky', t), 'duplicate ramp sky'],
     ['a ramp that falls back to dark in its last step', (t: string) => planted('3c6eaa 5a8cc8 78aae6 96c8ff', '3c6eaa 5a8cc8 78aae6 5a8cc8', t), 'ramp sky day is not dark to light: 5a8cc8 is darker than 78aae6 before it'],
@@ -207,6 +207,7 @@ describe('what the parser refuses', () => {
     ['a ramp shown bare as itself', (t: string) => planted('bare grass soil', 'bare grass grass', t), 'bare grass grass: a ramp is not shown as itself'],
     ['a ramp with two bare lines', (t: string) => planted('bare grass soil', 'bare grass soil\nbare grass stone', t), 'duplicate bare grass'],
     ['a bare line with a value missing', (t: string) => planted('bare grass soil', 'bare grass', t), 'bare needs <ramp> <ramp shown in its place on a world with no plant life>'],
+    ['a bare line that leads to another: the ramp shown must stay as it is', (t: string) => planted('bare grass soil', 'bare grass soil\nbare soil stone', t), 'bare grass soil: soil has a bare line of its own (bare soil stone): a ramp is shown as one that is itself on every world'],
     ['a bare line after a route', (t: string) => `${t}\nbare soil stone`, 'bare after a route: write every bare line before the first route'],
     ['a snow layer: snow is a light, not a drawing', (t: string) => `${t}\nlayer ground-snow line=399 repeat=1 ramps=soil\nalt\n1\n`, "unknown layer 'ground-snow'"],
     ['growth on the ground: the ground is bare by colour', (t: string) => `${t}\nlayer ground-growth line=399 repeat=1 ramps=leaf\nalt\n1\n`, "unknown layer 'ground-growth'"],
@@ -256,6 +257,10 @@ describe('what the parser refuses', () => {
   it('a faulty line is one fault: a ramp line that cannot be read is not also a missing light', () => {
     expect(faultsOf(planted('3c6eaa', 'zzzzzz'))).toHaveLength(1);
     expect(faultsOf(planted(' 96c8ff', ''))).toHaveLength(1);
+    // A second line for the same ramp and light is a duplicate, though the first could not be read.
+    expect(faultsOf(planted('ramp sky day 3c6eaa', 'ramp sky day zzzzzz 5a8cc8 78aae6 96c8ff\nramp sky day 3c6eaa')).map((f) => f.replace(/^line \d+: /, ''))).toEqual([
+      "'zzzzzz' is not a colour: write six hex digits, as in 3c6eaa", 'duplicate ramp sky day',
+    ]);
     expect(faultsOf(planted('3c6eaa 5a8cc8 78aae6 96c8ff', '96c8ff 78aae6 5a8cc8 3c6eaa'))).toHaveLength(1);
   });
 
