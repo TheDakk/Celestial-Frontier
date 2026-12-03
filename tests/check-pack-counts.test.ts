@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseCatalogueText, type Catalogue, type Part } from '@cf/art-format';
 import { assemble, compose } from '@cf/art-compose';
 import { buildRecipe, type Recipe } from '@cf/art-recipe';
-import { testCountsPackText } from '@cf/art-testparts';
+import { testCountsPackText, testPartsText, testSpeciesPackText } from '@cf/art-testparts';
 import {
   checkPack, countFindings, fewerTipPoses, formatReport, numberedCopy, partViews, silhouetteTips, TIP_FAMILIES, type PackReport, type PartView,
 } from '../tools/check-pack.mjs';
@@ -399,6 +399,30 @@ describe('checkPack counts eyes and limbs in every pose', () => {
       const tailless = checkPack(planted('pose strike contact=82,26\nentry torso 0 rest 1 0', 'pose strike contact=82,26\nentry torso 0 rest 1 0\nentry tail 0 rest 6 2', SOUND));
       expect(tailless.fewerTips).toEqual([]);
       expect(tailless.counted.silhouettes).toBe(70);
+    });
+
+    it('a named species is such a body by its template, whatever its family is called: its tips are counted, and a lost one is found', () => {
+      // the test urchin with three arms 2 wide and 8 long under its body, drawn in the torso frame; in strike the middle one is gone
+      const arms = (rows: string): string => `${Array.from({ length: 9 }, () => '3'.repeat(18)).join('\n')}\n${Array.from({ length: 8 }, () => '2'.repeat(18)).join('\n')}\n${'a'.repeat(18)}\n${Array.from({ length: 8 }, () => rows).join('\n')}`;
+      const armed = planted('pose strike contact=62,25\nentry torso 0 rest 1 0\npose recover\nentry torso 0 rest 0 0\npose hit\nentry torso 0 rest 0 1\npose faint\nentry torso 0 rest 0 2\n\npart gastropod', 'pose strike contact=62,25\nentry torso 0 two 1 0\npose recover\nentry torso 0 rest 0 0\npose hit\nentry torso 0 rest 0 1\npose faint\nentry torso 0 rest 0 2\n\npart gastropod',
+        planted(`part radial/torso/testurchin/medium/v0\nframe rest anchor=0,0 attach=eye0:12,6,back:9,-1\n${arms('').trimEnd()}\n`, `part radial/torso/testurchin/medium/v0\nframe rest anchor=0,0 attach=eye0:12,6,back:9,-1\n${arms('.aa.....aa.....aa.')}\nframe two anchor=0,0 attach=eye0:12,6,back:9,-1\n${arms('.aa............aa.')}\n`, `${testPartsText()}\n${testSpeciesPackText()}`));
+      /** The urchin in a family of the given name, with the given template (none: its family's name is its template). */
+      const inFamily = (family: string, template: string): string => `${planted('species testurchin radial medium legs=0 eyes=1 iris=1 tail=0 head=0', `species testurchin ${family} medium legs=0 eyes=1 iris=1 tail=0 head=0${template}`, armed)
+        .replaceAll(/\bradial\/(\w+)\/testurchin\//g, `${family}/$1/testurchin/`).replace('scaffold radial/testurchin/medium', `scaffold ${family}/testurchin/medium`)}\npart ${family}/torso/fallback/medium/v0\nframe rest anchor=1,1\n222\n222\n222\n\nfallback ${family} ${family}/torso/fallback/medium/v0\n`;
+      const check = (text: string): PackReport => checkPack(text, { sample: () => false, coverage: { first: 1, last: 1 } });
+      const tips = (r: PackReport): string[] => r.fewerTips.map((f) => `${f.scaffold} ${f.pose}: ${f.tips} of ${f.rest}`);
+      // in the family the generated urchins are of, as before
+      const radial = check(armed);
+      expect(linesOf(radial, 'error:')).toEqual([]);
+      expect([radial.counted.silhouettes, tips(radial)]).toEqual([7, ['radial/testurchin/medium strike: 2 of 3']]);
+      // in a family of species only, named for the template it is drawn on
+      const earth = check(inFamily('earth-radial', ' template=radial'));
+      expect(linesOf(earth, 'error:')).toEqual([]);
+      expect([earth.counted.silhouettes, tips(earth)]).toEqual([7, ['earth-radial/testurchin/medium strike: 2 of 3']]);
+      expect(linesOf(earth, 'info: fewer limb tips')).toEqual(['info: fewer limb tips than rest in 1 creature poses on 1 scaffolds: earth-radial/testurchin/medium 1 (strike)']);
+      // the template decides, not the family's name: the same drawing on a template whose bodies have limb parts is not counted
+      const other = check(inFamily('earth-radial', ' template=quadruped'));
+      expect([other.counted.silhouettes, tips(other)]).toEqual([0, []]);
     });
   });
 

@@ -191,7 +191,8 @@ export const SAMPLED =
 
 /**
  * The families whose bodies draw their own limbs inside the torso frame, so that no part can be counted: a crab's legs,
- * an octopus's arms, an urchin's spines, a jelly's tentacles. Only these have their silhouette's tips counted: a fish, a
+ * an octopus's arms, an urchin's spines, a jelly's tentacles; a named species is of them by its template, which is one
+ * of these names. Only these have their silhouette's tips counted: a fish, a
  * snake or a legless four-legged body has tips too (a snout, a tail, a fin), and none of them is a limb it can lose.
  */
 export const TIP_FAMILIES = Object.freeze(['crustacean', 'tentacled', 'radial', 'gelatinous']);
@@ -204,7 +205,7 @@ export const COUNTED =
   'Covered limb: every leg, flipper, wing and sails part must show one piece at least ' + LIMB_REACH + ' pixels long times its tier\'s scale (1, 2, 3, 5), ' +
   'or half as long as the limb where that is less; a near limb or a wing covered in rest, approach, windup, strike or recover is listed apart. ' +
   'Merged limbs: that piece must not lie edge to edge with one other limb of its sort, in the same colour of the finished picture, all the way along. ' +
-  'Fewer limb tips (one line of counts): a body of a family that draws its own limbs (' + TIP_FAMILIES.join(', ') + ') must show in every pose as many separate silhouette tips ' +
+  'Fewer limb tips (one line of counts): a body of a family that draws its own limbs (' + TIP_FAMILIES.join(', ') + '; a named species by its template) must show in every pose as many separate silhouette tips ' +
   'as at rest; a pose is listed when it shows fewer both of the tips at least ' + LIMB_REACH + ' pixels long times the scale and of all the tips two thirds as long. ' +
   'Sunk feature: a head feature or back part that stands out by ' + SUNK_REST + ' pixels or more at rest (pixels clear of every other part, or in a colour ramp no part beside it shows) must keep half of them in every pose.';
 /**
@@ -1802,6 +1803,9 @@ export function checkPack(text, options = {}) {
   let variants = 0;
   for (const scaffold of catalogue.scaffolds.values()) {
     const poses = Object.keys(scaffold.poses);
+    // Whether this is a body that draws its own limbs (TIP_FAMILIES): a named species by the template it is drawn on (its
+    // family may be one of species only, `earth-tentacled`), a generated creature by its family.
+    const tipped = TIP_FAMILIES.includes(speciesOfScaffold(catalogue, scaffold)?.template ?? scaffold.family);
 
     /** Composes one recipe in one pose, counting its gaps; a compose error is recorded and gives undefined. */
     const composeOnce = (recipe, pose) => {
@@ -1864,8 +1868,8 @@ export function checkPack(text, options = {}) {
               clearByPose.get(v.k).clear.set(pose, v.stands);
             }
           }
-          // A body of a family that draws its own limbs (TIP_FAMILIES): count its silhouette's tips.
-          if (!TIP_FAMILIES.includes(scaffold.family)) return;
+          // A body that draws its own limbs: count its silhouette's tips.
+          if (!tipped) return;
           tipsByPose.set(pose, silhouetteTips(top, Math.ceil(least * TIP_SHORT)).lengths);
           counted.silhouettes++;
         };
