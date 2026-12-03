@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { TERRAN_PLAN_SEEDS, TERRAN_TABLES, terranPlanAsRecorded } from '../../../tools/planet-kit-pack.mjs';
+import { TERRAN_PLAN_SEEDS, TERRAN_TABLES, TERRAN_TIE_SEEDS, terranPlanAsRecorded } from '../../../tools/planet-kit-pack.mjs';
 import { CHART_H, CHART_W, TERRAN_DECK, TERRAN_LAND, TERRAN_SEA, TERRAN_SUB, chartHeight, kitTable, parsePlanetKit, stripsAlong, terranPlan, wholeRoot, type TerranPlan } from '../src/index';
 
 /** The terran kit's lists alone, as a kit with no drawing: enough to plan a world. */
@@ -37,6 +37,16 @@ describe('a living world\'s plan', () => {
     }
     expect(rare).toBeGreaterThanOrEqual(4);
     expect(bare).toBeGreaterThanOrEqual(1);
+  });
+  it('of candidate sites exactly as good the first drawn is kept, as the kit keeps it: in each of the plan\'s three choices of a best site, on the first seed where it shows', () => {
+    // Each of these seeds holds two candidates exactly as good for one site, at different places: were the later
+    // kept, the drawing would lie elsewhere than the kit's own generator, recorded, lays it.
+    const plans = (JSON.parse(readFileSync(new URL('../../../fixtures/art/planet-terran-plans-v1.json', import.meta.url), 'utf8')) as { plans: Record<string, { placements: unknown }> }).plans;
+    expect(Object.values(TERRAN_TIE_SEEDS)).toEqual([36, 1720, 89868]);
+    for (const [choice, seed] of Object.entries(TERRAN_TIE_SEEDS)) {
+      expect(plans[seed], `seed ${seed} is recorded`).toBeDefined();
+      expect(terranPlanAsRecorded(terranPlan(seed, KIT)).placements, `${choice}, seed ${seed}`).toEqual(plans[seed]!.placements);
+    }
   });
   it('charts 48 by 17 heights about its waterline, the same height at each pole all the way round, with land near the share it aims for', () => {
     let [land, aimed] = [0, 0];

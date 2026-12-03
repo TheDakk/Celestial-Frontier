@@ -241,8 +241,11 @@ export function terranPlanAsGenerated(plan) {
 }
 
 /** The seeds whose terran plans are recorded: 1 to 24 and two past 2^31; the generator adds the first four seeds
- *  from 25 on with a rare landmark and the first with no ice at either pole. */
-export const TERRAN_PLAN_SEEDS = [...Array.from({ length: 24 }, (_, i) => i + 1), 2 ** 31 + 5, 2 ** 32 - 1];
+ *  from 25 on with a rare landmark and the first with no ice at either pole. Then the first seed of each of the three
+ *  choices of a best site in which two candidates are exactly as good and it shows which of them is kept (the kit
+ *  keeps the first): TERRAN_TIE_SEEDS. */
+export const TERRAN_TIE_SEEDS = { 'a site of the ordered list (28 candidates)': 36, 'a terrain or offshore site (16 candidates)': 1720, 'the rare landmark (24 candidates)': 89868 };
+export const TERRAN_PLAN_SEEDS = [...Array.from({ length: 24 }, (_, i) => i + 1), 2 ** 31 + 5, 2 ** 32 - 1, ...Object.values(TERRAN_TIE_SEEDS)];
 const TERRAN_SOURCE = "the terran kit's own generator (Landscape in terran/sixth/landscape.py), run on each seed: its opening meridian, land share and waterline, the chart of 48 by 17 heights and the traced shore segments (each list as the SHA-256 of its JSON text), the paths with their strips, the ordered placements and the colours";
 const TERRAN_PYTHON = `
 import sys, json, hashlib

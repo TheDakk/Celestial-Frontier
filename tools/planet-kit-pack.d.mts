@@ -9,6 +9,8 @@ export function planAsGenerated(plan: unknown, kit: unknown): Record<string, unk
 export const TERRAN_TABLES: readonly string[];
 export function terranPlanAsGenerated(plan: unknown): Record<string, unknown>;
 export const TERRAN_PLAN_SEEDS: readonly number[];
+/** The first seed whose plan shows which of two candidate sites exactly as good is kept, for each of the plan's three choices of a best site. */
+export const TERRAN_TIE_SEEDS: Readonly<Record<string, number>>;
 export function generatedTerranPlans(kitsFolder: string, whole?: readonly number[]): string;
 export function terranPlanAsRecorded(plan: unknown): Record<string, unknown>;
 export function packTerranKit(kitsFolder: string): string;

@@ -331,6 +331,7 @@ export function terranPlan(seed: number, kit: PlanetKit): TerranPlan {
 
   // The drawings the height field's own streams place: terrain and offshore pieces at the highest and lowest of 16
   // sites a sector, island chains in a sector that is mostly water, cloud, and one world in twenty's rare landmark.
+  // Here and in the ordered list below, of candidates exactly as good the first drawn is kept.
   type Inherited = TerranPlacement & { sort: 'land' | 'sea' | 'cloud' };
   const inherited: Inherited[] = [];
   const r = dice(BigInt(key) ^ 0x575247n);
