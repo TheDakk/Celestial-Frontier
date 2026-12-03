@@ -100,9 +100,10 @@ function nearestEven(a: number, d: number): number {
   return twice > d || (twice === d && (whole & 1) === 1) ? whole + 1 : whole;
 }
 const wrapped = (a: number, n: number): number => ((a % n) + n) % n;
-/** The whole root of n (0 or more, under 2^52): the largest r with r * r not past n. */
-export function wholeRoot(n: number): number {
-  let [low, high] = [0, 67108864];
+/** The whole root of n (0 or more, under 2^52): the largest r with r * r not past n. `most` is a whole number the
+ *  root is known not to pass, where one is known: the search is the shorter for it. */
+export function wholeRoot(n: number, most = 67108864): number {
+  let [low, high] = [0, most];
   while (low < high) {
     const middle = low + ((high - low + 1) >> 1);
     if (middle * middle <= n) low = middle;

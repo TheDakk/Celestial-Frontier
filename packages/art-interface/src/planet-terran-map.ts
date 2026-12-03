@@ -30,17 +30,24 @@ function dice(seed: bigint): { below(count: number): number; between(low: number
 }
 /** floor(a / d) for d of 1 or more and a under 2^31 either side of 0. */
 const floorDiv = (a: number, d: number): number => (a >= 0 ? quotient(a, d) : 0 - quotient(d - 1 - a, d));
-/** floor(a / d) for a of 0 or more under 2^53 and d of 1 or more. */
+/** The powers of two a double holds as a count, and (while a division runs) the divisor times each. */
+const POWERS = new Float64Array(53);
+for (let i = 0, power = 1; i < 53; i++, power += power) POWERS[i] = power;
+const STEPS = new Float64Array(53);
+/** floor(a / d) by shift and subtract, for a whole number a of 0 or more under 2^53 and d of 1 or more: whole
+ *  numbers a double holds exactly, doubled, subtracted and compared, never divided. */
 function wideDiv(a: number, d: number): number {
-  let [n, under, bits] = [BigInt(a), BigInt(d), 0n];
-  while (under << (bits + 1n) <= n) bits++;
-  let q = 0n;
-  for (let bit = bits; bit >= 0n; bit--) {
-    if (under << bit > n) continue;
-    n -= under << bit;
-    q |= 1n << bit;
+  let top = 0;
+  STEPS[0] = d;
+  while (2 * (STEPS[top] ?? 0) <= a) { STEPS[top + 1] = 2 * (STEPS[top] ?? 0); top++; }
+  let [rest, q] = [a, 0];
+  for (let bit = top; bit >= 0; bit--) {
+    const step = STEPS[bit] ?? 0;
+    if (step > rest) continue;
+    rest -= step;
+    q += POWERS[bit] ?? 0;
   }
-  return Number(q);
+  return q;
 }
 /** a over d to the nearest whole number, an exact half going to the even one; d is 1 or more, a under 2^31. */
 function nearestEven(a: number, d: number): number {
@@ -133,7 +140,7 @@ function shorePainted(plan: TerranPlan, kit: PlanetKit, width: number): Uint8Arr
         }
         if (d2 >= far) continue;
         best[at] = d2;
-        const distance = wholeRoot(d2);
+        const distance = wholeRoot(d2, reach);
         const depth = (water[at] === 1 ? distance : 0 - distance) * 100;
         const row = floorDiv((depth + REACH * 72 * TERRAN_SUB) * cell, 8 * 72 * TERRAN_SUB);
         if (row < 0) grid[at] = land;
