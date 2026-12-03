@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { CLOUD_NIGHT, LAND_NIGHT, NIGHT_SKY, TERRAN_DECK, TERRAN_LAND, TERRAN_SEA, TERRAN_SUB, chartHeight, globeFrame, globePoints, globeTable, loneRises, loneRuns, nightOf, nightSteps, parsePlanetKit, squaresFinished, terranColours, terranLaid, terranMaps, terranPlan, thinPixels, type GlobeLayer, type TerranPlan } from '../src/index';
+import { CLOUD_NIGHT, LAND_NIGHT, NIGHT_SKY, TERRAN_DECK, TERRAN_LAND, TERRAN_SEA, globeFrame, globePoints, globeTable, loneRises, loneRuns, nightOf, nightSteps, parsePlanetKit, squaresFinished, terranColours, terranLaid, terranMaps, terranPlan, thinPixels, type GlobeLayer, type TerranPlan } from '../src/index';
+import { TERRAN_SUB, chartHeight } from '../src/planet-terran-plan';
 import { flicker } from './planet-support';
 import { testTerranKitText } from './planet-terran-support';
 
@@ -116,8 +117,8 @@ describe('a living world\'s maps composed from its plan and its kit', () => {
     for (const seed of [1, 2, 6]) {
       const plan = bare(seed);
       for (const [w, h, cell] of SIZES) {
-        // No survey here: a chart of the shore's own pigments only.
-        const laid = terranLaid({ ...plan, seed: plan.seed }, KIT, w).surface;
+        // No drawing of the plan's is placed: the shore, and the surveys' drawings, which use other pigments.
+        const laid = terranLaid(plan, KIT, w).surface;
         const scale = 8 / cell;
         const distance = (x: number, y: number): number => {
           let least = Infinity;
@@ -206,7 +207,7 @@ describe('a living world\'s maps composed from its plan and its kit', () => {
       const second = { piece: 'mountain-range', x: 104, y: 60, scale: 150, flip: false, fit };
       const [ab, ba] = [terranLaid(bare(4, [first, second]), KIT, w).surface, terranLaid(bare(4, [second, first]), KIT, w).surface];
       expect(ab).not.toEqual(ba);
-      const at = (((60 * w) / 384 / 3) | 0) * 0 + Math.floor((60 * (w / 3)) / 128) * w + Math.floor((102 * w) / 384);
+      const at = Math.floor((60 * (w / 3)) / 128) * w + Math.floor((102 * w) / 384);
       // Where the two overlap, the later one shows: the range's pigments `m`, `n` or the scarp's `s`, `t`.
       expect([value('m'), value('n')]).toContain(ab[at]);
       expect([value('s'), value('t')]).toContain(ba[at]);

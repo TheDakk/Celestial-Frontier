@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { TERRAN_PLAN_SEEDS, TERRAN_TABLES, TERRAN_TIE_SEEDS, terranPlanAsRecorded } from '../../../tools/planet-kit-pack.mjs';
-import { CHART_H, CHART_W, TERRAN_DECK, TERRAN_LAND, TERRAN_SEA, TERRAN_SUB, chartHeight, kitTable, parsePlanetKit, stripsAlong, terranPlan, wholeRoot, type TerranPlan } from '../src/index';
+import { TERRAN_DECK, TERRAN_LAND, TERRAN_SEA, kitTable, parsePlanetKit, terranPlan, type TerranPlan } from '../src/index';
+import { CHART_H, CHART_W, TERRAN_SUB, chartHeight, stripsAlong, wholeRoot } from '../src/planet-terran-plan';
 
 /** The terran kit's lists alone, as a kit with no drawing: enough to plan a world. */
 const KIT = parsePlanetKit(['kit 1 terran', ...TERRAN_TABLES].join('\n'));
@@ -26,7 +27,6 @@ describe('a living world\'s plan', () => {
   it('is the artist\'s own plan, seed for seed: the kit\'s generator recorded on its seeds, a rare landmark and a world with no polar ice among them', () => {
     const plans = (JSON.parse(readFileSync(new URL('../../../fixtures/art/planet-terran-plans-v1.json', import.meta.url), 'utf8')) as { plans: Record<string, Record<string, unknown>> }).plans;
     for (const seed of TERRAN_PLAN_SEEDS) expect(Object.keys(plans)).toContain(String(seed));
-    expect(Object.keys(plans).length).toBeGreaterThan(TERRAN_PLAN_SEEDS.length);
     let [rare, bare] = [0, 0];
     expect(Object.keys(plans).length).toBeGreaterThanOrEqual(TERRAN_PLAN_SEEDS.length + 4);
     for (const [seed, want] of Object.entries(plans)) {
@@ -118,7 +118,7 @@ describe('a living world\'s plan', () => {
     // Shores that cross the seam between the last column and the first are common, and join like any other.
     expect(seam).toBeGreaterThan(200);
   });
-  it('lays coast strips along each path, each an equal share of its length of 36 to 55 pixels, from three to six kinds of coast a world', () => {
+  it('lays coast strips along each path, each an equal share of its length of 36 to 55 pixels, of six kinds of coast a world at most', () => {
     const coasts = kitTable(KIT, 'coasts');
     for (const seed of SEEDS) {
       const plan = planOf(seed);
