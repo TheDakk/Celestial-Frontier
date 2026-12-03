@@ -264,6 +264,40 @@ describe('checkPack measures each pose against rest', () => {
     expect(new Set(under.undrawnParts.map((u) => `${u.eyes} of ${u.restEyes} eyes, ${u.drawn} of ${u.restDrawn} pixels`))).toEqual(new Set(['0 of 1 eyes, 3 of 16 pixels']));
   });
 
+  it('what an eye part draws beside its eye is no eye: a bill, a stripe behind the eye; a small far eye with no highlight is one', () => {
+    /** The test bird with these frames for its eye part (each 6 by 4 at most, on the head); `open` is shown in strike and `shut` in faint, where the part has them. */
+    const bird = (frames: Record<string, readonly string[]>): string => {
+      const part = Object.entries(frames).map(([name, rows]) => `frame ${name} anchor=3,1\n${rows.join('\n')}\n`).join('\n');
+      let text = planted('part avian/eyes/testbird/medium/v0\nframe rest anchor=0,1\n76\nde\n', `part avian/eyes/testbird/medium/v0\n${part}`, SPECIES);
+      if (frames['open'] !== undefined) text = planted('entry head 0 rest 2 0\npose recover\nentry torso 0 rest 0 0\nentry head 0 rest 1 -1', 'entry head 0 rest 2 0\nentry eyes 0 open 0 0\npose recover\nentry torso 0 rest 0 0\nentry head 0 rest 1 -1', text);
+      if (frames['shut'] !== undefined) text = planted('pose faint\nentry torso 0 rest 0 2\nentry head 0 rest 0 1', 'pose faint\nentry torso 0 rest 0 2\nentry head 0 rest 0 1\nentry eyes 0 shut 0 0', text);
+      return text;
+    };
+    const eyeLines = (r: PackReport): string[] => [
+      ...r.undrawnParts.map((u) => `undrawn ${u.pose}: ${u.eyes} of ${u.restEyes} eyes`),
+      ...r.missingLids.map((l) => `missing ${l.pose}: ${l.lids} lids for ${l.restEyes} eyes spread over ${l.restSide}`),
+      ...r.acrossLids.map((l) => `across ${l.pose}`),
+    ];
+    // the curlew's shape: at rest the eye and two pixels along the bill, in the iris values; in strike the eye alone. The eye is there in every pose.
+    const curlew = checkSpecies(bird({ rest: ['ed....', '.d....', '....5.', '.....5'], open: ['ed', '.d'] }));
+    expect(linesOf(curlew, 'error:')).toEqual([]);
+    expect(eyeLines(curlew)).toEqual([]);
+    // the heron's shape: at rest a stripe of five pixels in the eye's dark value and the eye of two with its highlight; one lid when faint
+    const heron = checkSpecies(bird({ rest: ['.d....', 'dddd..', '......', '....ed'], shut: ['......', '......', '......', '..9999'] }));
+    expect(linesOf(heron, 'error:')).toEqual([]);
+    expect(eyeLines(heron)).toEqual([]);
+    // two eyes under such a stripe and one lid: a lid is missing, for two eyes and not three, spread as the eyes are
+    const twoUnderStripe = checkSpecies(bird({ rest: ['.d....', 'dddd..', '......', 'ed..ed'], shut: ['......', '......', '......', '99....'] }));
+    expect(eyeLines(twoUnderStripe)).toEqual(['missing faint: 1 lids for 2 eyes spread over 6']);
+    // the kinkajou's shape: a far eye of one pixel, no highlight, beside a near eye of four. It is an eye: left out of strike, it is found
+    const farEye = checkSpecies(bird({ rest: ['d..dd', '...de'], open: ['...dd', '...de'] }));
+    expect(linesOf(farEye, 'error:')).toEqual([]);
+    expect(eyeLines(farEye)).toEqual(['undrawn strike: 1 of 2 eyes']);
+    // a part that draws no eye value at all (a pit, a blind eye) is counted by its pieces, as before
+    const pits = checkSpecies(bird({ rest: ['99..99', '99..99'], open: ['99....', '99....'] }));
+    expect(eyeLines(pits)).toEqual(['undrawn strike: 1 of 2 eyes']);
+  });
+
   it('a limb not drawn in a pose: a near leg whose strike or faint frame is one pixel, or empty, is found in that pose only', () => {
     const leg = 'quadruped/nearLimbs/leg/medium/v0';
     const stub = withFrame(leg, 'frame stub anchor=1,0\n.3..');

@@ -29,7 +29,7 @@ registerHooks({
   },
 });
 
-const { parseCatalogueText, fallbackKey, colourTable, EYE_COUNTS, LIMB_COUNTS, TIER_SIZE, LAYER_NAMES, MARK_SLOTS, IRIS_RAMP_COUNT, PATTERN_NAMES, SKIN_NAMES, PIXEL_BONE, PIXEL_CHARS, PIXEL_OUTLINE, BONE_RAMP } = await import('@cf/art-format');
+const { parseCatalogueText, fallbackKey, colourTable, EYE_COUNTS, LIMB_COUNTS, TIER_SIZE, LAYER_NAMES, MARK_SLOTS, IRIS_RAMP_COUNT, PATTERN_NAMES, SKIN_NAMES, PIXEL_BONE, PIXEL_CHARS, PIXEL_EYE, PIXEL_EYE_HIGHLIGHT, PIXEL_OUTLINE, BONE_RAMP } = await import('@cf/art-format');
 const { buildRecipe, lacksEssentialPart, buildSpeciesRecipe, speciesIrisRamp, speciesBoneRamp, boneRampOf, eyeHighlightOf, planSpeciesParts, limbKind, EYELESS_HEAD, BACK_KIND_BY_SKIN, bodyOf, routeBody, resolveBody, planBodyParts, eyeKind, OWN_FAMILY_BY_BODY, WING_KINDS } = await import('@cf/art-recipe');
 const { assemble, compose, frameNameFor, paintMarks, poseEntryFor } = await import('@cf/art-compose');
 const { guardianFor, makeGenome } = await import('@cf/domain-genome');
@@ -142,9 +142,9 @@ const SHUT_POSE = 'faint';
 const UNDRAWN_REST = 8;
 const UNDRAWN_SHARE = 4;
 /**
- * A piece of an eye part's frame is an eye when it has at least a quarter (EYE_SHARE) of the pixels of the largest piece
- * of the part's REST frame. The small far eye of a face turned away is one (one pixel beside a near eye of four: the
- * kinkajou's); a single pixel beside an eye of five or more is a glint or a stray pixel, and is none.
+ * A piece of an eye part's frame that can be an eye (eyePieces) is one when it has at least a quarter (EYE_SHARE) of the
+ * pixels of the largest such piece of the part's REST frame. The small far eye of a face turned away is one (one pixel
+ * beside a near eye of four: the kinkajou's); a single pixel beside an eye of five or more is a stray pixel, and is none.
  */
 const EYE_SHARE = 4;
 /** The fewest pixels of one value that make a lid mark (a one-pixel eye part's one pixel is its mark). */
@@ -213,7 +213,7 @@ export const COUNTED =
  */
 export const MEASURED =
   'Undrawn part: a leg, flipper, wing or sails part whose frame in a pose draws under a quarter of the pixels of its rest frame (rest drawing ' + UNDRAWN_REST + ' or more), ' +
-  'and an eye part that in a pose other than ' + SHUT_POSE + ' draws fewer eyes than at rest (an eye is a separate piece of the frame with at least a quarter of the pixels of the largest piece of the rest frame; smaller pieces are stray pixels, not counted). ' +
+  'and an eye part that in a pose other than ' + SHUT_POSE + ' draws fewer eyes than at rest (an eye is a separate piece of the frame with at least a quarter of the pixels of the largest eye of the rest frame; smaller pieces are stray pixels, not counted. Where a piece draws the dark of the eye, a piece without it is no eye, nor is one larger than the largest piece that holds the highlight: a bill, a speck or a stripe drawn in the eye part). ' +
   'Closed eye missing: in ' + SHUT_POSE + ', an eye part that draws fewer lid marks (pieces of ' + LID_MARK + ' pixels or more; of one, where its smallest eye at rest is one pixel) than it has eyes at rest. Closed eye across: the same, where one lid mark is as long as the eyes at rest are spread, less a pixel: ' +
   'one lid drawn across them, listed and not judged. Where on the head a lid lies is not measured: the head is redrawn in ' + SHUT_POSE + ', and nothing in a pack says where its eye was. ' +
   'Closed eye unseen: in ' + SHUT_POSE + ', an eye part none of whose marks (showing pixels of one value, joined, ' + LID_MARK + ' or more; where it shows none, each joined piece of its showing pixels, held to the least seen of its values) differs by ' + LID_CONTRAST + ' from the pixels round it: the CIELAB difference to the drawn pixels within ' + LID_REACH + ' of the mark, ' +
@@ -769,9 +769,25 @@ function sideOf(indexes, w) {
 }
 
 /**
+ * The pieces of an eye part's frame that can be eyes. An artist draws other things in an eye part: a row of pixels
+ * along a bill, specks of plumage, a stripe behind the eye. Where a piece of the frame draws the dark of the eye
+ * (PIXEL_EYE), only such pieces can be eyes (a frame with none is a pit or a blind eye, and every piece of it can); and
+ * where one of those holds the highlight, none larger than the largest that does: a far eye is drawn smaller than the
+ * near one and without its highlight, a larger piece without one is a marking in the eye's colour.
+ */
+function eyePieces(frame) {
+  const holds = (piece, value) => piece.some((i) => frame.pixels[i] === value);
+  const { pieces } = frameShape(frame);
+  const dark = pieces.filter((piece) => holds(piece, PIXEL_EYE));
+  if (dark.length === 0) return pieces;
+  const lit = Math.max(0, ...dark.filter((piece) => holds(piece, PIXEL_EYE_HIGHLIGHT)).map((piece) => piece.length));
+  return lit === 0 ? dark : dark.filter((piece) => piece.length <= lit);
+}
+
+/**
  * An eye part's frame in a pose against its rest frame, read once for each pair of frames. An eye is a piece of a frame
- * with at least a quarter of the pixels of the largest piece of the REST frame (EYE_SHARE): the one yardstick for both
- * frames. `restEyes` and `eyes`: the eyes the rest frame and this frame draw. `lids`: the lid marks this frame draws,
+ * that can be one (eyePieces) with at least a quarter of the pixels of the largest such piece of the REST frame
+ * (EYE_SHARE): the one yardstick for both frames. `restEyes` and `eyes`: the eyes the rest frame and this frame draw. `lids`: the lid marks this frame draws,
  * its pieces of LID_MARK pixels or more (or as many as the smallest eye at rest, when that is less: a lid is a line, and
  * has fewer pixels than the eye it closes). `restSide`: the longer side of the box round all the eyes at rest;
  * `lidSide`: that of the longest lid mark. `framePieces`: the separate pieces this frame draws, of any size.
@@ -782,13 +798,13 @@ function eyesAgainstRest(rest, frame) {
   if (known === undefined) { known = new WeakMap(); EYES_AGAINST_REST.set(frame, known); }
   let found = known.get(rest);
   if (found !== undefined) return found;
-  const largest = Math.max(0, ...frameShape(rest).pieces.map((piece) => piece.length));
+  const largest = Math.max(0, ...eyePieces(rest).map((piece) => piece.length));
   const isEye = (piece) => largest > 0 && piece.length * EYE_SHARE >= largest;
-  const restEyes = frameShape(rest).pieces.filter(isEye);
+  const restEyes = eyePieces(rest).filter(isEye);
   const lidLeast = Math.min(LID_MARK, ...restEyes.map((piece) => piece.length));
   const lids = frameShape(frame).pieces.filter((piece) => piece.length >= lidLeast);
   found = {
-    restEyes: restEyes.length, eyes: frameShape(frame).pieces.filter(isEye).length, lids: lids.length, framePieces: frameShape(frame).pieces.length,
+    restEyes: restEyes.length, eyes: eyePieces(frame).filter(isEye).length, lids: lids.length, framePieces: frameShape(frame).pieces.length,
     restSide: sideOf(restEyes.flat(), rest.w), lidSide: Math.max(0, ...lids.map((piece) => sideOf(piece, frame.w))),
   };
   known.set(rest, found);
