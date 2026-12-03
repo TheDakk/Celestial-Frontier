@@ -2,7 +2,7 @@
  * Composes a landing's scene from a kit, as an ordered list of steps from far to near. A step is a plane the kit
  * draws (one alternate by the world's seed, with its growth where the world has plant life), the water band's
  * reflection, or a named point where the game draws what the kit does not: the sky's bodies, what stands in the
- * middle distance, swimmers, a road, residents, plants, the weather, flyers, a weather event, a titan, the air. `flattenScene` plays the
+ * middle distance, swimmers, residents, a road, plants, the weather, flyers, a weather event, a titan, the air. `flattenScene` plays the
  * steps into one picture, for a still, a cache or a hash. Nothing is scaled. Whole-number arithmetic only.
  *
  * A scene's pixel values: 0 is nothing; 1 + 4 x ramp + shade is the kit's ramp of that number (its place in
@@ -23,11 +23,11 @@ export const MAX_STOOD = 1024;
 
 /**
  * The points of a scene where the game draws, in the order they come. After the ground they are in the legacy game's
- * own order (hdVista 12069 to 12619): creatures, plants, weather, flyers, the weather event, the titan, then the
- * frame, then the region's air over everything. `midground` is the kit's own depth, which the legacy game's single
+ * own order (hdVista 12069 to 12619): creatures, a settlement's road over them (12382), plants, weather, flyers, the
+ * weather event, the titan, then the frame, then the region's air over everything. `midground` is the kit's own depth, which the legacy game's single
  * painting did not have: a settlement, the far herd and a deck's storm spot stand on the middle layer, behind the near one.
  */
-export const INSERTION_POINTS = ['sky-bodies', 'midground', 'swimmers', 'road', 'residents', 'plants', 'weather', 'flyers', 'event', 'titan', 'air'] as const;
+export const INSERTION_POINTS = ['sky-bodies', 'midground', 'swimmers', 'residents', 'road', 'plants', 'weather', 'flyers', 'event', 'titan', 'air'] as const;
 export type InsertionPoint = (typeof INSERTION_POINTS)[number];
 /** The planes a kit draws, in the order they come. `ice` or `dry` comes in place of the reflection. */
 export type PlaneName = 'sky' | 'far' | 'middle' | 'near' | 'ice' | 'dry' | 'ground' | 'frame';
@@ -149,7 +149,7 @@ export function composeScene(kit: SceneKit, request: SceneRequest): ComposedScen
       steps.push({ kind: 'water', first: route.water.y0 - cut.y, last: route.water.y1 - cut.y, base: 1 + 4 * (rampNumber.get(route.water.ramp) ?? 0) });
     }
   }
-  steps.push(insert('swimmers'), base('ground'), insert('road'), insert('residents'), insert('plants'), insert('weather'), insert('flyers'), insert('event'), insert('titan'), base('frame'), insert('air'));
+  steps.push(insert('swimmers'), base('ground'), insert('residents'), insert('road'), insert('plants'), insert('weather'), insert('flyers'), insert('event'), insert('titan'), base('frame'), insert('air'));
 
   const shown = route.slots.filter((slot) => slot.x >= cut.x && slot.x < cut.x + w && slot.ground >= cut.y && slot.ground < cut.y + h)
     .map((slot) => ({ ...slot, x: slot.x - cut.x, ground: slot.ground - cut.y }));

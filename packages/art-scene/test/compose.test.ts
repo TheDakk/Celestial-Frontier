@@ -100,9 +100,9 @@ describe('the alternates a world shows', () => {
 
 describe('the steps of a scene', () => {
   it('are the planes far to near, with the reflection as its own step and a named point for everything the game draws', () => {
-    expect(INSERTION_POINTS).toEqual(['sky-bodies', 'midground', 'swimmers', 'road', 'residents', 'plants', 'weather', 'flyers', 'event', 'titan', 'air']);
+    expect(INSERTION_POINTS).toEqual(['sky-bodies', 'midground', 'swimmers', 'residents', 'road', 'plants', 'weather', 'flyers', 'event', 'titan', 'air']);
     // After the ground the points are in the legacy game's order; the region's air is over the frame, as there (12619).
-    const withWater = ['sky', '(sky-bodies)', 'far', 'middle', '(midground)', 'near', 'water', '(swimmers)', 'ground', '(road)', '(residents)', '(plants)', '(weather)', '(flyers)', '(event)', '(titan)', 'frame', '(air)'];
+    const withWater = ['sky', '(sky-bodies)', 'far', 'middle', '(midground)', 'near', 'water', '(swimmers)', 'ground', '(residents)', '(road)', '(plants)', '(weather)', '(flyers)', '(event)', '(titan)', 'frame', '(air)'];
     expect(order(composeScene(KIT, ask()))).toEqual(withWater);
     expect(order(composeScene(KIT, ask({ route: 'abyss' })))).toEqual(withWater.filter((name) => name !== 'water'));
     // Every point is in every scene, once.
@@ -147,6 +147,20 @@ describe('the steps of a scene', () => {
     const calls: string[] = [];
     flattenScene(scene, (name) => { calls.push(name); });
     expect(calls).toEqual([...INSERTION_POINTS]);
+  });
+
+  it('a settlement\'s road lies over a creature it crosses and under a plant, as in the legacy game', () => {
+    // The legacy game draws a settled world's creatures (12114, 12161, 12378), then the road (12382), then its plants (12470 to 12474).
+    const scene = composeScene(KIT, ask());
+    const drawnBy: Partial<Record<InsertionPoint, number>> = { residents: 1, road: 2, plants: 3 };
+    const seen = (points: readonly InsertionPoint[]): number => {
+      const picture = flattenScene(scene, (name, target) => { if (points.includes(name)) standPicture(target, block(3, 3, drawnBy[name]!), { x: 50, ground: 200 }, 0); });
+      return at(picture, 50, 199) - FLORA_BASE;
+    };
+    expect(seen(['residents'])).toBe(1);
+    expect(seen(['residents', 'road'])).toBe(2);
+    expect(seen(['road', 'plants'])).toBe(3);
+    expect(seen(['residents', 'road', 'plants'])).toBe(3);
   });
 
   it('the still of a scene is its planes laid one over another, and a layer drawn later is over one drawn earlier', () => {
