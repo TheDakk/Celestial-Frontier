@@ -423,6 +423,9 @@ describe('checkPack counts eyes and limbs in every pose', () => {
       // the template decides, not the family's name: the same drawing on a template whose bodies have limb parts is not counted
       const other = check(inFamily('earth-radial', ' template=quadruped'));
       expect([other.counted.silhouettes, tips(other)]).toEqual([0, []]);
+      // and so in the family of the generated urchins too: a species there on a template with limb parts is not counted
+      const limbed = check(planted('species testurchin radial medium legs=0 eyes=1 iris=1 tail=0 head=0', 'species testurchin radial medium legs=0 eyes=1 iris=1 tail=0 head=0 template=quadruped', armed));
+      expect([limbed.counted.silhouettes, tips(limbed)]).toEqual([0, []]);
     });
   });
 
@@ -481,6 +484,6 @@ describe('checkPack counts eyes and limbs in every pose', () => {
     expect(checkPack(SOUND, { countLevels: { coveredEye: 'error', coveredNearLimb: 'error', coveredLimb: 'error', mergedLimbs: 'error', fewerTips: 'error', sunkFeature: 'error' } }).ok).toBe(true);
     // a misspelt level or check is refused, never read as information
     expect(() => checkPack(SOUND, { countLevels: { coveredEye: 'eror' as 'error' } })).toThrow(new RangeError("countLevels: no level 'eror' for coveredEye (error, warning, info)"));
-    expect(() => checkPack(SOUND, { countLevels: { coveredEyes: 'error' } as Record<string, 'error'> })).toThrow(/^countLevels: no counting check 'coveredEyes' \(coveredEye, coveredNearLimb, coveredLimb, mergedLimbs, fewerTips, sunkFeature, undrawnLimbSpecies, undrawnLimbGenerated, undrawnEyeSpecies, undrawnEyeGenerated, lidMissingSpecies, lidMissingGenerated, lidAcrossSpecies, lidAcrossGenerated, lidUnseenSpecies, lidUnseenGenerated, poseSpursSpecies, poseSpursGenerated\)$/);
+    expect(() => checkPack(SOUND, { countLevels: { coveredEyes: 'error' } as Record<string, 'error'> })).toThrow(/^countLevels: no counting check 'coveredEyes' \(coveredEye, coveredNearLimb, coveredLimb, mergedLimbs, fewerTips, sunkFeature, undrawnLimbSpecies, undrawnLimbGenerated, undrawnEyeSpecies, undrawnEyeGenerated, lidMissingSpecies, lidMissingGenerated, lidAcrossSpecies, lidAcrossGenerated, lidUnseenSpecies, lidUnseenGenerated, poseSpursSpecies\)$/);
   });
 });

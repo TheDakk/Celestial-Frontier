@@ -136,8 +136,9 @@ const TIP_SHORT = 2 / 3;
 const SHUT_POSE = 'faint';
 /**
  * A limb is not drawn in a pose when its frame there draws fewer than a quarter (UNDRAWN_SHARE) of the pixels its rest
- * frame draws, and rest draws UNDRAWN_REST or more: a frame left empty, or a pixel or two where rest has a leg. A limb
- * folded, turned or foreshortened keeps far more than that: the smallest share among the accepted species is 38 in 100.
+ * frame draws, rest draws UNDRAWN_REST or more, and what it draws is shorter than a limb must show to be counted (the
+ * least length, LIMB_REACH at its tier, or half the rest frame's length where that is less): a frame left empty, or a
+ * pixel or two where rest has a leg. A limb folded under the body keeps few of its pixels and is still as long as a limb.
  */
 const UNDRAWN_REST = 8;
 const UNDRAWN_SHARE = 4;
@@ -213,13 +214,13 @@ export const COUNTED =
  * Each compares a pose with rest, or the finished picture with itself, on the pictures the counting checks count.
  */
 export const MEASURED =
-  'Undrawn part: a leg, flipper, wing or sails part whose frame in a pose draws under a quarter of the pixels of its rest frame (rest drawing ' + UNDRAWN_REST + ' or more), ' +
+  'Undrawn part: a leg, flipper, wing or sails part whose frame in a pose draws under a quarter of the pixels of its rest frame (rest drawing ' + UNDRAWN_REST + ' or more) and is shorter than a limb must show (' + LIMB_REACH + ' pixels times its tier\'s scale, or half the length of its rest frame where that is less), ' +
   'and an eye part that in a pose other than ' + SHUT_POSE + ' draws fewer eyes than at rest (an eye is a separate piece of the frame with at least a quarter of the pixels of the largest eye of the rest frame; smaller pieces are stray pixels, not counted. Where a piece draws the dark of the eye, a piece without it is no eye, nor is one larger than the largest piece that holds the highlight: a bill, a speck or a stripe drawn in the eye part). ' +
   'Closed eye missing: in ' + SHUT_POSE + ', an eye part that draws fewer lid marks (pieces of ' + LID_MARK + ' pixels or more; of one, where its smallest eye at rest is one pixel) than it has eyes at rest. Closed eye across: the same, where one lid mark is as long as the eyes at rest are spread, less a pixel: ' +
   'one lid drawn across them, listed and not judged. Where on the head a lid lies is not measured: the head is redrawn in ' + SHUT_POSE + ', and nothing in a pack says where its eye was. ' +
   'Closed eye unseen: in ' + SHUT_POSE + ', an eye part none of whose marks (showing pixels of one value, joined, ' + LID_MARK + ' or more; where it shows none, each joined piece of its showing pixels, held to the least seen of its values) differs by ' + LID_CONTRAST + ' from the pixels round it: the CIELAB difference to the drawn pixels within ' + LID_REACH + ' of the mark, ' +
   'taken a quarter of the way up from the least. The clearest mark decides, so a patch of face redrawn in the eye part can pass for a lid. A named species is measured in its own colours; a generated creature, whose colours are its genes\', only for a mark of the very same pixel value as those pixels. ' +
-  'Pose spurs: single pixels standing out of the outline of the finished picture (a pixel joined by one side to a flat run of three, or a pixel on such a one-wide pixel), on any part but a limb or an eye; a pose is listed when it shows ' + SPUR_EXCESS + ' or more above rest\'s count. ' +
+  'Pose spurs: single pixels standing out of the outline of the finished picture (a pixel joined by one side to a flat run of three, or a pixel on such a one-wide pixel), on any part but a limb or an eye, of a named species (a generated creature is not measured); a pose is listed when it shows ' + SPUR_EXCESS + ' or more above rest\'s count. ' +
   'A body that draws its limbs inside its torso frame (a crab, an octopus, an urchin, a jelly) has no limb part, so an undrawn limb cannot be measured on it.';
 
 /** The slots whose missing part is information: a back part, a head feature, a wing (or sails), a body feature. */
@@ -706,9 +707,10 @@ const STANDING_POSES = ['rest', 'approach', 'windup', 'strike', 'recover'];
 const LEVELS = ['error', 'warning', 'info'];
 /**
  * The level of each counting check's findings in the report: `error` fails the pack, `warning` and `info` never do.
- * coveredNearLimb is the one error: a near leg or flipper, or any wing or sails, with no piece long enough showing while
+ * coveredNearLimb is an error: a near leg or flipper, or any wing or sails, with no piece long enough showing while
  * the creature stands (STANDING_POSES). Nothing covers a near limb but the head or a wing, so it is always a fault, and
- * no accepted pack has one. Every other finding is information today: the accepted packs have findings of each, so an
+ * no accepted pack has one. An undrawn limb is an error too, of a named species or a generated creature: a limb left
+ * out of a pose. Every other finding is information today: the accepted packs have findings of each, so an
  * error or a warning would stop every art run. A level is raised here, by the owner's word, once the packs are clean of
  * that finding. checkPack's `countLevels` option sets a level for one call.
  * coveredLimb is every covered limb that is not a coveredNearLimb: a far leg in any pose, any limb when hit or faint.
@@ -716,10 +718,10 @@ const LEVELS = ['error', 'warning', 'info'];
 export const COUNT_LEVELS = Object.freeze({
   coveredEye: 'info', coveredNearLimb: 'error', coveredLimb: 'info', mergedLimbs: 'info', fewerTips: 'info', sunkFeature: 'info',
   // the pose measures (MEASURED), each with a level for the named species and one for the generated creatures (an
-  // undrawn part also for a limb and for an eye): every one is information until the owner raises it
-  undrawnLimbSpecies: 'info', undrawnLimbGenerated: 'info', undrawnEyeSpecies: 'info', undrawnEyeGenerated: 'info',
+  // undrawn part also for a limb and for an eye; pose spurs are measured on named species only)
+  undrawnLimbSpecies: 'error', undrawnLimbGenerated: 'error', undrawnEyeSpecies: 'info', undrawnEyeGenerated: 'info',
   lidMissingSpecies: 'info', lidMissingGenerated: 'info', lidAcrossSpecies: 'info', lidAcrossGenerated: 'info',
-  lidUnseenSpecies: 'info', lidUnseenGenerated: 'info', poseSpursSpecies: 'info', poseSpursGenerated: 'info',
+  lidUnseenSpecies: 'info', lidUnseenGenerated: 'info', poseSpursSpecies: 'info',
 });
 /** Which of the two covered-limb checks a covered limb is a finding of. */
 const coveredLimbCheck = (found) => (found.slot !== 'farLimbs' && STANDING_POSES.includes(found.pose) ? 'coveredNearLimb' : 'coveredLimb');
@@ -727,7 +729,9 @@ const coveredLimbCheck = (found) => (found.slot !== 'farLimbs' && STANDING_POSES
 const measureCheck = (measure) => (found) => `${measure}${found.genome.species === undefined ? 'Generated' : 'Species'}`;
 /** Which of the four undrawn-part checks an undrawn part is a finding of: a limb's or an eye's, of a species or generated. */
 const undrawnCheck = (found) => measureCheck(found.slot === 'eyes' ? 'undrawnEye' : 'undrawnLimb')(found);
-const [lidMissingCheck, lidAcrossCheck, lidUnseenCheck, poseSpursCheck] = ['lidMissing', 'lidAcross', 'lidUnseen', 'poseSpurs'].map(measureCheck);
+const [lidMissingCheck, lidAcrossCheck, lidUnseenCheck] = ['lidMissing', 'lidAcross', 'lidUnseen'].map(measureCheck);
+/** Pose spurs are measured on named species only: every finding is of the one check. */
+const poseSpursCheck = () => 'poseSpursSpecies';
 
 /**
  * What the counting checks need of a frame, read once a frame: `span`, the longer side of the box round its drawn pixels
@@ -977,7 +981,7 @@ function landedAt(recipe, k, pose, catalogue, cache, frame) {
  * `shown`. `cache` is numberedCopy's; the place a frame of several pieces lands is read once for each head, torso, pose
  * and shift (landedAt).
  * Against rest (the pose measures, MEASURED), for an eye and a limb whose part holds the frame it shows at rest:
- * `restDrawn`, the pixels that frame draws. An eye also has `shut` (the pose is SHUT_POSE), `eyes` and `restEyes`, `lids`,
+ * `restDrawn`, the pixels that frame draws (a limb also `restSpan`, the longer side of the box round them). An eye also has `shut` (the pose is SHUT_POSE), `eyes` and `restEyes`, `lids`,
  * `lidSide`, `restSide` and `framePieces` (eyesAgainstRest), and in SHUT_POSE with `finished`, `lid`: how clearly its closed eye shows
  * (lidContrast, by `differ`: how two pixel values of the finished picture differ; valuesDiffer when not given).
  */
@@ -1000,6 +1004,7 @@ export function partViews(recipe, pose, catalogue, top, bottom, finished, cache 
     const rest = kind === 3 ? undefined : frameShownIn(part, rp, recipe, 'rest', catalogue).frame;
     if (rest !== undefined) {
       view.restDrawn = drawnIn(rest);
+      if (kind === 2) view.restSpan = frameShape(rest).span;
       if (kind === 1) Object.assign(view, { shut: pose === SHUT_POSE, ...eyesAgainstRest(rest, frame) });
     }
     if (kind === 1 && pose === SHUT_POSE && finished !== undefined) view.own = [];
@@ -1103,7 +1108,8 @@ export function partViews(recipe, pose, catalogue, top, bottom, finished, cache 
  * in one colour): all the way along it there is no gap and no shade between them, so the two read as one thicker limb.
  * A pair is listed once, under the limb with the shorter piece.
  * And the pose measures (MEASURED), for the views that carry a rest frame (partViews):
- * `undrawn`: each limb whose frame draws under a quarter of its rest frame's pixels (UNDRAWN_SHARE, UNDRAWN_REST), and
+ * `undrawn`: each limb whose frame draws under a quarter of its rest frame's pixels (UNDRAWN_SHARE, UNDRAWN_REST) and is
+ * shorter than a limb must show (the least length, or half its rest frame's where that is less), and
  * each eye part that, in a pose its eyes are open in, draws fewer eyes than at rest.
  * `lidMissing` and `lidAcross`: each eye part that when shut draws fewer lid marks than it has eyes at rest; it is
  * `lidAcross` when its longest lid mark is as long as the eyes at rest are spread, less a pixel (one lid across them).
@@ -1136,7 +1142,7 @@ export function countFindings(views, tier) {
       continue;
     }
     if (!LIMB_SLOTS.includes(v.slot)) continue;
-    if (v.restDrawn !== undefined && v.restDrawn >= UNDRAWN_REST && v.drawn * UNDRAWN_SHARE < v.restDrawn) {
+    if (v.restDrawn !== undefined && v.restDrawn >= UNDRAWN_REST && v.drawn * UNDRAWN_SHARE < v.restDrawn && v.span < Math.min(least, Math.ceil(v.restSpan / 2))) {
       found.undrawn.push({ slot: v.slot, index: v.index, partId: v.partId, frame: v.frame, drawn: v.drawn, restDrawn: v.restDrawn });
     }
     if (covered(v)) {
@@ -1833,9 +1839,9 @@ export function checkPack(text, options = {}) {
       const tipsByPose = new Map();
       /** For each head feature and back part (by its place in the recipe), the pixels it stands out by (partViews), by pose. */
       const clearByPose = new Map();
-      /** The outline spurs of each pose's finished picture, on every part but a limb or an eye. */
+      /** The outline spurs of each pose's finished picture, on every part but a limb or an eye: of a named species only. */
       const spursByPose = new Map();
-      const spurParts = recipe.parts.map((rp) => !LIMB_SLOTS.includes(rp.slot) && rp.slot !== 'eyes');
+      const spurParts = genome.species === undefined ? null : recipe.parts.map((rp) => !LIMB_SLOTS.includes(rp.slot) && rp.slot !== 'eyes');
       // A named species is one fixed look: its closed eye is measured in its own colours. A generated creature's are its genes'.
       const differ = genome.species === undefined ? valuesDiffer : speciesDiffer(recipe, catalogue);
       const least = LIMB_REACH * TIER_SCALE[recipe.tier];
@@ -1857,7 +1863,7 @@ export function checkPack(text, options = {}) {
           for (const l of found.lidMissing) missingLids.push({ ...where, ...l });
           for (const l of found.lidAcross) acrossLids.push({ ...where, ...l });
           for (const l of found.lidUnseen) unseenLids.push({ ...where, ...l });
-          spursByPose.set(pose, outlineSpurs(top, out.buffer.pixels, (label) => label < LABEL_BASE || spurParts[label - LABEL_BASE] !== false));
+          if (spurParts !== null) spursByPose.set(pose, outlineSpurs(top, out.buffer.pixels, (label) => label < LABEL_BASE || spurParts[label - LABEL_BASE] !== false));
           counted.pictures++;
           for (const v of views) {
             if (v.slot === 'eyes') counted.eyes += v.pieces.length;

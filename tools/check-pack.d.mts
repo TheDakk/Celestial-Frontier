@@ -82,7 +82,7 @@ export interface SunkFeature extends CheckedCreature {
   stands: number;
   rest: number;
 }
-/** A limb or an eye a pose does not draw: a limb whose frame draws under a quarter of its rest frame's pixels, or an eye part that in an open-eyed pose draws fewer eyes than at rest. */
+/** A limb or an eye a pose does not draw: a limb whose frame draws under a quarter of its rest frame's pixels and is shorter than a limb must show, or an eye part that in an open-eyed pose draws fewer eyes than at rest. */
 export interface UndrawnPart extends CheckedCreature {
   slot: string;
   index: number;
@@ -121,7 +121,7 @@ export interface UnseenLid extends CheckedCreature {
   contrast: number;
   needed: number;
 }
-/** A pose whose finished picture shows SPUR_EXCESS or more single-pixel outline spurs above rest's count (outlineSpurs, limbs and eyes left out). */
+/** A pose of a named species whose finished picture shows SPUR_EXCESS or more single-pixel outline spurs above rest's count (outlineSpurs, limbs and eyes left out). */
 export interface PoseSpurs extends CheckedCreature {
   spurs: number;
   rest: number;
@@ -145,8 +145,9 @@ export interface PartView {
   touch?: Map<number, number>;
   /** An eye: each separate piece of its frame. */
   pieces?: { drawn: number; shown: number }[];
-  /** An eye or a limb whose part holds a rest frame: the pixels that frame draws. */
+  /** An eye or a limb whose part holds a rest frame: the pixels that frame draws; a limb also the longer side of the box round them. */
   restDrawn?: number | undefined;
+  restSpan?: number | undefined;
   /** An eye, against its rest frame: whether the pose is the one its eyes are shut in; the eyes this frame and the rest frame draw; the lid marks this frame draws; the longer side of the longest lid mark and of the box round the eyes at rest. */
   shut?: boolean;
   eyes?: number;
@@ -271,7 +272,7 @@ export const LIMB_REACH: number;
 /** A counting check, and the level its findings are reported at: `error` fails the pack, `warning` and `info` never do. coveredNearLimb: a near limb or a wing covered in rest, approach, windup, strike or recover; coveredLimb: every other covered limb. */
 export type CountCheck = 'coveredEye' | 'coveredNearLimb' | 'coveredLimb' | 'mergedLimbs' | 'fewerTips' | 'sunkFeature'
   | 'undrawnLimbSpecies' | 'undrawnLimbGenerated' | 'undrawnEyeSpecies' | 'undrawnEyeGenerated' | 'lidMissingSpecies' | 'lidMissingGenerated'
-  | 'lidAcrossSpecies' | 'lidAcrossGenerated' | 'lidUnseenSpecies' | 'lidUnseenGenerated' | 'poseSpursSpecies' | 'poseSpursGenerated';
+  | 'lidAcrossSpecies' | 'lidAcrossGenerated' | 'lidUnseenSpecies' | 'lidUnseenGenerated' | 'poseSpursSpecies';
 export type CountLevel = 'error' | 'warning' | 'info';
 /** The level of each counting check's findings. */
 export const COUNT_LEVELS: Readonly<Record<CountCheck, CountLevel>>;
