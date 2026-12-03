@@ -214,12 +214,15 @@ check('8. the terran maps against the kit\'s own painter', () => {
 });
 
 check('9. the two-pixel rule and the flicker on the terran maps', () => {
-  let left = 0;
+  let all = 0;
   for (const [name, { maps }] of terranMapsOf) {
+    // Counted a world: a fault names only the seed and width whose own maps hold it.
+    let left = 0;
     for (const layer of [maps.surface, maps.clouds]) left += art.thinPixels(layer, maps.w, maps.h, true) + art.loneRuns(layer, maps.w, maps.h) + art.loneRises(layer, maps.w, maps.h);
     if (left > 0) fault(`terran seed and width ${name}: the finished maps hold ${left} thin pixels or one-pixel runs`);
+    all += left;
   }
-  say(`   thin pixels and one-pixel runs in the ${2 * terranMapsOf.size} finished maps: ${left}`);
+  say(`   thin pixels and one-pixel runs in the ${2 * terranMapsOf.size} finished maps: ${all}`);
   for (const [side, width] of [[65, 192], [129, 384]]) {
     let flickers = 0;
     for (const [seed, tilt, lag] of [[1, 0, 0], [1, 14, 8], [2, -67, 8], [3, 23, 3], [4, 0, 8]]) {
