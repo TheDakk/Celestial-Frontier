@@ -154,8 +154,8 @@ const LID_REACH = 2;
 /**
  * The least difference that lets a lid be seen at real size: the CIELAB difference (the 1976 one: the distance between
  * two colours in L*a*b*) between a lid mark's colour and the colour a quarter of the way up the differences to every
- * drawn pixel within LID_REACH of it. Fitted to the reviewers' verdicts on 101 faint poses (the reviews of the Earth
- * species of 2026-11-26 and 27): at 32, 83 of them are told as the reviewers told them.
+ * drawn pixel within LID_REACH of it. Fitted to reviewers' verdicts on 101 faint poses of named species: at 32, 82 of
+ * them are told as the reviewers told them.
  */
 export const LID_CONTRAST = 32;
 /** The difference given to two pixels of different values where the colours are not known (a generated creature), and to a mark with nothing round it: seen. */

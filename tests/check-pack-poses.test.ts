@@ -397,6 +397,11 @@ describe('checkPack measures each pose against rest', () => {
     expect(linesOf(close, 'info: closed eye unseen avian/eyes/testbird/medium/v0 (eye 0) on avian/testbird/medium in 1 creature poses (poses: faint), e.g. species testbird pose faint: its clearest mark differs by ')).toHaveLength(1);
     // the same lid, the same pixel value, in a near-black: seen
     expect(unseen(checkSpecies(shut('99', '201 201 201 201')))).toEqual([]);
+    // a lid of the head's own lightness in another hue (an orange of the blue's L*): a difference of colour is seen as one of light and dark is
+    expect(unseen(checkSpecies(shut('99', '203 203 203 203', 'colour 203 c75d20\n')))).toEqual([]);
+    // each side of the least contrast: a darker blue 31.8 from the head's is unseen, one 32.3 from it is seen
+    expect(unseen(checkSpecies(shut('99', '204 204 204 204', 'colour 204 204477\n'))).map((l) => `${l.contrast} of ${l.needed}`)).toEqual(['31 of 32']);
+    expect(unseen(checkSpecies(shut('99', '204 204 204 204', 'colour 204 1f4275\n')))).toEqual([]);
     // a lid of two pixels in two shades. Both near-black on the blue head: seen
     expect(unseen(checkSpecies(shut('9a', '201 202 202 202', 'colour 202 181820\n')))).toEqual([]);
     // one pixel near-black, the other a hair off the head's blue: half a lid, found, with what was measured
@@ -429,6 +434,28 @@ describe('checkPack measures each pose against rest', () => {
     const both = checkPack(planted('pose strike contact=82,26\nentry torso 0 rest 1 0', 'pose strike contact=82,26\nentry torso 0 bristled 1 0', withFrame(STURDY_TORSO, bristled(SPUR_EXCESS), crown)));
     expect(posesOf(both.poseSpurs)).toEqual(['strike']);
     expect(Math.min(...both.poseSpurs.map((s) => s.rest))).toBeGreaterThanOrEqual(SPUR_EXCESS);
+  });
+
+  it('pose spurs are counted on the body, not on an eye part, and only against a rest pose', () => {
+    // five single pixels standing out of the test bird's head in strike: three on its right side, two under it
+    const stalks = (value: string): string[] => ['.........', '........x', '.........', '........x', '.........', '........x', '.........', '....x.x..'].map((row) => row.replaceAll('x', value));
+    const inStrikeOfBird = (entry: string, text: string): string => planted('entry head 0 rest 2 0\npose recover\nentry torso 0 rest 0 0\nentry head 0 rest 1 -1', `${entry}\npose recover\nentry torso 0 rest 0 0\nentry head 0 rest 1 -1`, text);
+    const spurs = (r: PackReport): string[] => r.poseSpurs.map((s) => `${s.scaffold} ${s.pose}: ${s.spurs - s.rest} more than rest`);
+    // drawn by the head they are the head's spurs
+    const head = stalks('6').map((row, y) => (y < 7 ? `66666666${row.slice(8)}` : row));
+    const stalkedHead = inStrikeOfBird('entry head 0 stalked 2 0', planted('part avian/head/testbird/medium/v0\n', `part avian/head/testbird/medium/v0\nframe stalked anchor=0,3 attach=eye0:4,2,feature:3,-1\n${head.join('\n')}\n`, SPECIES));
+    const onHead = checkSpecies(stalkedHead);
+    expect(linesOf(onHead, 'error:')).toEqual([]);
+    expect(spurs(onHead)).toEqual(['avian/testbird/medium strike: 5 more than rest']);
+    // the same five pixels drawn by the eye part (eye stalks, lashes) are the eye's own: not counted
+    const eyeRows = stalks('d').map((row, y) => (y === 1 ? `....76${row.slice(6)}` : y === 2 ? `....de${row.slice(6)}` : row));
+    const onEye = checkSpecies(inStrikeOfBird('entry head 0 rest 2 0\nentry eyes 0 stalked 0 0', planted('part avian/eyes/testbird/medium/v0\n', `part avian/eyes/testbird/medium/v0\nframe stalked anchor=4,2\n${eyeRows.join('\n')}\n`, SPECIES)));
+    expect(linesOf(onEye, 'error:')).toEqual([]);
+    expect(spurs(onEye)).toEqual([]);
+    // a scaffold with no rest pose has nothing to hold a pose against: its missing pose is the fault, and no pose is listed for spurs
+    const noRest = checkSpecies(planted('scaffold avian/testbird/medium origin=28,22\npose rest\nentry torso 0 rest 0 0\n', 'scaffold avian/testbird/medium origin=28,22\n', stalkedHead));
+    expect(linesOf(noRest, 'error:')).toEqual(['error: scaffold avian/testbird/medium: missing pose rest (species testbird, template biped-bird, needs rest, approach, windup, strike, recover, hit, faint)']);
+    expect(spurs(noRest)).toEqual([]);
   });
 
   it('every pose measure is information: none fails a pack; each has a level of its own for a limb and an eye, a named species and a generated creature', () => {
