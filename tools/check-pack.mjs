@@ -216,8 +216,8 @@ export const MEASURED =
   'and an eye part that in a pose other than ' + SHUT_POSE + ' draws fewer eyes than at rest (an eye is a separate piece of the frame with at least a quarter of the pixels of the largest piece of the rest frame; smaller pieces are stray pixels, not counted). ' +
   'Closed eye missing: in ' + SHUT_POSE + ', an eye part that draws fewer lid marks (pieces of ' + LID_MARK + ' pixels or more; of one, where its smallest eye at rest is one pixel) than it has eyes at rest. Closed eye across: the same, where one lid mark is as long as the eyes at rest are spread, less a pixel: ' +
   'one lid drawn across them, listed and not judged. Where on the head a lid lies is not measured: the head is redrawn in ' + SHUT_POSE + ', and nothing in a pack says where its eye was. ' +
-  'Closed eye unseen: in ' + SHUT_POSE + ', an eye part none of whose marks (showing pixels of one value, joined, ' + LID_MARK + ' or more) differs by ' + LID_CONTRAST + ' from the pixels round it: the CIELAB difference to the drawn pixels within ' + LID_REACH + ' of the mark, ' +
-  'taken a quarter of the way up from the least. A named species is measured in its own colours; a generated creature, whose colours are its genes\', only for a mark of the very same pixel value as those pixels. ' +
+  'Closed eye unseen: in ' + SHUT_POSE + ', an eye part none of whose marks (showing pixels of one value, joined, ' + LID_MARK + ' or more; where it shows none, each joined piece of its showing pixels, held to the least seen of its values) differs by ' + LID_CONTRAST + ' from the pixels round it: the CIELAB difference to the drawn pixels within ' + LID_REACH + ' of the mark, ' +
+  'taken a quarter of the way up from the least. The clearest mark decides, so a patch of face redrawn in the eye part can pass for a lid. A named species is measured in its own colours; a generated creature, whose colours are its genes\', only for a mark of the very same pixel value as those pixels. ' +
   'Pose spurs: single pixels standing out of the outline of the finished picture (a pixel joined by one side to a flat run of three, or a pixel on such a one-wide pixel), on any part but a limb or an eye; a pose is listed when it shows ' + SPUR_EXCESS + ' or more above rest\'s count. ' +
   'A body that draws its limbs inside its torso frame (a crab, an octopus, an urchin, a jelly) has no limb part, so an undrawn limb cannot be measured on it.';
 
@@ -823,30 +823,41 @@ const valuesDiffer = (a, b) => (a === b ? 0 : LID_FAR);
  * How clearly a closed eye shows: the best of its marks. `own` are the pixel indexes of the picture that are the eye
  * part's, `finished` the finished picture's pixels, `differ` how two of its pixel values differ. A mark is a group of
  * the part's showing pixels of one value, joined side to side or corner to corner, LID_MARK or more of them (a part
- * showing fewer has its one group). A mark's contrast is its difference to the drawn pixels within LID_REACH of it that
- * are not its own (the outline and the part's other pixels among them), a quarter of the way up from the least: a lid
- * may run into a dark stripe at one end and be seen, and one whose colour is all round it is not. 0 when nothing shows.
+ * showing fewer has its one group). A part that shows no such mark (a lid of two pixels in two shades, a pixel here and
+ * one there) has each joined piece of its showing pixels for a mark, whatever its values and its size. A mark's contrast
+ * is its difference to the drawn pixels within LID_REACH of it that are not its own (the outline and the part's other
+ * pixels among them), a quarter of the way up from the least: a lid may run into a dark stripe at one end and be seen,
+ * and one whose colour is all round it is not. A mark of several values is seen as its least seen value is: a lid half
+ * in the face's own tone reads as half a lid. 0 when nothing shows.
  */
 export function lidContrast(own, w, h, finished, differ) {
   const part = new Set(own);
-  const done = new Set();
-  let best = 0;
-  for (const start of own) {
-    if (done.has(start)) continue;
-    const value = finished[start];
-    const mark = [start];
-    done.add(start);
-    for (let q = 0; q < mark.length; q++) {
-      const i = mark[q];
-      const x = i % w;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        const j = i + dy * w + dx;
-        if (x + dx < 0 || x + dx >= w || j < 0 || j >= w * h || done.has(j) || !part.has(j) || finished[j] !== value) continue;
-        done.add(j);
-        mark.push(j);
+  /** The part's showing pixels in joined groups: each of one value, or of any. */
+  const groups = (oneValue) => {
+    const done = new Set();
+    const found = [];
+    for (const start of own) {
+      if (done.has(start)) continue;
+      const group = [start];
+      done.add(start);
+      for (let q = 0; q < group.length; q++) {
+        const i = group[q];
+        const x = i % w;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const j = i + dy * w + dx;
+          if (x + dx < 0 || x + dx >= w || j < 0 || j >= w * h || done.has(j) || !part.has(j) || (oneValue && finished[j] !== finished[start])) continue;
+          done.add(j);
+          group.push(j);
+        }
       }
+      found.push(group);
     }
-    if (mark.length < Math.min(LID_MARK, own.length)) continue;
+    return found;
+  };
+  let marks = groups(true).filter((mark) => mark.length >= Math.min(LID_MARK, own.length));
+  if (marks.length === 0) marks = groups(false);
+  let best = 0;
+  for (const mark of marks) {
     const mine = new Set(mark);
     const round = new Set();
     for (const i of mark) {
@@ -859,8 +870,11 @@ export function lidContrast(own, w, h, finished, differ) {
         }
       }
     }
-    const differences = [...round].map((j) => differ(value, finished[j])).sort((a, b) => a - b);
-    best = Math.max(best, differences.length === 0 ? LID_FAR : differences[differences.length >> 2]);
+    const seen = [...new Set(mark.map((i) => finished[i]))].map((value) => {
+      const differences = [...round].map((j) => differ(value, finished[j])).sort((a, b) => a - b);
+      return differences.length === 0 ? LID_FAR : differences[differences.length >> 2];
+    });
+    best = Math.max(best, Math.min(...seen));
   }
   return best;
 }

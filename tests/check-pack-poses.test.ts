@@ -152,12 +152,12 @@ describe('lidContrast: how clearly a closed eye shows in the finished picture', 
     expect(lidContrast(own, 9, 5, field({ ...lid, ...same(9) }), differ)).toBe(0);
   });
 
-  it('takes the clearest mark, counts a mark of 2 pixels or more only, and never an empty pixel', () => {
+  it('takes the clearest mark, a mark of 2 pixels of one value before any other, and never an empty pixel', () => {
     // two marks: one of value 2 (difference 10), one of value 7 (difference 60), apart
     const own = [at(1, 1), at(2, 1), at(6, 3), at(7, 3)];
     expect(lidContrast(own, 9, 5, field({ [own[0]!]: 2, [own[1]!]: 2, [own[2]!]: 7, [own[3]!]: 7 }), differ)).toBe(60);
-    // the same four pixels each of a value of its own: no mark of two pixels, so nothing to see
-    expect(lidContrast(own, 9, 5, field({ [own[0]!]: 2, [own[1]!]: 3, [own[2]!]: 7, [own[3]!]: 8 }), differ)).toBe(0);
+    // a mark of two pixels of one value beside a single pixel that differs more: the single pixel is no mark
+    expect(lidContrast([at(1, 1), at(2, 1), at(7, 3)], 9, 5, field({ [at(1, 1)]: 2, [at(2, 1)]: 2, [at(7, 3)]: 9 }), differ)).toBe(10);
     // a part that shows one pixel has that pixel for its mark
     expect(lidContrast([at(4, 2)], 9, 5, field({ [at(4, 2)]: 4 }), differ)).toBe(30);
     // pixels joined at a corner are one mark
@@ -169,6 +169,24 @@ describe('lidContrast: how clearly a closed eye shows in the finished picture', 
     const edge = field({ [at(3, 2)]: 5, [at(4, 2)]: 5 }); for (let x = 0; x < 9; x++) { edge[at(x, 0)] = 0; edge[at(x, 1)] = 0; }
     expect(lidContrast([at(3, 2), at(4, 2)], 9, 5, edge, (a, b) => (b === 0 ? 0 : differ(a, b)))).toBe(40);
     expect(lidContrast([], 9, 5, field({}), differ)).toBe(0);
+  });
+
+  it('a lid drawn in two shades is measured, not given 0: dark on a pale face it is seen, and it is seen as its least seen shade is', () => {
+    const lid = [at(3, 2), at(4, 2)];
+    // two near-blacks (values 8 and 9) on the pale field: each differs from every pixel round the lid
+    expect(lidContrast(lid, 9, 5, field({ [lid[0]!]: 8, [lid[1]!]: 9 }), differ)).toBe(70);
+    // the two pixels are one lid: neither is counted among the pixels round the other
+    const ringed = new Uint8Array(45); ringed[lid[0]!] = 8; ringed[lid[1]!] = 9;
+    expect(lidContrast(lid, 9, 5, ringed, differ)).toBeGreaterThanOrEqual(LID_CONTRAST);
+    // one shade the face's own: half the lid cannot be told from the face, and the lid is as unseen as that half
+    expect(lidContrast(lid, 9, 5, field({ [lid[0]!]: 1, [lid[1]!]: 9 }), differ)).toBe(0);
+    expect(lidContrast(lid, 9, 5, field({ [lid[0]!]: 3, [lid[1]!]: 9 }), differ)).toBe(20);
+    // three shades in a row, and four pixels each of its own value in two pieces: the clearer piece decides
+    expect(lidContrast([at(3, 2), at(4, 2), at(5, 2)], 9, 5, field({ [at(3, 2)]: 6, [at(4, 2)]: 4, [at(5, 2)]: 9 }), differ)).toBe(30);
+    const own = [at(1, 1), at(2, 1), at(6, 3), at(7, 3)];
+    expect(lidContrast(own, 9, 5, field({ [own[0]!]: 2, [own[1]!]: 3, [own[2]!]: 7, [own[3]!]: 8 }), differ)).toBe(60);
+    // two pixels of one value drawn apart (two one-pixel lids): each is a mark
+    expect(lidContrast([at(2, 2), at(6, 2)], 9, 5, field({ [at(2, 2)]: 5, [at(6, 2)]: 5 }), differ)).toBe(40);
   });
 });
 
@@ -327,17 +345,23 @@ describe('checkPack measures each pose against rest', () => {
 
   it('a closed eye unseen, named species: measured in the species\' own colours, a lid close to the face is found and a dark one is not', () => {
     // the test bird's head is value 6 of its accent ramp (palette colour 6, 3a7bd9). It gets a closed frame, shown when faint.
-    const shut = (lidValue: string, under: string): string => planted('pose faint\nentry torso 0 rest 0 2\nentry head 0 rest 0 1', 'pose faint\nentry torso 0 rest 0 2\nentry head 0 rest 0 1\nentry eyes 0 shut 0 0',
-      planted('part avian/eyes/testbird/medium/v0\n', `part avian/eyes/testbird/medium/v0\nframe shut anchor=0,1\n..\n${lidValue.repeat(2)}\n`,
-        planted('ramp testbird-under 9 10 11 12', `colour 200 3a7bd8\ncolour 201 101018\nramp testbird-under ${under}`, SPECIES)));
+    const shut = (lid: string, under: string, colours = ''): string => planted('pose faint\nentry torso 0 rest 0 2\nentry head 0 rest 0 1', 'pose faint\nentry torso 0 rest 0 2\nentry head 0 rest 0 1\nentry eyes 0 shut 0 0',
+      planted('part avian/eyes/testbird/medium/v0\n', `part avian/eyes/testbird/medium/v0\nframe shut anchor=0,1\n..\n${lid}\n`,
+        planted('ramp testbird-under 9 10 11 12', `colour 200 3a7bd8\ncolour 201 101018\n${colours}ramp testbird-under ${under}`, SPECIES)));
     const bird = (r: PackReport) => r.unseenLids.filter((l) => l.genome['species'] === 'testbird');
     // the lid in a blue a hair off the head's
-    const close = checkSpecies(shut('9', '200 200 200 200'));
+    const close = checkSpecies(shut('99', '200 200 200 200'));
     expect(bird(close).map((l) => `${l.partId} ${l.pose}`)).toEqual(['avian/eyes/testbird/medium/v0 faint']);
     expect(bird(close)[0]!.contrast).toBeLessThan(5);
     expect(linesOf(close, 'info: closed eye unseen avian/eyes/testbird/medium/v0 (eye 0) on avian/testbird/medium in 1 creature poses (poses: faint), e.g. species testbird pose faint: its clearest mark differs by ')).toHaveLength(1);
     // the same lid, the same pixel value, in a near-black: seen
-    expect(bird(checkSpecies(shut('9', '201 201 201 201')))).toEqual([]);
+    expect(bird(checkSpecies(shut('99', '201 201 201 201')))).toEqual([]);
+    // a lid of two pixels in two shades. Both near-black on the blue head: seen
+    expect(bird(checkSpecies(shut('9a', '201 202 202 202', 'colour 202 181820\n')))).toEqual([]);
+    // one pixel near-black, the other a hair off the head's blue: half a lid, found, with what was measured
+    const half = checkSpecies(shut('9a', '201 200 200 200'));
+    expect(bird(half).map((l) => `${l.partId} ${l.pose}`)).toEqual(['avian/eyes/testbird/medium/v0 faint']);
+    expect(bird(half)[0]!.contrast).toBeLessThan(5);
   });
 
   it('pose spurs: five bristles on the back in strike that rest has not are found; four are not, nor bristles that rest has too', () => {
