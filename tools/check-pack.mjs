@@ -714,11 +714,19 @@ const LEVELS = ['error', 'warning', 'info'];
  */
 export const COUNT_LEVELS = Object.freeze({
   coveredEye: 'info', coveredNearLimb: 'error', coveredLimb: 'info', mergedLimbs: 'info', fewerTips: 'info', sunkFeature: 'info',
-  // the pose measures (MEASURED): every one is information until the owner raises it
-  undrawnPart: 'info', lidMissing: 'info', lidAcross: 'info', lidUnseen: 'info', poseSpurs: 'info',
+  // the pose measures (MEASURED), each with a level for the named species and one for the generated creatures (an
+  // undrawn part also for a limb and for an eye): every one is information until the owner raises it
+  undrawnLimbSpecies: 'info', undrawnLimbGenerated: 'info', undrawnEyeSpecies: 'info', undrawnEyeGenerated: 'info',
+  lidMissingSpecies: 'info', lidMissingGenerated: 'info', lidAcrossSpecies: 'info', lidAcrossGenerated: 'info',
+  lidUnseenSpecies: 'info', lidUnseenGenerated: 'info', poseSpursSpecies: 'info', poseSpursGenerated: 'info',
 });
 /** Which of the two covered-limb checks a covered limb is a finding of. */
 const coveredLimbCheck = (found) => (found.slot !== 'farLimbs' && STANDING_POSES.includes(found.pose) ? 'coveredNearLimb' : 'coveredLimb');
+/** Which check a finding of a pose measure is a finding of: the measure's for a named species, or for a generated creature. */
+const measureCheck = (measure) => (found) => `${measure}${found.genome.species === undefined ? 'Generated' : 'Species'}`;
+/** Which of the four undrawn-part checks an undrawn part is a finding of: a limb's or an eye's, of a species or generated. */
+const undrawnCheck = (found) => measureCheck(found.slot === 'eyes' ? 'undrawnEye' : 'undrawnLimb')(found);
+const [lidMissingCheck, lidAcrossCheck, lidUnseenCheck, poseSpursCheck] = ['lidMissing', 'lidAcross', 'lidUnseen', 'poseSpurs'].map(measureCheck);
 
 /**
  * What the counting checks need of a frame, read once a frame: `span`, the longer side of the box round its drawn pixels
@@ -2107,12 +2115,12 @@ export function checkPack(text, options = {}) {
   if (!IRIS_RAMPS.some((name) => Object.hasOwn(catalogue.palette.ramps, name))) {
     info.push(`palette has no iris ramps (iris0 to iris${IRIS_RAMP_COUNT - 1}): eyes show no iris colour`);
   }
-  const counts = {
-    coveredEye: coveredEyes, coveredNearLimb: coveredLimbs.filter((l) => coveredLimbCheck(l) === 'coveredNearLimb'),
-    coveredLimb: coveredLimbs.filter((l) => coveredLimbCheck(l) === 'coveredLimb'), mergedLimbs, fewerTips, sunkFeature: sunkFeatures,
-    undrawnPart: undrawnParts, lidMissing: missingLids, lidAcross: acrossLids, lidUnseen: unseenLids, poseSpurs,
-  };
-  const countsOk = Object.keys(COUNT_LEVELS).every((check) => countLevels[check] !== 'error' || counts[check].length === 0);
+  // Each list of findings with the check each of its findings is of: none may be of a check whose level is error.
+  const counts = [
+    [coveredEyes, () => 'coveredEye'], [coveredLimbs, coveredLimbCheck], [mergedLimbs, () => 'mergedLimbs'], [fewerTips, () => 'fewerTips'], [sunkFeatures, () => 'sunkFeature'],
+    [undrawnParts, undrawnCheck], [missingLids, lidMissingCheck], [acrossLids, lidAcrossCheck], [unseenLids, lidUnseenCheck], [poseSpurs, poseSpursCheck],
+  ];
+  const countsOk = counts.every(([list, check]) => list.every((found) => countLevels[check(found)] !== 'error'));
   const ok = gaps.every((g) => !g.error) && edge.length === 0 && detached.length === 0 && hidden.length === 0 && countsOk && structure.length === 0 && unreachable.length === 0 && failures.length === 0;
   const partial = skipped.length === 0 ? null : skipped;
   return { ok, parseError: null, summary, sampled: SAMPLED, partial, composed, variants, gaps, edge, detached, hidden, coveredEyes, coveredLimbs, mergedLimbs, fewerTips, sunkFeatures, counted, undrawnParts, missingLids, acrossLids, unseenLids, poseSpurs, countLevels, structure, unreachable, failures, neck, info, coverage: coverageOf(catalogue, options.coverage ?? COVERAGE_SEEDS) };
@@ -2201,26 +2209,27 @@ export function formatReport(report) {
     const first = items[0];
     lines.push(`${levels.sunkFeature}: sunk feature ${key} ${posesIn(items)}, e.g. ${example(first)}: stands out by ${first.stands} pixels, ${first.rest} at rest, needs half of that`);
   }
-  // The pose measures (MEASURED), each at its own level, one line per part and scaffold, the poses named.
+  // The pose measures (MEASURED), each at its own level (a scaffold is a named species' or generated, so every finding of
+  // a line is of one check), one line per part and scaffold, the poses named.
   lines.push(`measured: found ${report.undrawnParts.length} undrawn parts, ${report.missingLids.length} closed eyes missing, ${report.acrossLids.length} closed eyes across, ${report.unseenLids.length} closed eyes unseen, ${report.poseSpurs.length} poses with spurs. Measured: ${MEASURED}`);
   for (const [key, items] of group(report.undrawnParts, (d) => [`${d.slot} ${d.index} (${d.partId}) on ${d.scaffold}`])) {
     const first = items[0];
     const eyes = first.restEyes === undefined ? '' : `${first.eyes} of the ${first.restEyes} eyes it draws at rest, `;
-    lines.push(`${levels.undrawnPart}: undrawn part ${key} ${posesIn(items)}, e.g. ${example(first)}: frame ${first.frame} draws ${eyes}${first.drawn} pixels, ${first.restDrawn} at rest`);
+    lines.push(`${levels[undrawnCheck(first)]}: undrawn part ${key} ${posesIn(items)}, e.g. ${example(first)}: frame ${first.frame} draws ${eyes}${first.drawn} pixels, ${first.restDrawn} at rest`);
   }
-  for (const [check, name, list] of [['lidMissing', 'missing', report.missingLids], ['lidAcross', 'across', report.acrossLids]]) {
+  for (const [check, name, list] of [[lidMissingCheck, 'missing', report.missingLids], [lidAcrossCheck, 'across', report.acrossLids]]) {
     for (const [key, items] of group(list, (d) => [`${d.partId} (eye ${d.index}) on ${d.scaffold}`])) {
       const first = items[0];
-      lines.push(`${levels[check]}: closed eye ${name} ${key} ${posesIn(items)}, e.g. ${example(first)}: frame ${first.frame} draws ${first.lids} lid marks (${first.drawn} pixels in ${first.framePieces} pieces) for the ${first.restEyes} eyes it draws at rest, the longest ${first.lidSide} pixels long, the eyes spread over ${first.restSide}`);
+      lines.push(`${levels[check(first)]}: closed eye ${name} ${key} ${posesIn(items)}, e.g. ${example(first)}: frame ${first.frame} draws ${first.lids} lid marks (${first.drawn} pixels in ${first.framePieces} pieces) for the ${first.restEyes} eyes it draws at rest, the longest ${first.lidSide} pixels long, the eyes spread over ${first.restSide}`);
     }
   }
   for (const [key, items] of group(report.unseenLids, (d) => [`${d.partId} (eye ${d.index}) on ${d.scaffold}`])) {
     const first = items[0];
-    lines.push(`${levels.lidUnseen}: closed eye unseen ${key} ${posesIn(items)}, e.g. ${example(first)}: its clearest mark differs by ${first.contrast} from the pixels round it, needs ${first.needed}`);
+    lines.push(`${levels[lidUnseenCheck(first)]}: closed eye unseen ${key} ${posesIn(items)}, e.g. ${example(first)}: its clearest mark differs by ${first.contrast} from the pixels round it, needs ${first.needed}`);
   }
   for (const [scaffold, items] of group(report.poseSpurs, (d) => [d.scaffold])) {
     const first = items.reduce((most, d) => (d.spurs - d.rest > most.spurs - most.rest ? d : most));
-    lines.push(`${levels.poseSpurs}: pose spurs on ${scaffold} ${posesIn(items)}, e.g. ${example(first)}: ${first.spurs} single pixels stand out of its outline, ${first.rest} at rest`);
+    lines.push(`${levels[poseSpursCheck(first)]}: pose spurs on ${scaffold} ${posesIn(items)}, e.g. ${example(first)}: ${first.spurs} single pixels stand out of its outline, ${first.rest} at rest`);
   }
   for (const p of report.structure) lines.push(`error: ${p}`);
   for (const p of report.unreachable) lines.push(`error: ${p}`);

@@ -45,6 +45,25 @@ const inFaint = (entry: string, text = SOUND): string => planted('pose faint\nen
 /** The counts pack with one more frame in a part. */
 const withFrame = (partId: string, frame: string, text = SOUND): string => planted(`part ${partId}\n`, `part ${partId}\n${frame}\n`, text);
 
+/** The test bird (the placeholder species pack) with these frames for its eye part (each 6 by 4 at most, on the head); `open` is shown in strike and `shut` in faint, where the part has them. */
+  const bird = (frames: Record<string, readonly string[]>): string => {
+    const part = Object.entries(frames).map(([name, rows]) => `frame ${name} anchor=3,1\n${rows.join('\n')}\n`).join('\n');
+    let text = planted('part avian/eyes/testbird/medium/v0\nframe rest anchor=0,1\n76\nde\n', `part avian/eyes/testbird/medium/v0\n${part}`, SPECIES);
+    if (frames['open'] !== undefined) text = planted('entry head 0 rest 2 0\npose recover\nentry torso 0 rest 0 0\nentry head 0 rest 1 -1', 'entry head 0 rest 2 0\nentry eyes 0 open 0 0\npose recover\nentry torso 0 rest 0 0\nentry head 0 rest 1 -1', text);
+    if (frames['shut'] !== undefined) text = planted('pose faint\nentry torso 0 rest 0 2\nentry head 0 rest 0 1', 'pose faint\nentry torso 0 rest 0 2\nentry head 0 rest 0 1\nentry eyes 0 shut 0 0', text);
+    return text;
+  };
+/** The test bird with a closed frame of one row, shown when faint, its underside ramp given: the head is value 6 of its accent ramp (palette colour 6, 3a7bd9). */
+  const shut = (lid: string, under: string, colours = ''): string => planted('pose faint\nentry torso 0 rest 0 2\nentry head 0 rest 0 1', 'pose faint\nentry torso 0 rest 0 2\nentry head 0 rest 0 1\nentry eyes 0 shut 0 0',
+    planted('part avian/eyes/testbird/medium/v0\n', `part avian/eyes/testbird/medium/v0\nframe shut anchor=0,1\n..\n${lid}\n`,
+      planted('ramp testbird-under 9 10 11 12', `colour 200 3a7bd8\ncolour 201 101018\n${colours}ramp testbird-under ${under}`, SPECIES)));
+/** The counts pack with `n` bristles on the sturdy back in strike, which rest has not. */
+  const attach = (dy: number): string => `attach=head:31,${1 + dy},tail:1,${1 + dy},back:16,${-1 + dy},${[1, 9, 17, 25].map((x, i) => `far${i}:${x},${9 + dy}`).join(',')},${[5, 13, 21, 29].map((x, i) => `near${i}:${x},${9 + dy}`).join(',')}`;
+  const body = [...Array.from({ length: 9 }, () => '2'.repeat(33)), '1'.repeat(33)].join('\n');
+  const bristled = (n: number): string => `frame bristled anchor=0,1 ${attach(1)}\n${Array.from({ length: 33 }, (_, x) => (x % 2 === 1 && x < 2 * n ? '2' : '.')).join('')}\n${body}`;
+  const STURDY_TORSO = 'quadruped/torso/sturdy/medium/v0';
+  const striking = (n: number): string => planted('pose strike contact=82,26\nentry torso 0 rest 1 0', 'pose strike contact=82,26\nentry torso 0 bristled 1 0', withFrame(STURDY_TORSO, bristled(n)));
+
 /** A sturdy creature of a pack, and its pictures in a pose: the label picture, the same stacked in reverse, the finished picture. */
 function creature(text: string, genes: { limbs?: number; eyes?: number } = {}): { catalogue: Catalogue; recipe: Recipe; cache: Map<string, Part>; pictures: (pose: string, recipe?: Recipe) => { top: { w: number; h: number; pixels: Uint8Array }; bottom: Uint8Array; finished: Uint8Array } } {
   const catalogue = parseCatalogueText(text);
@@ -265,14 +284,6 @@ describe('checkPack measures each pose against rest', () => {
   });
 
   it('what an eye part draws beside its eye is no eye: a bill, a stripe behind the eye; a small far eye with no highlight is one', () => {
-    /** The test bird with these frames for its eye part (each 6 by 4 at most, on the head); `open` is shown in strike and `shut` in faint, where the part has them. */
-    const bird = (frames: Record<string, readonly string[]>): string => {
-      const part = Object.entries(frames).map(([name, rows]) => `frame ${name} anchor=3,1\n${rows.join('\n')}\n`).join('\n');
-      let text = planted('part avian/eyes/testbird/medium/v0\nframe rest anchor=0,1\n76\nde\n', `part avian/eyes/testbird/medium/v0\n${part}`, SPECIES);
-      if (frames['open'] !== undefined) text = planted('entry head 0 rest 2 0\npose recover\nentry torso 0 rest 0 0\nentry head 0 rest 1 -1', 'entry head 0 rest 2 0\nentry eyes 0 open 0 0\npose recover\nentry torso 0 rest 0 0\nentry head 0 rest 1 -1', text);
-      if (frames['shut'] !== undefined) text = planted('pose faint\nentry torso 0 rest 0 2\nentry head 0 rest 0 1', 'pose faint\nentry torso 0 rest 0 2\nentry head 0 rest 0 1\nentry eyes 0 shut 0 0', text);
-      return text;
-    };
     const eyeLines = (r: PackReport): string[] => [
       ...r.undrawnParts.map((u) => `undrawn ${u.pose}: ${u.eyes} of ${u.restEyes} eyes`),
       ...r.missingLids.map((l) => `missing ${l.pose}: ${l.lids} lids for ${l.restEyes} eyes spread over ${l.restSide}`),
@@ -378,32 +389,23 @@ describe('checkPack measures each pose against rest', () => {
   });
 
   it('a closed eye unseen, named species: measured in the species\' own colours, a lid close to the face is found and a dark one is not', () => {
-    // the test bird's head is value 6 of its accent ramp (palette colour 6, 3a7bd9). It gets a closed frame, shown when faint.
-    const shut = (lid: string, under: string, colours = ''): string => planted('pose faint\nentry torso 0 rest 0 2\nentry head 0 rest 0 1', 'pose faint\nentry torso 0 rest 0 2\nentry head 0 rest 0 1\nentry eyes 0 shut 0 0',
-      planted('part avian/eyes/testbird/medium/v0\n', `part avian/eyes/testbird/medium/v0\nframe shut anchor=0,1\n..\n${lid}\n`,
-        planted('ramp testbird-under 9 10 11 12', `colour 200 3a7bd8\ncolour 201 101018\n${colours}ramp testbird-under ${under}`, SPECIES)));
-    const bird = (r: PackReport) => r.unseenLids.filter((l) => l.genome['species'] === 'testbird');
+    const unseen = (r: PackReport) => r.unseenLids.filter((l) => l.genome['species'] === 'testbird');
     // the lid in a blue a hair off the head's
     const close = checkSpecies(shut('99', '200 200 200 200'));
-    expect(bird(close).map((l) => `${l.partId} ${l.pose}`)).toEqual(['avian/eyes/testbird/medium/v0 faint']);
-    expect(bird(close)[0]!.contrast).toBeLessThan(5);
+    expect(unseen(close).map((l) => `${l.partId} ${l.pose}`)).toEqual(['avian/eyes/testbird/medium/v0 faint']);
+    expect(unseen(close)[0]!.contrast).toBeLessThan(5);
     expect(linesOf(close, 'info: closed eye unseen avian/eyes/testbird/medium/v0 (eye 0) on avian/testbird/medium in 1 creature poses (poses: faint), e.g. species testbird pose faint: its clearest mark differs by ')).toHaveLength(1);
     // the same lid, the same pixel value, in a near-black: seen
-    expect(bird(checkSpecies(shut('99', '201 201 201 201')))).toEqual([]);
+    expect(unseen(checkSpecies(shut('99', '201 201 201 201')))).toEqual([]);
     // a lid of two pixels in two shades. Both near-black on the blue head: seen
-    expect(bird(checkSpecies(shut('9a', '201 202 202 202', 'colour 202 181820\n')))).toEqual([]);
+    expect(unseen(checkSpecies(shut('9a', '201 202 202 202', 'colour 202 181820\n')))).toEqual([]);
     // one pixel near-black, the other a hair off the head's blue: half a lid, found, with what was measured
     const half = checkSpecies(shut('9a', '201 200 200 200'));
-    expect(bird(half).map((l) => `${l.partId} ${l.pose}`)).toEqual(['avian/eyes/testbird/medium/v0 faint']);
-    expect(bird(half)[0]!.contrast).toBeLessThan(5);
+    expect(unseen(half).map((l) => `${l.partId} ${l.pose}`)).toEqual(['avian/eyes/testbird/medium/v0 faint']);
+    expect(unseen(half)[0]!.contrast).toBeLessThan(5);
   });
 
   it('pose spurs: five bristles on the back in strike that rest has not are found; four are not, nor bristles that rest has too', () => {
-    const attach = (dy: number): string => `attach=head:31,${1 + dy},tail:1,${1 + dy},back:16,${-1 + dy},${[1, 9, 17, 25].map((x, i) => `far${i}:${x},${9 + dy}`).join(',')},${[5, 13, 21, 29].map((x, i) => `near${i}:${x},${9 + dy}`).join(',')}`;
-    const body = [...Array.from({ length: 9 }, () => '2'.repeat(33)), '1'.repeat(33)].join('\n');
-    const bristled = (n: number): string => `frame bristled anchor=0,1 ${attach(1)}\n${Array.from({ length: 33 }, (_, x) => (x % 2 === 1 && x < 2 * n ? '2' : '.')).join('')}\n${body}`;
-    const torso = 'quadruped/torso/sturdy/medium/v0';
-    const striking = (n: number): string => planted('pose strike contact=82,26\nentry torso 0 rest 1 0', 'pose strike contact=82,26\nentry torso 0 bristled 1 0', withFrame(torso, bristled(n)));
     const r = checkPack(striking(SPUR_EXCESS));
     expect(linesOf(r, 'error:')).toEqual([]);
     expect(found(r)).toEqual({ ...NOTHING, spurs: r.poseSpurs.length });
@@ -424,30 +426,67 @@ describe('checkPack measures each pose against rest', () => {
     expect(linesOf(honest, 'error:')).toEqual([]);
     expect(found(honest)).toEqual(NOTHING);
     // and the strike's five more on the back are still found on such a creature
-    const both = checkPack(planted('pose strike contact=82,26\nentry torso 0 rest 1 0', 'pose strike contact=82,26\nentry torso 0 bristled 1 0', withFrame(torso, bristled(SPUR_EXCESS), crown)));
+    const both = checkPack(planted('pose strike contact=82,26\nentry torso 0 rest 1 0', 'pose strike contact=82,26\nentry torso 0 bristled 1 0', withFrame(STURDY_TORSO, bristled(SPUR_EXCESS), crown)));
     expect(posesOf(both.poseSpurs)).toEqual(['strike']);
     expect(Math.min(...both.poseSpurs.map((s) => s.rest))).toBeGreaterThanOrEqual(SPUR_EXCESS);
   });
 
-  it('every pose measure is information: none fails a pack; raised for one call, each fails it or warns', () => {
-    const faults: Record<string, string> = {
-      undrawnPart: inStrike('entry nearLimbs 0 stub 0 0', withFrame('quadruped/nearLimbs/leg/medium/v0', 'frame stub anchor=1,0\n.3..')),
-      lidMissing: withTwoEyes(twoEyes(['.........', '.........', 'dddd.....', '.........'])),
-      lidAcross: withTwoEyes(twoEyes(['.........', '.........', 'ddddddddd', '.........'])),
-    };
-    for (const [check, text] of Object.entries(faults)) {
-      const asWritten = checkPack(text);
-      expect(asWritten.ok, check).toBe(true);
-      expect(formatReport(asWritten).split('\n')[0], check).toBe('check-pack: OK');
-      expect(linesOf(asWritten, 'warning:'), check).toEqual([]);
-      const raised = checkPack(text, { countLevels: { [check]: 'error' } });
-      expect(raised.ok, check).toBe(false);
-      expect(linesOf(raised, 'error: ').length, check).toBeGreaterThan(0);
-      const warned = checkPack(text, { countLevels: { [check]: 'warning' } });
-      expect(warned.ok, check).toBe(true);
-      expect(linesOf(warned, 'warning: ').length, check).toBeGreaterThan(0);
+  it('every pose measure is information: none fails a pack; each has a level of its own for a limb and an eye, a named species and a generated creature', () => {
+    // one planted fault for every level key of the pose measures: a generated creature of the counts pack, or the test bird
+    const dot = 'frame dot anchor=0,0\nd...\n....';
+    // the sturdy head in value 3 with the two rows a lid is drawn on in value 6: a lid of value 3 changes the picture there, and nothing tells it from the rows beside it
+    const striped = (text: string): string => planted(Array.from({ length: 10 }, () => '6'.repeat(21)).join('\n'), Array.from({ length: 10 }, (_, y) => (y === 3 || y === 8 ? '6' : '3').repeat(21)).join('\n'), text);
+    const lidOf3 = (text: string): string => { const from = 'frame closed anchor=0,0\n....\n....\ndddd\n....'; expect(text.split(from)).toHaveLength(3); return text.replaceAll(from, from.replace('dddd', '3333')); };
+    const birdTorso = Array.from({ length: 12 }, (_, y) => (y < 6 ? '3' : y < 11 ? '2' : 'a').repeat(20)).join('\n');
+    const birdBristles = planted('entry torso 0 rest 1 0\nentry head 0 rest 2 0\npose recover\nentry torso 0 rest 0 0\nentry head 0 rest 1 -1', 'entry torso 0 bristled 1 0\nentry head 0 rest 2 0\npose recover\nentry torso 0 rest 0 0\nentry head 0 rest 1 -1',
+      planted('part avian/torso/testbird/medium/v0\n', `part avian/torso/testbird/medium/v0\nframe bristled anchor=0,0 attach=head:17,2,tail:2,4,wing:9,3,far0:8,12,near0:11,12\n${birdTorso}\n.a.a.a........a.a.a.\n`, SPECIES));
+    const birdStub = planted('entry head 0 rest 2 0\npose recover\nentry torso 0 rest 0 0\nentry head 0 rest 1 -1', 'entry head 0 rest 2 0\nentry nearLimbs 0 stub 0 0\npose recover\nentry torso 0 rest 0 0\nentry head 0 rest 1 -1',
+      planted('part avian/nearLimbs/hind-testbird/medium/v0\n', 'part avian/nearLimbs/hind-testbird/medium/v0\nframe stub anchor=0,0\na.\n', SPECIES));
+    const faults: Record<string, { line: string; report: (levels?: Record<string, 'error' | 'warning'>) => PackReport }> = {};
+    const generated = (check: string, line: string, text: string): void => { faults[check] = { line, report: (countLevels = {}) => checkPack(text, { countLevels }) }; };
+    const species = (check: string, line: string, text: string): void => { faults[check] = { line, report: (countLevels = {}) => checkPack(text, { sample: () => false, coverage: { first: 1, last: 1 }, countLevels }) }; };
+    generated('undrawnLimbGenerated', 'undrawn part nearLimbs', inStrike('entry nearLimbs 0 stub 0 0', withFrame('quadruped/nearLimbs/leg/medium/v0', 'frame stub anchor=1,0\n.3..')));
+    generated('undrawnEyeGenerated', 'undrawn part eyes', inStrike('entry eyes 0 dot 0 0', withFrame('quadruped/eyes/eye/medium/v0', dot, withFrame('quadruped/eyes/pit/medium/v0', dot))));
+    generated('lidMissingGenerated', 'closed eye missing', withTwoEyes(twoEyes(['.........', '.........', 'dddd.....', '.........'])));
+    generated('lidAcrossGenerated', 'closed eye across', withTwoEyes(twoEyes(['.........', '.........', 'ddddddddd', '.........'])));
+    generated('lidUnseenGenerated', 'closed eye unseen', lidOf3(striped(SOUND)));
+    generated('poseSpursGenerated', 'pose spurs', striking(SPUR_EXCESS));
+    species('undrawnLimbSpecies', 'undrawn part nearLimbs', birdStub);
+    species('undrawnEyeSpecies', 'undrawn part eyes', bird({ rest: ['d..dd', '...de'], open: ['...dd', '...de'] }));
+    species('lidMissingSpecies', 'closed eye missing', bird({ rest: ['ed..ed'], shut: ['99....'] }));
+    species('lidAcrossSpecies', 'closed eye across', bird({ rest: ['ed..ed'], shut: ['999999'] }));
+    species('lidUnseenSpecies', 'closed eye unseen', shut('99', '200 200 200 200'));
+    species('poseSpursSpecies', 'pose spurs', birdBristles);
+    // every level key of the pose measures has its fault here: a key added without one fails this line
+    const keys = Object.keys(checkPack(SOUND).countLevels).filter((check) => /Species$|Generated$/.test(check));
+    expect(Object.keys(faults).sort()).toEqual([...keys].sort());
+    expect(keys).toHaveLength(12);
+    for (const [check, { line, report }] of Object.entries(faults)) {
+      /** The verdict on the report's first line: OK or FAIL. */
+      const first = (r: PackReport): string => formatReport(r).split('\n')[0]!.split(' ')[1]!;
+      const measured = (r: PackReport, level: string): number => linesOf(r, `${level}: ${line} `).length;
+      const asWritten = report();
+      expect(linesOf(asWritten, 'error:'), check).toEqual([]);
+      expect([asWritten.ok, first(asWritten), measured(asWritten, 'warning')], check).toEqual([true, 'OK', 0]);
+      expect(measured(asWritten, 'info'), check).toBeGreaterThan(0);
+      // raised to an error it fails the pack, and its lines say so
+      const raised = report({ [check]: 'error' });
+      expect([raised.ok, first(raised), measured(raised, 'info')], check).toEqual([false, 'FAIL', 0]);
+      expect(linesOf(raised, 'error:').length, check).toBe(measured(raised, 'error'));
+      expect(measured(raised, 'error'), check).toBe(measured(asWritten, 'info'));
+      // raised to a warning it passes, and its lines say so
+      const warned = report({ [check]: 'warning' });
+      expect([warned.ok, first(warned), measured(warned, 'info')], check).toEqual([true, 'OK', 0]);
+      expect(measured(warned, 'warning'), check).toBe(measured(asWritten, 'info'));
+      // every other key raised to an error at once leaves it as it was: the level is this key's alone
+      const others = report(Object.fromEntries(keys.filter((other) => other !== check).map((other) => [other, 'error' as const])));
+      expect([measured(others, 'info'), measured(others, 'error')], check).toEqual([measured(asWritten, 'info'), 0]);
+      // (the urchin and the snail of the species pack have closed eyes of their own that are unseen: those lines are the other key's)
+      expect(others.ok, check).toBe(linesOf(others, 'error:').length === 0);
+      expect(linesOf(others, 'error:').every((l) => l.startsWith('error: closed eye unseen ') && check !== 'lidUnseenSpecies' && check.endsWith('Species')), check).toBe(true);
     }
-    expect(checkPack(SOUND, { countLevels: { undrawnPart: 'error', lidMissing: 'error', lidAcross: 'error', lidUnseen: 'error', poseSpurs: 'error' } }).ok).toBe(true);
+    const all = Object.fromEntries(keys.map((check) => [check, 'error' as const]));
+    expect(checkPack(SOUND, { countLevels: all }).ok).toBe(true);
   });
 });
 

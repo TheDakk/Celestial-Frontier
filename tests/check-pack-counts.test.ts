@@ -457,6 +457,6 @@ describe('checkPack counts eyes and limbs in every pose', () => {
     expect(checkPack(SOUND, { countLevels: { coveredEye: 'error', coveredNearLimb: 'error', coveredLimb: 'error', mergedLimbs: 'error', fewerTips: 'error', sunkFeature: 'error' } }).ok).toBe(true);
     // a misspelt level or check is refused, never read as information
     expect(() => checkPack(SOUND, { countLevels: { coveredEye: 'eror' as 'error' } })).toThrow(new RangeError("countLevels: no level 'eror' for coveredEye (error, warning, info)"));
-    expect(() => checkPack(SOUND, { countLevels: { coveredEyes: 'error' } as Record<string, 'error'> })).toThrow(/^countLevels: no counting check 'coveredEyes' \(coveredEye, coveredNearLimb, coveredLimb, mergedLimbs, fewerTips, sunkFeature, undrawnPart, lidMissing, lidAcross, lidUnseen, poseSpurs\)$/);
+    expect(() => checkPack(SOUND, { countLevels: { coveredEyes: 'error' } as Record<string, 'error'> })).toThrow(/^countLevels: no counting check 'coveredEyes' \(coveredEye, coveredNearLimb, coveredLimb, mergedLimbs, fewerTips, sunkFeature, undrawnLimbSpecies, undrawnLimbGenerated, undrawnEyeSpecies, undrawnEyeGenerated, lidMissingSpecies, lidMissingGenerated, lidAcrossSpecies, lidAcrossGenerated, lidUnseenSpecies, lidUnseenGenerated, poseSpursSpecies, poseSpursGenerated\)$/);
   });
 });

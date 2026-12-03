@@ -270,7 +270,8 @@ export const HIDDEN_MIN: number;
 export const LIMB_REACH: number;
 /** A counting check, and the level its findings are reported at: `error` fails the pack, `warning` and `info` never do. coveredNearLimb: a near limb or a wing covered in rest, approach, windup, strike or recover; coveredLimb: every other covered limb. */
 export type CountCheck = 'coveredEye' | 'coveredNearLimb' | 'coveredLimb' | 'mergedLimbs' | 'fewerTips' | 'sunkFeature'
-  | 'undrawnPart' | 'lidMissing' | 'lidAcross' | 'lidUnseen' | 'poseSpurs';
+  | 'undrawnLimbSpecies' | 'undrawnLimbGenerated' | 'undrawnEyeSpecies' | 'undrawnEyeGenerated' | 'lidMissingSpecies' | 'lidMissingGenerated'
+  | 'lidAcrossSpecies' | 'lidAcrossGenerated' | 'lidUnseenSpecies' | 'lidUnseenGenerated' | 'poseSpursSpecies' | 'poseSpursGenerated';
 export type CountLevel = 'error' | 'warning' | 'info';
 /** The level of each counting check's findings. */
 export const COUNT_LEVELS: Readonly<Record<CountCheck, CountLevel>>;
