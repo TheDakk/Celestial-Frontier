@@ -38,6 +38,31 @@ describe('a living world\'s maps composed from its plan and its kit', () => {
     expect(() => terranMaps(planOf(1), KIT, 96)).toThrow(/a terran map is 384 or 192 wide, not 96/);
     expect(() => terranMaps(planOf(1), parsePlanetKit('kit 1 gas'), 384)).toThrow(/from a terran kit, not a gas kit/);
   });
+  it('refuses a plan made by hand that it cannot lay, in one line and at once: a path of no length, a stretch of none or longer than a cell of the chart, a size or a place that is no whole number or is past all sense', () => {
+    const broken = (change: (plan: TerranPlan) => void): (() => unknown) => {
+      const plan: TerranPlan = { ...planOf(4), paths: planOf(4).paths.map((path) => ({ ...path })), segments: planOf(4).segments.map((s) => ({ ...s })), placements: planOf(4).placements.map((p) => ({ ...p })), chart: planOf(4).chart.slice() };
+      change(plan);
+      return () => terranMaps(plan, KIT, 192);
+    };
+    expect(broken(() => undefined)).not.toThrow();
+    expect(broken((plan) => { plan.paths[1]!.length = 0; })).toThrow(/^path 1 of a terran plan is 0 long with \d+ strips: a length is a whole number of 1 or more/);
+    expect(broken((plan) => { plan.paths[0]!.strips = []; })).toThrow(/^path 0 of a terran plan is \d+ long with 0 strips/);
+    expect(broken((plan) => { plan.paths[0]!.length = 2 ** 31; })).toThrow(/^path 0 of a terran plan is 2147483648 long/);
+    expect(broken((plan) => { Object.assign(plan.segments[2]!, { vx: 0, vy: 0, span: 0 }); })).toThrow(/^stretch 2 of a terran plan runs from \d+, \d+ by 0, 0, 0 long/);
+    expect(broken((plan) => { Object.assign(plan.segments[0]!, { vx: 100 * TERRAN_SUB, vy: 0, span: 100 * TERRAN_SUB }); })).toThrow(/^stretch 0 of a terran plan .* lies in one of its cells \(2048 each way at most\)/);
+    expect(broken((plan) => { plan.segments[0]!.span += 1; })).toThrow(/^stretch 0 of a terran plan .* is as long as the whole root of its square/);
+    expect(broken((plan) => { plan.segments[3]!.path = plan.paths.length; })).toThrow(/^stretch 3 of a terran plan .* lies within a path of the plan/);
+    expect(broken((plan) => { plan.segments[3]!.start = plan.paths[plan.segments[3]!.path]!.length; })).toThrow(/^stretch 3 of a terran plan/);
+    expect(broken((plan) => { plan.segments[1]!.ax = -1; })).toThrow(/^stretch 1 of a terran plan runs from -1, .* a stretch starts on the chart/);
+    expect(broken((plan) => { plan.placements[0]!.scale = 1e8; })).toThrow(/^the [a-z-]+ of a terran plan is at \d+, \d+ at 100000000 hundredths: .* a size a whole number from 1 to 4096/);
+    expect(broken((plan) => { plan.placements[0]!.scale = 0; })).toThrow(/at 0 hundredths/);
+    expect(broken((plan) => { plan.placements[5]!.x = 100.5; })).toThrow(/of a terran plan is at 100.5, \d+ at \d+ hundredths: a place is a whole number up to 4096 either side of 0/);
+    expect(broken((plan) => { plan.placements[5]!.y = Number.NaN; })).toThrow(/of a terran plan is at \d+, NaN/);
+    expect(broken((plan) => { plan.chart = plan.chart.slice(1); })).toThrow(/^a terran plan's chart is 48 by 17 heights, .* this one holds 815/);
+    expect(broken((plan) => { plan.seed = 1.5; })).toThrow(/^a terran plan's seed is a whole number of 32 bits, not 1.5/);
+    // The plans of the kit's rules are none of them refused: 300 seeds, the far ones among them.
+    for (const seed of [...Array.from({ length: 300 }, (_, i) => i), 2 ** 31 + 5, 2 ** 32 - 1]) expect(() => terranLaid(terranPlan(seed, KIT), KIT, 192), `seed ${seed}`).not.toThrow();
+  });
   it('water lies where the chart is under the waterline and land where it is not, the strips keeping to their own side of the shore: all but a pixel here and there that lies on the shore itself', () => {
     const [water, dry] = [among(TERRAN_SEA), among(TERRAN_LAND)];
     for (const seed of [1, 2, 3, 5, 8]) {

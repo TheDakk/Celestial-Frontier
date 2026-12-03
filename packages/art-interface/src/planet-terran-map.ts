@@ -5,7 +5,7 @@
    that every pixel sits in a 2 by 2 square of its own pigment. Whole numbers throughout. */
 import { kitGrid, kitTable, type KitGrid, type PlanetKit } from './planet-kit';
 import { quotient } from './planet-noise';
-import { TERRAN_SEA, TERRAN_SUB, chartHeight, wholeRoot, type TerranPlan } from './planet-terran-plan';
+import { CHART_H, CHART_W, TERRAN_SEA, TERRAN_SUB, chartHeight, wholeRoot, type TerranPlan } from './planet-terran-plan';
 import { TURN, dice, floorDiv, nearestEven, wideDiv, wrapped } from './planet-terran-whole';
 
 /** A world's two maps, w by h pigments each, row-major from the north-west: a pigment is its key's place among the
@@ -14,6 +14,29 @@ export interface TerranMaps { w: number; h: number; surface: Uint8Array; clouds:
 
 /** How far from a shore its strips reach, in large-chart pixels. */
 const REACH = 20;
+
+/** The most a drawing's place may be either side of 0, and its size in hundredths: far past any the kit's rules plan. */
+const MOST = 4096;
+
+/** One line naming the first part of a plan that cannot be laid in whole numbers held exactly, or at all: a plan made
+ *  by hand may hold one; a plan of terranPlan never does. */
+function refusePlan(plan: TerranPlan): void {
+  const whole = (n: number, least: number, most: number): boolean => Number.isInteger(n) && n >= least && n <= most;
+  if (!whole(plan.seed, 0, 4294967295)) throw new Error(`a terran plan's seed is a whole number of 32 bits, not ${plan.seed}`);
+  if (plan.chart.length !== CHART_W * CHART_H || plan.chart.some((height) => !whole(height, -1073741824, 1073741824))) throw new Error(`a terran plan's chart is ${CHART_W} by ${CHART_H} heights, each under 2^30 either side of the waterline: this one holds ${plan.chart.length}`);
+  plan.paths.forEach((path, index) => {
+    if (!whole(path.length, 1, 2147483647) || path.strips.length < 1 || path.length * path.strips.length > 2147483647) throw new Error(`path ${index} of a terran plan is ${path.length} long with ${path.strips.length} strips: a length is a whole number of 1 or more, with one strip or more, and the two multiplied are under 2^31`);
+  });
+  const [round, cell] = [TURN * TERRAN_SUB, 8 * TERRAN_SUB];
+  plan.segments.forEach((s, index) => {
+    const path = plan.paths[s.path];
+    const placed = whole(s.ax, 0, round - 1) && whole(s.ay, 0, 128 * TERRAN_SUB) && whole(s.vx, -cell, cell) && whole(s.vy, -cell, cell);
+    if (path === undefined || !placed || !whole(s.span, 1, 2 * cell) || s.span !== wholeRoot(s.vx * s.vx + s.vy * s.vy) || !whole(s.start, 0, path.length - s.span)) throw new Error(`stretch ${index} of a terran plan runs from ${s.ax}, ${s.ay} by ${s.vx}, ${s.vy}, ${s.span} long from ${s.start} along path ${s.path}: a stretch starts on the chart, lies in one of its cells (${cell} each way at most), is as long as the whole root of its square and 1 at least, and lies within a path of the plan`);
+  });
+  for (const p of plan.placements) {
+    if (!whole(p.x, -MOST, MOST) || !whole(p.y, -MOST, MOST) || !whole(p.scale, 1, MOST)) throw new Error(`the ${p.piece} of a terran plan is at ${p.x}, ${p.y} at ${p.scale} hundredths: a place is a whole number up to ${MOST} either side of 0, and a size a whole number from 1 to ${MOST}`);
+  }
+}
 
 /** The pigments of a set of keys, as a mark a pigment: marks[v] is 1 when the key of value v is in the set. */
 function marks(kit: PlanetKit, keys: string): Uint8Array {
@@ -237,11 +260,13 @@ export function squaresFinished(source: Uint8Array, w: number, h: number): Uint8
 
 /**
  * A living world's two maps as its drawings are laid, before the finish: the shore, the plan's drawings in order
- * (those for the deck on the deck), then the basin and plain surveys. 384 by 128 or 192 by 64.
+ * (those for the deck on the deck), then the basin and plain surveys. 384 by 128 or 192 by 64. Throws one line for
+ * a kit that is not terran, a width that is neither, and a plan made by hand that cannot be laid.
  */
 export function terranLaid(plan: TerranPlan, kit: PlanetKit, width: number): TerranMaps {
   if (kit.type !== 'terran') throw new Error(`a living world is composed from a terran kit, not a ${kit.type} kit`);
   if (width !== TURN && width !== TURN >> 1) throw new Error(`a terran map is ${TURN} or ${TURN >> 1} wide, not ${width}`);
+  refusePlan(plan);
   const [w, h] = [width, quotient(width, 3)];
   const surface = shorePainted(plan, kit, width);
   const clouds = new Uint8Array(w * h);
