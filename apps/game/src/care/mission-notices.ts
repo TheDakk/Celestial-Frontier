@@ -8,13 +8,26 @@
      and its second press (89, 92), Recall's tip (95); the four pickers' names (113-116); the disclosure before a
      send (124-125); Send (128); the Chronicle's heading (140);
    - its `main.ts`: what a refused press says (9895-9896) and what a send says (9920).
-   The painted port drew the Stardust mark in the return line; here it is the icon `stardust`. */
+   The painted port drew the Stardust mark in the return line; here it is the icon `stardust`, which carries the
+   painted port's own word "Stardust" for a reader that cannot see it.
+
+   One sentence is NOT the painted port's (`MISSION_NEW_WORDS`): there a mission whose companion was gone could
+   never be claimed and nothing said so. The words are provisional until Dakk approves them. */
 import { COMPANION_INJURED_HURT_V1 } from '@cf/domain-acquisition/companion-care';
 import {
   COMPANION_MISSION_LORE_V1, type CompanionMissionLengthV1, type CompanionMissionOfferV1, type CompanionMissionTypeV1,
 } from '@cf/domain-acquisition/missions-internal';
 import type { Arc5MissionClaimRefusalV1, Arc5MissionDispatchRefusalV1, Arc5MissionLogRowV1 } from '@cf/persistence';
-import type { CareCopyPart } from './notices';
+
+/** Words with icons among them, as `CareCopyPart`; an icon here also carries the word a screen reader says. */
+export type MissionCopyPart = string | Readonly<{ icon: string; label: string }>;
+const STARDUST: MissionCopyPart = Object.freeze({ icon: 'stardust', label: 'Stardust' });
+
+/** The words the painted port did not have. PROVISIONAL: Dakk's to approve. Kept here and nowhere else. */
+export const MISSION_NEW_WORDS = Object.freeze({
+  /** Why Claim is refused on a mission whose companion the Compendium no longer holds. */
+  companionGone: 'This companion is gone. Recall the mission to free its slot.',
+});
 
 export const MISSION_TYPE_NAMES: Readonly<Record<CompanionMissionTypeV1, string>> = Object.freeze({ prospect: 'Prospect', survey: 'Survey' });
 export const MISSION_LENGTH_NAMES: Readonly<Record<CompanionMissionLengthV1, string>> = Object.freeze({ short: 'Short', standard: 'Standard', long: 'Long' });
@@ -66,7 +79,8 @@ const CLAIM_WHY: Readonly<Record<Arc5MissionClaimRefusalV1, string>> = Object.fr
 /** Why Send is refused, shown beside it. */
 export const missionSendReason = (reason: Arc5MissionDispatchRefusalV1): string => SEND_WHY[reason];
 /** Why Claim is refused. */
-export const missionClaimReason = (reason: Arc5MissionClaimRefusalV1): string => CLAIM_WHY[reason];
+export const missionClaimReason = (reason: Arc5MissionClaimRefusalV1 | 'creature-not-found'): string =>
+  reason === 'creature-not-found' ? MISSION_NEW_WORDS.companionGone : CLAIM_WHY[reason];
 
 /** What is said before anything leaves: the length, its minutes of play, the wound chance in whole percent, what
     the mission brings, and that a recall brings nothing. `worldName` is the world chosen, or null when none is. */
@@ -82,20 +96,20 @@ export function missionSetOutLine(companion: string, readyAtActivePlayMs: number
 
 /** The line of one return, for the Chronicle and for the press that brought it home: what it gained, its wound,
     the line a Survey wrote, its memento; or that it was recalled with nothing. */
-export function missionReturnLine(row: Arc5MissionLogRowV1, companion: string): readonly CareCopyPart[] {
+export function missionReturnLine(row: Arc5MissionLogRowV1, companion: string): readonly MissionCopyPart[] {
   const what = `${MISSION_TYPE_NAMES[row.type]}, ${MISSION_LENGTH_NAMES[row.length]}`;
   if (row.outcome === 'recalled') return Object.freeze([`${companion} was recalled from ${row.worldName} (${what}) and came home with nothing.`]);
-  const gains: CareCopyPart[][] = row.materials.map(([id, n]) => [`${n} ${id}`]);
-  if (row.stardust > 0) gains.push([`${row.stardust} `, Object.freeze({ icon: 'stardust' })]);
+  const gains: MissionCopyPart[][] = row.materials.map(([id, n]) => [`${n} ${id}`]);
+  if (row.stardust > 0) gains.push([`${row.stardust} `, STARDUST]);
   if (row.xp > 0) gains.push([`+${row.xp} XP`]);
-  const line: CareCopyPart[] = [`${companion} returned from ${row.worldName} (${what})${gains.length > 0 ? ': ' : ''}`];
+  const line: MissionCopyPart[] = [`${companion} returned from ${row.worldName} (${what})${gains.length > 0 ? ': ' : ''}`];
   gains.forEach((gain, index) => { line.push(...(index > 0 ? [', '] : []), ...gain); });
   line.push('.');
   if (row.hurt > 0) line.push(row.hurt >= COMPANION_INJURED_HURT_V1 ? ' It came back Injured.' : ' It came back Bruised.');
   if (row.loreIndex !== null) line.push(` “${COMPANION_MISSION_LORE_V1[row.loreIndex]}”`);
   if (row.memento !== null) line.push(' It kept a memento of the place.');
   // Words that stand together are one part; an icon stands between two.
-  const parts: CareCopyPart[] = [];
+  const parts: MissionCopyPart[] = [];
   for (const part of line) {
     const last = parts.at(-1);
     if (typeof part === 'string' && typeof last === 'string') parts[parts.length - 1] = last + part;
@@ -105,9 +119,10 @@ export function missionReturnLine(row: Arc5MissionLogRowV1, companion: string): 
 }
 
 /** What a press that was refused says. A claim is told the hold is full, or that the mission was claimed already;
-    every other refusal is named by its reason, as the painted port named it. */
+    every other refusal is named as the painted port named it: one of the board's own reasons reads
+    `refused:<reason>` (its `arc5-mission-action.ts`, 42), anything else as it is. */
 export function missionRefusedLine(press: 'send' | 'claim' | 'recall', reason: string): string {
   if (press === 'claim' && reason === 'cargo-full') return CLAIM_WHY['cargo-full'];
   if (press === 'claim' && reason === 'mission-not-active') return 'Already claimed. Nothing changed.';
-  return `Mission unavailable. Nothing changed (${reason}).`;
+  return `Mission unavailable. Nothing changed (${Object.hasOwn(SEND_WHY, reason) || Object.hasOwn(CLAIM_WHY, reason) ? `refused:${reason}` : reason}).`;
 }

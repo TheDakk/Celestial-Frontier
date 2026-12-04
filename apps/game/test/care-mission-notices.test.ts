@@ -112,7 +112,7 @@ describe('the words of the mission board', () => {
     expect(asPainted(longest)).toBe('Fen returned from Earth (Survey, Long): 3 ✦, +8 XP. It came back Injured. “Came back with the dust of a high pass still caught in its coat.” It kept a memento of the place.');
     expect(longest).toEqual([
       'Fen returned from Earth (Survey, Long): 3 ',
-      { icon: 'stardust' },
+      { icon: 'stardust', label: 'Stardust' },
       ', +8 XP. It came back Injured. “Came back with the dust of a high pass still caught in its coat.” It kept a memento of the place.',
     ]);
   });
@@ -136,11 +136,18 @@ describe('the words of the mission board', () => {
   it('what a refused press says', () => {
     expect(missionRefusedLine('claim', 'cargo-full')).toBe('The hold is full — make room, then claim. Nothing is lost.');
     expect(missionRefusedLine('claim', 'mission-not-active')).toBe('Already claimed. Nothing changed.');
-    expect(missionRefusedLine('claim', 'mission-not-ready')).toBe('Mission unavailable. Nothing changed (mission-not-ready).');
-    expect(missionRefusedLine('send', 'slots-full')).toBe('Mission unavailable. Nothing changed (slots-full).');
+    // One of the board's own reasons is named as the painted port named it, `refused:` and all (its
+    // `arc5-mission-action.ts`, 42, printed whole by its `main.ts`, 9896).
+    expect(missionRefusedLine('claim', 'mission-not-ready')).toBe('Mission unavailable. Nothing changed (refused:mission-not-ready).');
+    expect(missionRefusedLine('send', 'slots-full')).toBe('Mission unavailable. Nothing changed (refused:slots-full).');
+    expect(missionRefusedLine('claim', 'creature-not-found')).toBe('Mission unavailable. Nothing changed (refused:creature-not-found).');
+    expect(missionRefusedLine('claim', 'stardust-capacity')).toBe('Mission unavailable. Nothing changed (refused:stardust-capacity).');
     // Only a claim is told the hold is full or that it was claimed already.
-    expect(missionRefusedLine('recall', 'mission-not-active')).toBe('Mission unavailable. Nothing changed (mission-not-active).');
-    expect(missionRefusedLine('send', 'cargo-full')).toBe('Mission unavailable. Nothing changed (cargo-full).');
+    expect(missionRefusedLine('recall', 'mission-not-active')).toBe('Mission unavailable. Nothing changed (refused:mission-not-active).');
+    expect(missionRefusedLine('send', 'cargo-full')).toBe('Mission unavailable. Nothing changed (refused:cargo-full).');
+    // Anything else (a save that could not be read, storage's own refusal) is shown as it is.
+    expect(missionRefusedLine('send', 'ownership:protected')).toBe('Mission unavailable. Nothing changed (ownership:protected).');
+    expect(missionRefusedLine('recall', 'toString')).toBe('Mission unavailable. Nothing changed (toString).');
   });
 
   it('no word holds an emoji or "✦": Stardust is the icon stardust', () => {
@@ -150,7 +157,7 @@ describe('the words of the mission board', () => {
       if (typeof value === 'string') words.push(value);
       else if (Array.isArray(value)) value.forEach(gather);
       else if (value !== null && typeof value === 'object') {
-        if (typeof (value as { icon?: unknown }).icon === 'string' && Object.keys(value).length === 1) icons.push((value as { icon: string }).icon);
+        if (typeof (value as { icon?: unknown }).icon === 'string') { icons.push((value as { icon: string }).icon); words.push((value as { label: string }).label); }
         else Object.values(value).forEach(gather);
       }
     };
@@ -168,6 +175,7 @@ describe('the words of the mission board', () => {
     }
     gather([missionSlotsLine(1, 2), missionAwayBadge(3), missionSetOutLine('Fen', 60_000, 0)]);
     for (const kind of ['send', 'claim', 'recall'] as const) for (const reason of ['cargo-full', 'mission-not-active', 'other']) gather(missionRefusedLine(kind, reason));
+    gather(missionClaimReason('creature-not-found'));
     expect(words.length).toBeGreaterThan(80);
     for (const word of words) {
       expect(word, word).not.toMatch(/✦/u);
@@ -175,6 +183,9 @@ describe('the words of the mission board', () => {
     }
     // The one picture among the words is Stardust's, and a return that brought Stardust shows it.
     expect([...new Set(icons)]).toEqual(['stardust']);
+    // A reader that cannot see the icon is told its name, the painted port's own word.
+    const stardust = missionReturnLine(row({ type: 'survey', materials: [], stardust: 1 }), 'Fen').find((part) => typeof part !== 'string');
+    expect(stardust).toEqual({ icon: 'stardust', label: 'Stardust' });
     // The instrument sees the mark when it is there.
     expect('3 ✦').toMatch(/✦/u);
     expect('\u{1F43E}').toMatch(/\p{Extended_Pictographic}/u);

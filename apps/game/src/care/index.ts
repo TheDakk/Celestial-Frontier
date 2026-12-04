@@ -38,6 +38,7 @@ export type { MissionClaimFactsV1, MissionClaimOutcomeV1, MissionClaimRefusalV1,
 export { MISSION_CHRONICLE_SHOWN, MISSION_FIRST_PICK, missionBoardV1 } from './mission-board';
 export type { MissionAway, MissionBoard, MissionBoardInput, MissionCompanion, MissionOffer, MissionPick, MissionReturn, MissionSend, MissionWorld } from './mission-board';
 export {
-  MISSION_LENGTH_NAMES, MISSION_TYPE_NAMES, MISSION_WORDS, missionAwayBadge, missionClaimReason, missionDisclosure, missionRefusedLine,
+  MISSION_LENGTH_NAMES, MISSION_NEW_WORDS, MISSION_TYPE_NAMES, MISSION_WORDS, missionAwayBadge, missionClaimReason, missionDisclosure, missionRefusedLine,
   missionReturnLine, missionRowLine, missionSendReason, missionSetOutLine, missionSlotsLine,
 } from './mission-notices';
+export type { MissionCopyPart } from './mission-notices';

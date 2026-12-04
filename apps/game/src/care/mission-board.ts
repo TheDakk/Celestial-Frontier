@@ -13,9 +13,11 @@
    Stardust, no wound and no line. The device's clock never enters: `activePlayMs` is the play the save has
    committed, handed in, and the same save at the same point of play gives the same board on every device.
 
-   Not as the painted port: its pickers listed companions in the carrier's order (by id); here they stand in the
-   Compendium's own order, as every list of the Compendium does (`ownership.ts`). A choice the board no longer
-   holds falls back to the first before the offers are made, not after. */
+   The companions stand in the carrier's order, as the painted port listed them. Not as the painted port: a
+   choice the board no longer holds falls back to the first before the offers are made, not after; and a mission
+   whose companion the Compendium no longer holds (or holds on another errand) says its claim is refused, where
+   the painted port offered a claim that could only fail: such a mission can be recalled, and that frees its
+   slot (`mission-return-action.ts` refuses the claim the same way). */
 import { SCENE_OWNERSHIP_ADDRESS_RESOLVER, type CreatureInstanceV1 } from '@cf/domain-acquisition';
 import {
   MISSION_RATES_V1, companionMissionOffersV1,
@@ -27,7 +29,7 @@ import {
   type SaveStateV2, type V5Extensions,
 } from '@cf/persistence';
 import { MISSION_WORDS } from './mission-notices';
-import { compendiumId } from './ownership';
+import { compendiumId, ownershipOf } from './ownership';
 
 /** The returns the Chronicle shows: the latest five of the 24 the record keeps. */
 export const MISSION_CHRONICLE_SHOWN = 5;
@@ -42,6 +44,23 @@ export interface MissionPick {
 /** The choice of a board just opened: a Short Prospect, the first companion, the first world. */
 export const MISSION_FIRST_PICK: MissionPick = Object.freeze({ creatureId: null, type: 'prospect', length: 'short', worldKey: null });
 
+/** Why a claim is refused: the record's own reasons, and that the companion is gone (it can only be recalled). */
+export type MissionClaimRefusal = Arc5MissionClaimRefusalV1 | 'creature-not-found';
+/* STAND-IN, to be removed: the claim's own gate is `missionClaimRefusalV1` of `mission-return-action.ts`, which is
+   not on this branch yet. This has its signature and its rule (the record's reasons first; then a companion the
+   Compendium no longer holds, or holds on another errand, or holds on no page). When the claim action is here, this
+   function goes and the board imports that one, so the board and a press can never disagree. */
+function missionClaimRefusalV1(input: Readonly<{ extensions: V5Extensions; state: Pick<SaveStateV2, 'cargo' | 'essence' | 'stats'>; missionId: string; activePlayMs: number }>): MissionClaimRefusal | null {
+  const refusal = arc5MissionClaimRefusalV1(input);
+  if (refusal !== null) return refusal;
+  const read = readArc5MissionsV1(input.extensions);
+  const mission = read.kind === 'loaded' ? read.state.active.find((row) => row.missionId === input.missionId) : undefined;
+  const ownership = ownershipOf(input.extensions);
+  const creature = ownership.creatures.find((row) => row.creatureId === mission?.creatureId);
+  const held = creature !== undefined && creature.assignment?.kind === 'mission' && creature.assignment.missionId === input.missionId
+    && ownership.catalogSpecies.some((row) => row.firstObservationId === creature.acquisitionRecordId);
+  return held ? null : 'creature-not-found';
+}
 export interface MissionAway {
   readonly missionId: string;
   readonly creatureId: string;
@@ -55,7 +74,7 @@ export interface MissionAway {
   /** Minutes of play until it is ready, rounded up; 0 when it is. */
   readonly remainingMinutes: number;
   /** Why a claim pressed now would be refused; null when it would pay. */
-  readonly claimRefusal: Arc5MissionClaimRefusalV1 | null;
+  readonly claimRefusal: MissionClaimRefusal | null;
 }
 /** One of a companion's six offers: its minutes, the wound chance told before the send, and why a send to the
     world chosen would be refused now (null when it would go). */
@@ -94,7 +113,7 @@ export interface MissionBoard {
 
 export interface MissionBoardInput {
   readonly extensions: V5Extensions;
-  /** The last stored state: its hold and Stardust (whether a claim fits) and its Compendium (names and order). */
+  /** The last stored state: its hold and Stardust (whether a claim fits) and its Compendium (the names). */
   readonly state: Pick<SaveStateV2, 'cargo' | 'essence' | 'stats' | 'codex'>;
   /** The active play the save has committed, in milliseconds. */
   readonly activePlayMs: number;
@@ -122,12 +141,12 @@ export function missionBoardV1(input: MissionBoardInput): MissionBoard | null {
   const worlds: readonly MissionWorld[] = Object.freeze(arc5MissionWorldsV1(extensions, depositsOf)
     .map((world) => Object.freeze({ worldKey: world.worldKey, worldName: world.worldName, hasDeposits: world.deposits.length > 0 })));
 
-  const pages = new Map(state.codex.map(([id, entry], index) => [id, { name: entry.name, index }]));
-  const pageOf = (creature: CreatureInstanceV1) => pages.get(compendiumId(creature.genome.seed));
+  const names = new Map(state.codex.map(([id, entry]) => [id, entry.name]));
+  const nameOf = (creature: CreatureInstanceV1): string => names.get(compendiumId(creature.genome.seed)) ?? MISSION_WORDS.companion;
   const known = (creatureId: string): Readonly<{ speciesId: string | null; companion: string }> => {
     const creature = ownership.creatures.find((row) => row.creatureId === creatureId);
     if (creature === undefined) return { speciesId: null, companion: MISSION_WORDS.companion };
-    return { speciesId: compendiumId(creature.genome.seed), companion: pageOf(creature)?.name ?? MISSION_WORDS.companion };
+    return { speciesId: compendiumId(creature.genome.seed), companion: nameOf(creature) };
   };
 
   const active = missions.state.active.map((mission): MissionAway => Object.freeze({
@@ -135,15 +154,12 @@ export function missionBoardV1(input: MissionBoardInput): MissionBoard | null {
     type: mission.type, length: mission.length, worldName: mission.worldName,
     status: activePlayMs >= mission.readyAtActivePlayMs ? 'ready' : 'away',
     remainingMinutes: Math.max(0, Math.ceil((mission.readyAtActivePlayMs - activePlayMs) / 60_000)),
-    claimRefusal: arc5MissionClaimRefusalV1({ extensions, state, missionId: mission.missionId, activePlayMs }),
+    claimRefusal: missionClaimRefusalV1({ extensions, state, missionId: mission.missionId, activePlayMs }),
   }));
 
-  const roster = ownership.creatures.filter((row) => row.genome.exhibit !== true)
-    .map((creature, carrierIndex) => ({ creature, carrierIndex, pageIndex: pageOf(creature)?.index ?? state.codex.length }))
-    .sort((a, b) => a.pageIndex - b.pageIndex || a.carrierIndex - b.carrierIndex);
   const world = worlds.find((row) => row.worldKey === pick.worldKey) ?? worlds[0] ?? null;
-  const companions = roster.map(({ creature }): MissionCompanion => Object.freeze({
-    creatureId: creature.creatureId, speciesId: compendiumId(creature.genome.seed), companion: pageOf(creature)?.name ?? MISSION_WORDS.companion,
+  const companions = ownership.creatures.filter((row) => row.genome.exhibit !== true).map((creature): MissionCompanion => Object.freeze({
+    creatureId: creature.creatureId, speciesId: compendiumId(creature.genome.seed), companion: nameOf(creature),
     offers: Object.freeze(companionMissionOffersV1(creature).map((offer): MissionOffer => Object.freeze({
       ...offer,
       refusal: world === null ? 'world-not-landed' : arc5MissionDispatchRefusalV1({

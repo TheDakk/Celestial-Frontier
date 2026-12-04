@@ -3,16 +3,17 @@
 // the choice its screen made of what to send (`apps/game/src/mission-board.ts`, 105-106 and 118-122).
 // Everything here is read from a stored save and a point of active play handed in; nothing is written.
 import { describe, expect, it, vi } from 'vitest';
+import { SCENE_OWNERSHIP_ADDRESS_RESOLVER, createLegacyProtectedOwnershipStateV1 } from '@cf/domain-acquisition';
 import { withCompanionBondMemoriesV1 } from '@cf/domain-acquisition/companion-care';
 import { sealCompanionMissionV1, type CompanionMissionSealedV1 } from '@cf/domain-acquisition/missions-internal';
 import {
-  ARC5_MISSIONS_NAMESPACE_V1, applyV5ExtensionWrites, arc5MissionsWriteV1, createEmptyWorldIdentityState, encodeWorldIdentityExtensionWrites,
-  recordCanonicalWorldLanding, setCanonicalWorldName,
+  ARC5_MISSIONS_NAMESPACE_V1, applyV5ExtensionWrites, arc5MissionsWriteV1, createEmptyWorldIdentityState, encodeArc4Ownership, encodeWorldIdentityExtensionWrites,
+  readArc4Ownership, recordCanonicalWorldLanding, setCanonicalWorldName,
   type Arc5MissionLogRowV1, type Arc5MissionRecordV1, type Arc5MissionsStateV1, type SaveStateV2, type V5Extensions,
 } from '@cf/persistence';
 import type { CanonicalCF1WorldAddress } from '@cf/scene';
 import {
-  MISSION_CHRONICLE_SHOWN, MISSION_FIRST_PICK, missionBoardV1, missionDisclosure, missionSendReason,
+  MISSION_CHRONICLE_SHOWN, MISSION_FIRST_PICK, MISSION_NEW_WORDS, missionBoardV1, missionClaimReason, missionDisclosure, missionSendReason,
   type MissionBoard, type MissionPick,
 } from '../src/care';
 import { EARTH } from './capture-support';
@@ -65,7 +66,7 @@ const ALL_OFFERS = ['prospect:short', 'prospect:standard', 'prospect:long', 'sur
 const each = (refusal: string | null): Record<string, string | null> => Object.fromEntries(ALL_OFFERS.map((offer) => [offer, refusal]));
 
 describe('the mission board, read from the stored save', () => {
-  it('the board of a new expedition: no slot in use, no world, Send refused with "Land on a world first — missions go only where you have been."', async () => {
+  it('the board of a new expedition: no slot in use, no world; each offer is refused with "Land on a world first — missions go only where you have been.", and Send says "Choose a companion, a mission and a world."', async () => {
     // Nothing held, nothing landed on: an empty board, and nothing to choose.
     const empty = await carePage({ held: [] });
     const nothing = loaded(boardOf(empty, empty.runtime.extensions, 0));
@@ -91,17 +92,19 @@ describe('the mission board, read from the stored save', () => {
     expect(board.worlds).toHaveLength(2);
     expect(board.worlds).toContainEqual({ worldKey: EARTH_KEY, worldName: 'Earth', hasDeposits: true });
     expect(board.worlds).toContainEqual({ worldKey: CIVILIZED().key, worldName: `World ${CIVILIZED().planet.seed}`, hasDeposits: true });
-    // A plant is no companion; the beasts stand in the Compendium's own order.
-    expect(board.companions.map((row) => row.speciesId)).toEqual([PLATYPUS, CIVET]);
+    // A plant is no companion; the beasts stand in the carrier's order (by creature id), as the painted port listed them.
+    expect(board.companions.map((row) => row.creatureId)).toEqual([creatureId(page, PLATYPUS), creatureId(page, CIVET)].sort());
+    expect(board.companions.map((row) => row.companion).sort()).toEqual(['Civet', 'Platypus']);
+    const [first, second] = board.companions as [typeof board.companions[0], typeof board.companions[0]];
     expect(refusals(board, PLATYPUS)).toEqual({ ...each(null), 'prospect:long': 'bond-too-low', 'survey:long': 'bond-too-low' });
     expect(board.send).toMatchObject({
-      creatureId: creatureId(page, PLATYPUS), speciesId: PLATYPUS, type: 'prospect', length: 'short', worldKey: board.worlds[0]!.worldKey, worldName: board.worlds[0]!.worldName, refusal: null,
+      creatureId: first.creatureId, speciesId: first.speciesId, type: 'prospect', length: 'short', worldKey: board.worlds[0]!.worldKey, worldName: board.worlds[0]!.worldName, refusal: null,
       offer: { type: 'prospect', length: 'short', activeMinutes: 10, woundChance: 0, unlocked: true, refusal: null },
     });
     // What is chosen is what is sent: the second companion, a Standard Survey, the other world.
     const other = board.worlds[1]!;
-    const chosen = loaded(boardOf(page, extensions, 0, { pick: { creatureId: creatureId(page, CIVET), type: 'survey', length: 'standard', worldKey: other.worldKey } }));
-    expect(chosen.send).toMatchObject({ creatureId: creatureId(page, CIVET), speciesId: CIVET, type: 'survey', length: 'standard', worldKey: other.worldKey, worldName: other.worldName, refusal: null,
+    const chosen = loaded(boardOf(page, extensions, 0, { pick: { creatureId: second.creatureId, type: 'survey', length: 'standard', worldKey: other.worldKey } }));
+    expect(chosen.send).toMatchObject({ creatureId: second.creatureId, speciesId: second.speciesId, type: 'survey', length: 'standard', worldKey: other.worldKey, worldName: other.worldName, refusal: null,
       offer: { type: 'survey', length: 'standard', activeMinutes: 25, woundChance: 0.1 } });
     // Every offer is weighed against the world chosen, not the first: here only Earth can be mined.
     const onlyEarth = (address: CanonicalCF1WorldAddress): readonly string[] => address.key === EARTH_KEY ? ['Fe'] : [];
@@ -110,10 +113,21 @@ describe('the mission board, read from the stored save', () => {
     expect(refusals(loaded(boardOf(page, extensions, 0, { depositsOf: onlyEarth, pick: { worldKey: elsewhere } })), CIVET)).toMatchObject({ 'prospect:short': 'world-has-no-deposits', 'survey:short': null });
     // A choice the board no longer holds (a companion gone, a world never landed on) falls back to the first.
     const stale = loaded(boardOf(page, extensions, 0, { pick: { creatureId: 'creature:gone', worldKey: 'cf1:world:nowhere' } }));
-    expect(stale.send).toMatchObject({ creatureId: creatureId(page, PLATYPUS), worldKey: board.worlds[0]!.worldKey, refusal: null });
-    // The Compendium's order is the stored state's: turned about, the pickers turn with it.
+    expect(stale.send).toMatchObject({ creatureId: first.creatureId, worldKey: board.worlds[0]!.worldKey, refusal: null });
+    // The Compendium's order does not move them: turned about, the pickers stand as they stood.
     const turned = { ...page.durable(), codex: [...page.durable().codex].reverse() };
-    expect(loaded(boardOf(page, extensions, 0, { state: turned })).companions.map((row) => row.speciesId)).toEqual([CIVET, PLATYPUS]);
+    expect(turned.codex.map(([id]) => id)).not.toEqual(page.durable().codex.map(([id]) => id));
+    expect(loaded(boardOf(page, extensions, 0, { state: turned })).companions).toEqual(board.companions);
+    // A world with a single deposit can be mined; the port is asked once for each world landed on, however many offers are weighed.
+    const asked: string[] = [];
+    const single = loaded(boardOf(page, extensions, 0, { depositsOf: (address) => { asked.push(address.key); return ['Fe']; } }));
+    expect(single.worlds.map((row) => row.hasDeposits)).toEqual([true, true]);
+    expect(refusals(single, PLATYPUS)).toMatchObject({ 'prospect:short': null });
+    expect([...asked].sort()).toEqual([EARTH_KEY, CIVILIZED().key].sort());
+    // A beast whose page the stored Compendium does not hold is still offered, under the painted port's word for it.
+    const pageless = { ...page.durable(), codex: page.durable().codex.filter(([id]) => id !== CIVET) };
+    expect(loaded(boardOf(page, extensions, 0, { state: pageless })).companions.map((row) => [row.speciesId, row.companion]).sort())
+      .toEqual([[CIVET, 'Companion'], [PLATYPUS, 'Platypus']].sort());
   });
 
   it('a mission 24 minutes and 1 second from ready shows 25 minutes of play left; at the boundary it shows Ready', async () => {
@@ -186,7 +200,8 @@ describe('the mission board, read from the stored save', () => {
     const one = withMissions(worlds, { active: [away(page)], log: [] });
     const board = loaded(boardOf(page, one, 10 * MINUTE));
     // An exhibit stays home: it is not offered at all.
-    expect(board.companions.map((row) => row.speciesId)).toEqual([PLATYPUS, CIVET, THIRD, earthId(15), earthId(16)]);
+    expect(board.companions.map((row) => row.creatureId)).toEqual([PLATYPUS, CIVET, THIRD, earthId(15), earthId(16)].map((id) => creatureId(page, id)).sort());
+    expect(board.companions.map((row) => row.speciesId)).not.toContain(earthId(14));
     expect(refusals(board, PLATYPUS)).toEqual(each('creature-assigned'));
     expect(refusals(board, CIVET)).toEqual(each('creature-injured'));
     expect(refusals(board, THIRD)).toEqual({ ...each(null), 'prospect:long': 'bond-too-low', 'survey:long': 'bond-too-low' });
@@ -207,10 +222,10 @@ describe('the mission board, read from the stored save', () => {
     expect(barren.send.refusal).toBe('world-has-no-deposits');
     expect(loaded(boardOf(page, one, 10 * MINUTE, { depositsOf: () => [], pick: { creatureId: creatureId(page, THIRD), type: 'survey' } })).send.refusal).toBeNull();
     // Beside Send a Prospect of a barren world says so first, whatever else holds the companion (the painted port's order, its line 122).
-    const held = loaded(boardOf(page, one, 10 * MINUTE, { depositsOf: () => [] }));
+    const held = loaded(boardOf(page, one, 10 * MINUTE, { depositsOf: () => [], pick: { creatureId: creatureId(page, PLATYPUS) } }));
     expect(held.send).toMatchObject({ speciesId: PLATYPUS, type: 'prospect', refusal: 'world-has-no-deposits', offer: { refusal: 'creature-assigned' } });
     // What is chosen carries its own reason beside Send.
-    expect(loaded(boardOf(page, one, 10 * MINUTE)).send).toMatchObject({ speciesId: PLATYPUS, refusal: 'creature-assigned' });
+    expect(loaded(boardOf(page, one, 10 * MINUTE, { pick: { creatureId: creatureId(page, PLATYPUS) } })).send).toMatchObject({ speciesId: PLATYPUS, refusal: 'creature-assigned' });
     expect(loaded(boardOf(page, one, 10 * MINUTE, { pick: { creatureId: creatureId(page, THIRD), length: 'long' } })).send.refusal).toBe('bond-too-low');
     // Both slots in use: nobody goes, whoever is asked.
     const two = withMissions(worlds, { active: [away(page), away(page, { missionId: 'mission:42', creatureId: 'creature:gone' })], log: [] });
@@ -235,6 +250,25 @@ describe('the mission board, read from the stored save', () => {
     expect(loaded(boardOf(page, survey, READY, { state: purse })).active[0]).toMatchObject({ status: 'ready', claimRefusal: 'stardust-capacity' });
   });
 
+  it('a mission whose companion is gone, or is not away on it, can only be recalled: its claim is refused and says why', async () => {
+    const page = await carePage({ held: [heldPage(11, { assignment: AWAY }), heldPage(12), heldPage(13, { assignment: { kind: 'mission', missionId: 'mission:77' } })] });
+    const worlds = landedOn(page.runtime.extensions, [[EARTH, 'Earth']]);
+    const READY = 30 * MINUTE;
+    const claim = (record: Arc5MissionRecordV1, activePlayMs = READY) => loaded(boardOf(page, withMissions(worlds, { active: [record], log: [] }), activePlayMs)).active[0]!;
+    // The companion held and away on this very mission: the claim pays.
+    expect(claim(away(page))).toMatchObject({ status: 'ready', companion: 'Platypus', claimRefusal: null });
+    // Gone from the Compendium.
+    expect(claim(away(page, { creatureId: 'creature:gone' }))).toMatchObject({ status: 'ready', companion: 'Companion', speciesId: null, claimRefusal: 'creature-not-found' });
+    // Held, and not away at all; held, and away on another mission.
+    expect(claim(away(page, { creatureId: creatureId(page, CIVET) }))).toMatchObject({ status: 'ready', companion: 'Civet', claimRefusal: 'creature-not-found' });
+    expect(claim(away(page, { creatureId: creatureId(page, THIRD) }))).toMatchObject({ status: 'ready', claimRefusal: 'creature-not-found' });
+    // The record's own reasons come first: a mission still away says so, whoever is gone.
+    expect(claim(away(page, { creatureId: 'creature:gone' }), READY - 1)).toMatchObject({ status: 'away', claimRefusal: 'mission-not-ready' });
+    // The words (not the painted port's, where such a mission could never come home: provisional, Dakk's to approve).
+    expect(MISSION_NEW_WORDS).toEqual({ companionGone: 'This companion is gone. Recall the mission to free its slot.' });
+    expect(missionClaimReason(claim(away(page, { creatureId: 'creature:gone' })).claimRefusal!)).toBe('This companion is gone. Recall the mission to free its slot.');
+  });
+
   it('the Chronicle shows the latest five, newest first', async () => {
     const page = await carePage({ held: [heldPage(11)] });
     const fen = creatureId(page, PLATYPUS);
@@ -257,6 +291,13 @@ describe('the mission board, read from the stored save', () => {
     expect(boardOf(page, damaged, 0)).toBeNull();
     const newer: V5Extensions = { ...extensions, player: { ...extensions.player, [ARC5_MISSIONS_NAMESPACE_V1]: { ...extensions.player![ARC5_MISSIONS_NAMESPACE_V1]!, version: 2 } } };
     expect(boardOf(page, newer, 0)).toBeNull();
+    // A Compendium kept protected (a save of the legacy game not yet made the game's own): no board.
+    const kept = encodeArc4Ownership(createLegacyProtectedOwnershipStateV1({
+      schema: 'cf-v1.8.9-ownership-source/v1', digest: 'a'.repeat(64), jsonBytes: 10, codexRows: 1, uniqueSpecies: 1, bioXRows: 0, scoutCodexId: null,
+    })).extensions;
+    const read = readArc4Ownership(kept, SCENE_OWNERSHIP_ADDRESS_RESOLVER);
+    expect(read.kind === 'loaded' && read.state.mode).toBe('legacy-protected');
+    expect(boardOf(page, withMissions(kept, { active: [], log: [] }), 0)).toBeNull();
     // No Compendium to read: no companions can be named, so no board.
     expect(boardOf(page, withMissions({}, { active: [], log: [] }), 0)).toBeNull();
   });
