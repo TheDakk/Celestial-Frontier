@@ -131,6 +131,10 @@ describe('the pose measures: the edges of each rule, on views written by hand', 
     expect([undrawn(8, 36, 5), undrawn(8, 36, 6), undrawn(8, 36, 8)]).toEqual([1, 0, 0]);
     // a short limb is held to half its own length at rest: 4 of a rest frame 8 long
     expect([undrawn(3, 16, 3, 8), undrawn(3, 16, 4, 8)]).toEqual([1, 0]);
+    // a long limb is held to the least length, not to half its own: 6 of a rest frame 20 long
+    expect([undrawn(12, 80, 5, 20), undrawn(12, 80, 6, 20), undrawn(12, 80, 9, 20)]).toEqual([1, 0, 0]);
+    // under a tenth of its pixels it is a line where rest has a leg, however long: 7 of 175, 7 long
+    expect([undrawn(7, 175, 7, 20), undrawn(17, 175, 7, 20), undrawn(18, 175, 7, 20), undrawn(10, 100, 10, 20), undrawn(9, 100, 10, 20)]).toEqual([1, 1, 0, 0, 1]);
     expect(countFindings([limb(3, 'farWings', 2, 40, { span: 2 })], 'medium').undrawn).toEqual([{ slot: 'farWings', index: 3, partId: 'p3', frame: 'strike', drawn: 2, restDrawn: 40 }]);
     // a view with no rest frame is not measured
     expect(countFindings([{ ...limb(0, 'nearLimbs', 0, 36, { span: 0 }), restDrawn: undefined, restSpan: undefined }], 'medium').undrawn).toEqual([]);
@@ -326,6 +330,10 @@ describe('checkPack measures each pose against rest', () => {
     const farEye = checkSpecies(bird({ rest: ['d..dd', '...de'], open: ['...dd', '...de'] }));
     expect(linesOf(farEye, 'error:')).toEqual([]);
     expect(eyeLines(farEye)).toEqual(['undrawn strike: 1 of 2 eyes']);
+    // in a pose's frame too: the near eye and a speck of the bill in strike are one eye, and the far eye is found missing
+    const speck = checkSpecies(bird({ rest: ['d..dd', '...de'], open: ['...dd', '5..de'] }));
+    expect(linesOf(speck, 'error:')).toEqual([]);
+    expect(eyeLines(speck)).toEqual(['undrawn strike: 1 of 2 eyes']);
     // a part that draws no eye value at all (a pit, a blind eye) is counted by its pieces, as before
     const pits = checkSpecies(bird({ rest: ['99..99', '99..99'], open: ['99....', '99....'] }));
     expect(eyeLines(pits)).toEqual(['undrawn strike: 1 of 2 eyes']);
@@ -357,6 +365,10 @@ describe('checkPack measures each pose against rest', () => {
     // the same eight pixels in a piece 4 long are no leg: shorter than a medium limb must show
     const lump = checkPack(inFaint('entry nearLimbs 0 lump 0 0', withFrame(leg, 'frame lump anchor=1,0\n3333\n3333')));
     expect(new Set(lump.undrawnParts.map((u) => `${u.slot} ${u.index} ${u.pose}: frame ${u.frame} draws ${u.drawn} of ${u.restDrawn}`))).toEqual(new Set(['nearLimbs 0 faint: frame lump draws 8 of 37']));
+    // a leg cut to a line: three pixels in a box 7 long, under a tenth of the leg. Long enough, and no leg
+    const line = checkPack(inFaint('entry nearLimbs 0 line 0 0', withFrame(leg, 'frame line anchor=1,0\n.3\n.3\n..\n..\n..\n..\n.3')));
+    expect(new Set(line.undrawnParts.map((u) => `${u.slot} ${u.index} ${u.pose}: frame ${u.frame} draws ${u.drawn} of ${u.restDrawn}`))).toEqual(new Set(['nearLimbs 0 faint: frame line draws 3 of 37']));
+    expect(line.ok).toBe(false);
   });
 
   it('a closed eye missing: a two-eye part that draws one lid when faint is found; one lid drawn across both eyes is listed apart', () => {

@@ -4,7 +4,7 @@
 // file is checked on its own by tools/check-scene.mjs, and never together with a part pack. Reads only the files given
 // and writes nothing. Exit code 0 only when there is no error; a coverage gap (a generated creature or Guardian the pack cannot draw in full at rest) is no
 // error unless --require-coverage is given. --jobs is the number of threads a part pack's scaffolds are checked on
-// (1: none but this one); the report is the same, byte for byte, at any number.
+// (1, as when it is not given: none but this one); the report is the same, byte for byte, at any number.
 import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
@@ -141,10 +141,13 @@ const SHUT_POSE = 'faint';
  * A limb is not drawn in a pose when its frame there draws fewer than a quarter (UNDRAWN_SHARE) of the pixels its rest
  * frame draws, rest draws UNDRAWN_REST or more, and what it draws is shorter than a limb must show to be counted (the
  * least length, LIMB_REACH at its tier, or half the rest frame's length where that is less): a frame left empty, or a
- * pixel or two where rest has a leg. A limb folded under the body keeps few of its pixels and is still as long as a limb.
+ * pixel or two where rest has a leg. A limb folded under the body keeps few of its pixels and is still as long as a limb
+ * (the least share among the named species is 24 in 100).
  */
 const UNDRAWN_REST = 8;
 const UNDRAWN_SHARE = 4;
+/** A limb whose frame draws under a tenth of its rest frame's pixels is not drawn however long it is: a line where rest has a leg. */
+const UNDRAWN_TRACE = 10;
 /**
  * A piece of an eye part's frame that can be an eye (eyePieces) is one when it has at least a quarter (EYE_SHARE) of the
  * pixels of the largest such piece of the part's REST frame. The small far eye of a face turned away is one (one pixel
@@ -217,7 +220,7 @@ export const COUNTED =
  * Each compares a pose with rest, or the finished picture with itself, on the pictures the counting checks count.
  */
 export const MEASURED =
-  'Undrawn part: a leg, flipper, wing or sails part whose frame in a pose draws under a quarter of the pixels of its rest frame (rest drawing ' + UNDRAWN_REST + ' or more) and is shorter than a limb must show (' + LIMB_REACH + ' pixels times its tier\'s scale, or half the length of its rest frame where that is less), ' +
+  'Undrawn part: a leg, flipper, wing or sails part whose frame in a pose draws under a quarter of the pixels of its rest frame (rest drawing ' + UNDRAWN_REST + ' or more) and is shorter than a limb must show (' + LIMB_REACH + ' pixels times its tier\'s scale, or half the length of its rest frame where that is less), or draws under a tenth of them at any length, ' +
   'and an eye part that in a pose other than ' + SHUT_POSE + ' draws fewer eyes than at rest (an eye is a separate piece of the frame with at least a quarter of the pixels of the largest eye of the rest frame; smaller pieces are stray pixels, not counted. Where a piece draws the dark of the eye, a piece without it is no eye, nor is one larger than the largest piece that holds the highlight: a bill, a speck or a stripe drawn in the eye part). ' +
   'Closed eye missing: in ' + SHUT_POSE + ', an eye part that draws fewer lid marks (pieces of ' + LID_MARK + ' pixels or more; of one, where its smallest eye at rest is one pixel) than it has eyes at rest. Closed eye across: the same, where one lid mark is as long as the eyes at rest are spread, less a pixel: ' +
   'one lid drawn across them, listed and not judged. Where on the head a lid lies is not measured: the head is redrawn in ' + SHUT_POSE + ', and nothing in a pack says where its eye was. ' +
@@ -1109,7 +1112,8 @@ export function partViews(recipe, pose, catalogue, top, bottom, finished, cache 
  * A pair is listed once, under the limb with the shorter piece.
  * And the pose measures (MEASURED), for the views that carry a rest frame (partViews):
  * `undrawn`: each limb whose frame draws under a quarter of its rest frame's pixels (UNDRAWN_SHARE, UNDRAWN_REST) and is
- * shorter than a limb must show (the least length, or half its rest frame's where that is less), and
+ * shorter than a limb must show (the least length, or half its rest frame's where that is less), or draws under a
+ * tenth of them (UNDRAWN_TRACE) at any length, and
  * each eye part that, in a pose its eyes are open in, draws fewer eyes than at rest.
  * `lidMissing` and `lidAcross`: each eye part that when shut draws fewer lid marks than it has eyes at rest; it is
  * `lidAcross` when its longest lid mark is as long as the eyes at rest are spread, less a pixel (one lid across them).
@@ -1142,7 +1146,7 @@ export function countFindings(views, tier) {
       continue;
     }
     if (!LIMB_SLOTS.includes(v.slot)) continue;
-    if (v.restDrawn !== undefined && v.restDrawn >= UNDRAWN_REST && v.drawn * UNDRAWN_SHARE < v.restDrawn && v.span < Math.min(least, Math.ceil(v.restSpan / 2))) {
+    if (v.restDrawn !== undefined && v.restDrawn >= UNDRAWN_REST && (v.drawn * UNDRAWN_TRACE < v.restDrawn || (v.drawn * UNDRAWN_SHARE < v.restDrawn && v.span < Math.min(least, Math.ceil(v.restSpan / 2))))) {
       found.undrawn.push({ slot: v.slot, index: v.index, partId: v.partId, frame: v.frame, drawn: v.drawn, restDrawn: v.restDrawn });
     }
     if (covered(v)) {
@@ -2073,10 +2077,11 @@ export function checkPack(text, options = {}) {
 }
 
 /**
- * The threads the command line checks the scaffolds on unless --jobs says: two, where there are two processors. Each
- * thread but the first parses and holds the whole pack, so more threads are for a machine with the memory to spare.
+ * The threads the command line checks the scaffolds on unless --jobs says: one, so no thread is started. Each further
+ * thread parses and holds the whole pack, and a run of one species pack has one scaffold and nothing to share out:
+ * more threads are for the full run of every pack, asked for by --jobs.
  */
-export const DEFAULT_JOBS = Math.min(2, availableParallelism());
+export const DEFAULT_JOBS = 1;
 
 /**
  * checkPack, with the scaffolds checked on `jobs` threads: this one and `jobs` - 1 more, each of which parses the pack
@@ -2104,7 +2109,9 @@ export async function checkPackOnThreads(text, options = {}, jobs = DEFAULT_JOBS
   try {
     const others = workers.map((worker) => new Promise((resolve, reject) => {
       worker.on('message', (answer) => { if (answer === null) resolve(); else found[answer.at] = answer.found; });
-      worker.on('error', reject);
+      // a thread that fails, or stops before it has said it has no more to take, fails the check: never a report of part of the pack
+      worker.on('error', (error) => reject(new Error(`a thread failed: ${error instanceof Error ? error.message : String(error)}`)));
+      worker.on('exit', (code) => reject(new Error(`a thread stopped before its scaffolds were checked (exit code ${code})`)));
       worker.postMessage(text);
     }));
     const kit = samplingKit(catalogue);
@@ -2405,7 +2412,13 @@ if (parentPort !== null && workerData?.checkPackNext !== undefined) {
     process.exit(runSceneChecks(scenes) ? 0 : 1);
   }
   const text = texts.join('\n');
-  const report = await checkPackOnThreads(text, range ? { coverage: { first: Number(range[1]), last: Number(range[2]) } } : {}, jobs ? Number(jobs[1]) : DEFAULT_JOBS);
+  let report;
+  try {
+    report = await checkPackOnThreads(text, range ? { coverage: { first: Number(range[1]), last: Number(range[2]) } } : {}, jobs ? Number(jobs[1]) : DEFAULT_JOBS);
+  } catch (error) {
+    console.error(`check-pack: ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(2);
+  }
   process.stdout.write(formatReport(report));
   const shortfall = flags.includes('--require-coverage') && report.coverage !== null ? coverageShortfall(report.coverage) : null;
   if (shortfall !== null) console.error(`check-pack: coverage required: ${shortfall}`);

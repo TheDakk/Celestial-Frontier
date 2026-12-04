@@ -1045,6 +1045,19 @@ describe('check-pack command line', () => {
         expect(many.stdout === one.stdout, jobs).toBe(true);
         expect([many.status, many.stderr], jobs).toEqual([1, one.stderr]);
       }
+      // with no --jobs the check is on one thread: a thread that cannot start (a preloaded module that throws in every
+      // thread but the first) is never started, and the report is the one-thread report
+      const noThreads = `data:text/javascript,import { isMainThread } from 'node:worker_threads'; if (!isMainThread) throw new Error('thread down');`;
+      const plain = spawnSync(process.execPath, ['--import', noThreads, TOOL, '--coverage-seeds=1-20', join(dir, 'counts.txt')], { encoding: 'utf8' });
+      expect(plain.stdout === one.stdout).toBe(true);
+      expect([plain.status, plain.stderr]).toEqual([1, one.stderr]);
+      // asked for two threads, the one that fails fails the check: its error is said, nothing is reported, the exit code is 2
+      const failed = spawnSync(process.execPath, ['--import', noThreads, TOOL, '--jobs=2', '--coverage-seeds=1-20', join(dir, 'counts.txt')], { encoding: 'utf8' });
+      expect([failed.status, failed.stdout, failed.stderr]).toEqual([2, '', 'check-pack: a thread failed: thread down\n']);
+      // and so does one that stops without a word
+      const stops = `data:text/javascript,import { isMainThread } from 'node:worker_threads'; if (!isMainThread) process.exit(3);`;
+      const stopped = spawnSync(process.execPath, ['--import', stops, TOOL, '--jobs=2', '--coverage-seeds=1-20', join(dir, 'counts.txt')], { encoding: 'utf8' });
+      expect([stopped.status, stopped.stdout, stopped.stderr]).toEqual([2, '', 'check-pack: a thread stopped before its scaffolds were checked (exit code 3)\n']);
       for (const none of ['--jobs=0', '--jobs=', '--jobs=two']) expect([run([none, join(dir, 'counts.txt')]).status, run([none, join(dir, 'counts.txt')]).stdout], none).toEqual([2, '']);
     } finally {
       rmSync(dir, { recursive: true, force: true });
