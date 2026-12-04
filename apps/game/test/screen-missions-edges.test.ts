@@ -111,7 +111,8 @@ describe('the words of the Missions screen', () => {
     // The instrument: the board shows a row with its badge, an armed Recall, the status line and a Chronicle of three.
     expect([page.rows().length, page.recall().dataset['armed'], page.chronicle().length]).toEqual([1, 'true', 3]);
     expect(page.chronicle()[2]).toMatch(/^Civet returned from Earth \(Survey, Long\): 3 Stardust, \+8 XP\. It came back (Injured|Bruised)\. “.+” It kept a memento of the place\.$/);
-    expect(page.chronicle()[1]).toMatch(/ was recalled from World \d+ \(Prospect, Short\) and came home with nothing\.$/);
+    expect(page.chronicle()[1]).toBe(`${page.chronicle()[1]!.split(' was recalled')[0]} was recalled from ${page.options('world')[1]} (Prospect, Short) and came home with nothing.`);
+    expect(page.options('world')[1]).not.toMatch(/^World \d+$/);
     expect(page.chronicle()[0]).toMatch(/ returned from Earth \(Prospect, Standard\): (\d+ \w+, )+\+4 XP\./);
     expect(page.message()).toMatch(/ set out\. It returns after 10 min of play\.$/);
     const panel = document.querySelector<HTMLElement>('#panel-missions')!;

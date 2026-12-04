@@ -35,8 +35,8 @@ export {
   commitMissionClaimV1, commitMissionRecallV1, missionClaimRefusalV1, settleMissionClaimV1, settleMissionRecallV1,
 } from './mission-return-action';
 export type { MissionClaimFactsV1, MissionClaimOutcomeV1, MissionClaimRefusalV1, MissionRecallFactsV1, MissionRecallOutcomeV1, MissionReturnInputV1 } from './mission-return-action';
-export { MISSION_CHRONICLE_SHOWN, MISSION_FIRST_PICK, missionBoardV1 } from './mission-board';
-export type { MissionAway, MissionBoard, MissionBoardInput, MissionCompanion, MissionOffer, MissionPick, MissionReturn, MissionSend, MissionWorld } from './mission-board';
+export { MISSION_CHRONICLE_SHOWN, MISSION_FIRST_PICK, missionBoardV1, missionWorldNamerV1 } from './mission-board';
+export type { MissionAway, MissionBoard, MissionBoardInput, MissionCompanion, MissionOffer, MissionPick, MissionReturn, MissionSend, MissionWorld, MissionWorldNameOf } from './mission-board';
 export {
   MISSION_LENGTH_NAMES, MISSION_NEW_WORDS, MISSION_TYPE_NAMES, MISSION_WORDS, missionAwayBadge, missionClaimReason, missionDisclosure, missionRefusedLine,
   missionReturnLine, missionRowLine, missionSendReason, missionSetOutLine, missionSlotsLine,

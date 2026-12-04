@@ -3,7 +3,9 @@
 // the stored save. Companion missions are Dakk's decision D13 (2026-09-25); the legacy game has none. The words and
 // the order are the painted port's board (`apps/game/src/mission-board.ts`, 66-143; its `main.ts`, 9895-9921).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { arc5MissionsWriteV1 } from '@cf/persistence';
 import { missionBoardV1, MISSION_FIRST_PICK } from '../src/care';
+import { worldDescriptorAt } from '../src/world';
 import { EARTH } from './capture-support';
 import { bondWith, earthId, heldPage, worldDeposits } from './care-support';
 import { SOL, solWorld } from './landing-support';
@@ -52,11 +54,62 @@ describe('the Missions screen', () => {
     // The order: the slots, the missions away, the send's pickers, what is told before it, Send; then the Chronicle.
     expect([...page.body().querySelectorAll('.mission-slots, .mission-pickers, .mission-disclosure, [data-send]')].map((one) => one.className || 'send'))
       .toEqual(['mission-slots', 'mission-pickers', 'mission-disclosure', 'primary']);
-    // A Survey says what it brings; a world the explorer never named is called by its seed, as the painted port called it.
+    // A Survey says what it brings.
     page.choose('mission', 'Survey');
     expect(page.disclosure()).toBe('Short · 10 min of play · 0% chance of a wound · brings a little Stardust and a story. Recall any time: it comes home with nothing.');
-    const unnamed = await missionsPage({ landed: [[EARTH, null]] });
-    expect([unnamed.options('world'), unnamed.disclosure()]).toEqual([['World 133'], SHORT_PROSPECT.replace('Earth', 'World 133')]);
+  });
+
+  it('a world is named as its survey card names it, wherever a mission names it; what the record stores is left as the send wrote it', async () => {
+    // Earth, never named by the explorer: the painted port stored and showed "World 133". Here it is Earth.
+    const page = await missionsPage({ landed: [[EARTH, null]] });
+    expect(worldDescriptorAt(EARTH, [], 0)!.title).toBe('Earth');
+    expect([page.options('world'), page.disclosure()]).toEqual([['Earth'], SHORT_PROSPECT]);
+    await sendCivet(page);
+    expect(page.rows()).toEqual(['Civet · Prospect (Short) · Earth — Away — 10 min of play left']);
+    const away = (await page.stored()).missions.active[0]!;
+    expect([away.worldKey, away.worldName]).toEqual([EARTH.key, 'World 133']);
+    page.recall().click();
+    page.recall().click();
+    await settled();
+    const line = 'Civet was recalled from Earth (Prospect, Short) and came home with nothing.';
+    expect([page.message(), page.chronicle()]).toEqual([line, [line]]);
+    expect((await page.stored()).missions.log.map((row) => row.worldName)).toEqual(['World 133']);
+    // A claim's line and its Chronicle row name it the same way.
+    await sendCivet(page);
+    page.play(10 * MINUTE);
+    page.reopen();
+    page.claim().click();
+    await settled();
+    expect(page.message()).toMatch(/^Civet returned from Earth \(Prospect, Short\): /);
+    expect(page.chronicle()[0]).toBe(page.message());
+    expect((await page.stored()).missions.log.map((row) => row.worldName)).toEqual(['World 133', 'World 133']);
+
+    // A world the explorer renames after a send shows its new name, as its card does, in every place; the record
+    // still holds what the send wrote.
+    const names: Array<[string, string]> = [['p133', 'Haven']];
+    const renamed = await missionsPage({ landed: [[EARTH, null]] });
+    await sendCivet(renamed);
+    await renamed.behind([], (draft) => { draft.customNames = names; });
+    renamed.live.customNames = names;
+    expect(worldDescriptorAt(EARTH, names, 0)!.title).toBe('Haven');
+    renamed.reopen();
+    expect([renamed.options('world'), renamed.disclosure()]).toEqual([['Haven'], SHORT_PROSPECT.replace('Earth', 'Haven')]);
+    expect(renamed.rows()).toEqual(['Civet · Prospect (Short) · Haven — Away — 10 min of play left']);
+    const sent = (await renamed.stored()).missions;
+    expect(sent.active[0]!.worldName).toBe('World 133');
+
+    // A mission whose key is of no world the save knows keeps the name it was stored with.
+    await renamed.behind([arc5MissionsWriteV1({ active: [{ ...sent.active[0]!, worldKey: 'cf1:world:nowhere', worldName: 'An Old Name' }], log: [{
+      missionId: 'mission:7', creatureId: sent.active[0]!.creatureId, type: 'survey', length: 'short', worldKey: 'cf1:world:gone', worldName: 'A Lost Name', outcome: 'recalled',
+      materials: [], stardust: 0, xp: 0, hurt: 0, loreIndex: null, memento: null, atActivePlayMs: 0,
+    }] })]);
+    renamed.reopen();
+    expect(renamed.rows()).toEqual(['Civet · Prospect (Short) · An Old Name — Away — 10 min of play left']);
+    expect(renamed.chronicle()).toEqual(['Civet was recalled from A Lost Name (Survey, Short) and came home with nothing.']);
+    renamed.recall().click();
+    renamed.recall().click();
+    await settled();
+    expect(renamed.message()).toBe('Civet was recalled from An Old Name (Prospect, Short) and came home with nothing.');
   });
 
   it('Send with a companion, Prospect, Short and Earth chosen shows the companion Away with 10 min of play left, and the stored save holds the mission', async () => {
@@ -83,7 +136,7 @@ describe('the Missions screen', () => {
       .toEqual([[platypus, 'prospect', 'short', EARTH.key, 'Earth', 10 * MINUTE]]);
     expect([assignmentOf(stored.state, PLATYPUS), assignmentOf(stored.state, CIVET)]).toEqual([{ kind: 'mission', missionId: stored.missions.active[0]!.missionId }, null]);
     // Each companion of the board is a page of its own, and the board's name for it is the one a send takes.
-    const board = missionBoardV1({ extensions: page.runtime.extensions, state: stored.state, activePlayMs: page.runtime.activePlayMs(), depositsOf: worldDeposits, pick: MISSION_FIRST_PICK })!;
+    const board = missionBoardV1({ extensions: page.runtime.extensions, state: stored.state, activePlayMs: page.runtime.activePlayMs(), depositsOf: worldDeposits, worldNameOf: () => null, pick: MISSION_FIRST_PICK })!;
     expect(new Set(board.companions.map((one) => one.speciesId)).size).toBe(board.companions.length);
     expect(board.companions.find((one) => one.speciesId === PLATYPUS)!.creatureId).toBe(platypus);
   });

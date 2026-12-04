@@ -26,13 +26,32 @@ import {
   type CompanionMissionLengthV1, type CompanionMissionOfferV1, type CompanionMissionTypeV1,
 } from '@cf/domain-acquisition/missions-internal';
 import {
-  arc5MissionDispatchGateV1, arc5MissionWorldsV1, readArc4Ownership, readArc5MissionsV1,
+  arc5MissionDispatchGateV1, arc5MissionWorldsV1, readArc4Ownership, readArc5MissionsV1, readWorldIdentity,
   type Arc5MissionDepositsOfV1, type Arc5MissionDispatchRefusalV1, type Arc5MissionLogRowV1,
   type SaveStateV2, type V5Extensions,
 } from '@cf/persistence';
+import type { CanonicalCF1WorldAddress } from '@cf/scene';
 import { MISSION_WORDS } from './mission-notices';
 import { missionClaimRefusalV1, type MissionClaimRefusalV1 } from './mission-return-action';
 import { compendiumId } from './ownership';
+
+/** A world's own name, from the one source the survey card and the Star Atlas read; null when it cannot be had. */
+export type MissionWorldNameOf = (address: CanonicalCF1WorldAddress) => string | null;
+/** How a mission's world is named where it is SHOWN: by its key, through the world system's own name for it. The
+    mission record keeps the name the send wrote (the painted port's: the explorer's own name, or "World" and its
+    seed) and nothing here changes it; that stored text is shown only when the key is of no world the save knows or
+    the world cannot be named. NAMED IMPROVEMENT (Dakk, 2026-12-04): the painted port showed the stored text. */
+export function missionWorldNamerV1(extensions: V5Extensions, worldNameOf: MissionWorldNameOf): (worldKey: string, stored: string) => string {
+  const identity = readWorldIdentity(extensions);
+  const known = new Map(identity.kind === 'loaded' ? identity.state.records.map((record) => [record.key as string, record.address] as const) : []);
+  return (worldKey, stored) => {
+    const address = known.get(worldKey);
+    if (address === undefined) return stored;
+    let name: string | null = null;
+    try { name = worldNameOf(address); } catch { name = null; }
+    return name === null || name === '' ? stored : name;
+  };
+}
 
 /** The returns the Chronicle shows: the latest five of the 24 the record keeps. */
 export const MISSION_CHRONICLE_SHOWN = 5;
@@ -84,7 +103,7 @@ export interface MissionSend {
   readonly offer: MissionOffer | null;
   readonly refusal: Arc5MissionDispatchRefusalV1 | null;
 }
-/** One return of the Chronicle: the record's row and the companion's name. */
+/** One return of the Chronicle: the record's row, its world named as it is shown, and the companion's name. */
 export type MissionReturn = Arc5MissionLogRowV1 & Readonly<{ companion: string }>;
 export interface MissionBoard {
   readonly slotsUsed: number;
@@ -105,6 +124,8 @@ export interface MissionBoardInput {
   readonly activePlayMs: number;
   /** A landed world's deposit list, from the game's own world rules. */
   readonly depositsOf: Arc5MissionDepositsOfV1;
+  /** A world's name as the rest of the game shows it; null when the world system cannot name it. */
+  readonly worldNameOf: MissionWorldNameOf;
   readonly pick: MissionPick;
 }
 
@@ -125,8 +146,9 @@ export function missionBoardV1(input: MissionBoardInput): MissionBoard | null {
     if (held === undefined) { held = Object.freeze([...input.depositsOf(address)]); deposits.set(address.key, held); }
     return held;
   };
+  const worldName = missionWorldNamerV1(extensions, input.worldNameOf);
   const worlds: readonly MissionWorld[] = Object.freeze(arc5MissionWorldsV1(extensions, depositsOf)
-    .map((world) => Object.freeze({ worldKey: world.worldKey, worldName: world.worldName, hasDeposits: world.deposits.length > 0 })));
+    .map((world) => Object.freeze({ worldKey: world.worldKey, worldName: worldName(world.worldKey, world.worldName), hasDeposits: world.deposits.length > 0 })));
 
   const names = new Map(state.codex.map(([id, entry]) => [id, entry.name]));
   const nameOf = (creature: CreatureInstanceV1): string => names.get(compendiumId(creature.genome.seed)) ?? MISSION_WORDS.companion;
@@ -138,7 +160,7 @@ export function missionBoardV1(input: MissionBoardInput): MissionBoard | null {
 
   const active = missions.state.active.map((mission): MissionAway => Object.freeze({
     missionId: mission.missionId, creatureId: mission.creatureId, ...known(mission.creatureId),
-    type: mission.type, length: mission.length, worldName: mission.worldName,
+    type: mission.type, length: mission.length, worldName: worldName(mission.worldKey, mission.worldName),
     status: activePlayMs >= mission.readyAtActivePlayMs ? 'ready' : 'away',
     remainingMinutes: Math.max(0, Math.ceil((mission.readyAtActivePlayMs - activePlayMs) / 60_000)),
     claimRefusal: missionClaimRefusalV1({ extensions, state, missionId: mission.missionId, activePlayMs, ownership }),
@@ -172,6 +194,6 @@ export function missionBoardV1(input: MissionBoardInput): MissionBoard | null {
       creatureId: companion?.creatureId ?? null, speciesId: companion?.speciesId ?? null, type: pick.type, length: pick.length,
       worldKey: world?.worldKey ?? null, worldName: world?.worldName ?? null, offer, refusal,
     }),
-    chronicle: Object.freeze(missions.state.log.slice(0, MISSION_CHRONICLE_SHOWN).map((row): MissionReturn => Object.freeze({ ...row, companion: known(row.creatureId).companion }))),
+    chronicle: Object.freeze(missions.state.log.slice(0, MISSION_CHRONICLE_SHOWN).map((row): MissionReturn => Object.freeze({ ...row, worldName: worldName(row.worldKey, row.worldName), companion: known(row.creatureId).companion }))),
   });
 }

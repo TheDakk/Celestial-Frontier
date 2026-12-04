@@ -53,9 +53,9 @@ const returned = (n: number, over: Partial<Arc5MissionLogRowV1> = {}): Arc5Missi
   ...over,
 });
 const DEPOSITS = (): readonly string[] => ['Fe', 'Cu'];
-interface Over { readonly state?: SaveStateV2; readonly depositsOf?: (address: CanonicalCF1WorldAddress) => readonly string[]; readonly pick?: Partial<MissionPick> }
+interface Over { readonly worldNameOf?: (address: CanonicalCF1WorldAddress) => string | null; readonly state?: SaveStateV2; readonly depositsOf?: (address: CanonicalCF1WorldAddress) => readonly string[]; readonly pick?: Partial<MissionPick> }
 const boardOf = (page: CarePage, extensions: V5Extensions, activePlayMs: number, over: Over = {}): MissionBoard | null => missionBoardV1({
-  extensions, state: over.state ?? page.durable(), activePlayMs, depositsOf: over.depositsOf ?? DEPOSITS, pick: { ...MISSION_FIRST_PICK, ...over.pick },
+  extensions, state: over.state ?? page.durable(), activePlayMs, depositsOf: over.depositsOf ?? DEPOSITS, worldNameOf: over.worldNameOf ?? (() => null), pick: { ...MISSION_FIRST_PICK, ...over.pick },
 });
 const loaded = (board: MissionBoard | null): MissionBoard => {
   if (board === null) throw new Error('the board could not be read');
@@ -285,7 +285,7 @@ describe('the mission board, read from the stored save', () => {
       change: (state) => { state.landed = [far.planet.seed]; },
     });
     const read = (): MissionBoard => loaded(missionBoardV1({
-      extensions: page.runtime.extensions, state: page.durable(), activePlayMs: page.runtime.activePlayMs(), depositsOf: worldDeposits, pick: MISSION_FIRST_PICK }));
+      extensions: page.runtime.extensions, state: page.durable(), activePlayMs: page.runtime.activePlayMs(), depositsOf: worldDeposits, worldNameOf: () => null, pick: MISSION_FIRST_PICK }));
     const lost = await page.send(PLATYPUS, 'prospect', 'short');
     const kept = await page.send(CIVET, 'survey', 'short');
     if (lost.kind !== 'committed' || kept.kind !== 'committed') throw new Error('a send was refused');
@@ -372,6 +372,33 @@ describe('the mission board, read from the stored save', () => {
     const one = readsOf(await carePage({ held: [heldPage(11)] }));
     const seven = readsOf(await carePage({ held: [11, 12, 13, 15, 16, 17, 18].map((index) => heldPage(index)) }));
     expect(seven).toBe(one);
+  });
+
+  it('a world is named by its key through the world system\'s own name, wherever the board names it; the stored name stands where the key names no world', async () => {
+    const page = await carePage({ held: [heldPage(11, { assignment: AWAY }), heldPage(12)] });
+    // Earth, never named by the explorer (the record holds the painted port's "World 133"), and a second world named by the explorer.
+    const state: Arc5MissionsStateV1 = {
+      active: [away(page, { worldName: 'World 133' }), away(page, { missionId: 'mission:42', creatureId: 'creature:gone', worldKey: 'cf1:world:nowhere', worldName: 'An Old Name' })],
+      log: [returned(4, { worldName: 'World 133' }), returned(3, { worldKey: CIVILIZED().key, worldName: 'Amber Reach' }), returned(2, { worldKey: 'cf1:world:gone', worldName: 'A Lost Name' })],
+    };
+    const extensions = withMissions(landedOn(page.runtime.extensions, [[EARTH, null], [CIVILIZED(), 'Amber Reach']]), state);
+    const before = JSON.stringify(extensions);
+    const asked: string[] = [];
+    const named = (worldNameOf: (address: CanonicalCF1WorldAddress) => string | null): string[][] => {
+      const board = loaded(boardOf(page, extensions, 0, { worldNameOf }));
+      return [board.worlds.map((row) => row.worldName), [board.send.worldName!], board.active.map((row) => row.worldName), board.chronicle.map((row) => row.worldName)];
+    };
+    // The world system's name for each world the save knows; the stored text for a key it does not know.
+    expect(named((address) => { asked.push(address.key); return address.key === EARTH_KEY ? 'Earth' : 'Haven'; }))
+      .toEqual([['Earth', 'Haven'], ['Earth'], ['Earth', 'An Old Name'], ['Earth', 'Haven', 'A Lost Name']]);
+    expect(new Set(asked)).toEqual(new Set([EARTH_KEY, CIVILIZED().key]));
+    // A world the world system cannot name, or names with nothing, or fails on, keeps the stored text: the painted port's.
+    const STORED = [['World 133', 'Amber Reach'], ['World 133'], ['World 133', 'An Old Name'], ['World 133', 'Amber Reach', 'A Lost Name']];
+    expect(named(() => null)).toEqual(STORED);
+    expect(named(() => '')).toEqual(STORED);
+    expect(named(() => { throw new Error('no such world'); })).toEqual(STORED);
+    // Nothing stored was touched.
+    expect(JSON.stringify(extensions)).toBe(before);
   });
 
   it('the same save and the same point of play give the same board, and no clock or chance is asked', async () => {

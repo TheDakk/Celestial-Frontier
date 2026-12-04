@@ -18,6 +18,8 @@
    - while a press settles the buttons keep their look and take no second press; the painted port greyed them
      for that moment. So the focus stays where it was;
    - a board that cannot be read says so in the painted port's own sentence, where it drew nothing;
+   - NAMED IMPROVEMENT (Dakk, 2026-12-04): a world is named as its survey card names it, resolved from the
+     mission's world key when shown; the painted port showed the text the send stored ("World 133" for Earth);
    - a refused press says the board's words and never a code (`missionRefusedLine`);
    - a page that may not write refuses a press as every screen here does (`READ_ONLY_WORDS`).
    It has no timer: it is drawn when shown, after each press, and whenever the save is stored. */
@@ -39,6 +41,8 @@ export interface MissionsPorts {
   send(input: Readonly<{ speciesId: string; type: CompanionMissionTypeV1; length: CompanionMissionLengthV1; worldKey: string }>): Promise<MissionSendOutcomeV1>;
   claim(missionId: string): Promise<MissionClaimOutcomeV1>;
   recall(missionId: string): Promise<MissionRecallOutcomeV1>;
+  /** The name a mission's world is shown under: the world's own, by its key; the stored text when the key names no world. */
+  worldName(worldKey: string, stored: string): string;
   /** The clock of active play, in ms: a send says how long it is until the return. */
   activePlayMs(): number;
   /** True while this page cannot store a change to the expedition: a press is then refused in words. */
@@ -166,11 +170,11 @@ export function missionsScreen(ports: MissionsPorts): ScreenDef {
         if (button === null || button.disabled || pending || !root.contains(button)) return;
         const { claim, recall } = button.dataset;
         if (claim !== undefined) {
-          void act('claim', () => ports.claim(claim), (facts) => returnPieces(facts.row, facts.name === '' ? MISSION_WORDS.companion : facts.name, facts.name !== ''));
+          void act('claim', () => ports.claim(claim), (facts) => returnPieces({ ...facts.row, worldName: ports.worldName(facts.row.worldKey, facts.row.worldName) }, facts.name === '' ? MISSION_WORDS.companion : facts.name, facts.name !== ''));
         } else if (recall !== undefined) {
           // The first press asks; the second, on the same mission, recalls.
           if (armed !== recall) { armed = recall; redraw(); return; }
-          void act('recall', () => ports.recall(recall), (facts) => returnPieces(facts.row, facts.name === '' ? MISSION_WORDS.companion : facts.name, facts.name !== ''));
+          void act('recall', () => ports.recall(recall), (facts) => returnPieces({ ...facts.row, worldName: ports.worldName(facts.row.worldKey, facts.row.worldName) }, facts.name === '' ? MISSION_WORDS.companion : facts.name, facts.name !== ''));
         } else if (button.hasAttribute('data-send')) {
           const send = shown?.send;
           if (send == null || send.speciesId === null || send.worldKey === null) return;

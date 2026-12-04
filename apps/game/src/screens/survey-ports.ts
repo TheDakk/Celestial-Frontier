@@ -10,8 +10,7 @@
      the landing's own word, so a landing made by any screen charts;
    - a fold of the card flips its bit and asks for a save (14265-14279).
    The landing's scene, its descent prompt and its field-sample notice are the landing screen's. */
-import { describePickWithState, type Descriptor } from '@cf/domain-descriptors';
-import { systemFor } from '@cf/domain-worldgen';
+import type { Descriptor } from '@cf/domain-descriptors';
 import type { SaveStateV2, V5Extensions } from '@cf/persistence';
 import { resolveCF1StarAddress, resolveCF1WorldAddress, type CanonicalCF1StarAddress, type CanonicalCF1WorldAddress } from '@cf/scene';
 import { atlasEntryOf, atlasIdOf, atlasRows, type AtlasActionOutcomeV1, type AtlasChange } from '../atlas';
@@ -22,7 +21,7 @@ import type { GameEvents } from '../events';
 import { stageStarterCharterEventV1 } from '../guidance';
 import { createLandingViews, settleLandingV1, throughTheFireNotice, waveOffNotice, type LandingDoorV1 } from '../landing';
 import { translate, type LocaleId, type Toast } from '../ui';
-import { LAND_BUTTON, canonicalWorldRoster, landButtonStep, settleSurveyV1, surveyWorld, worldRulesAt, type SurveyDoorV1, type SurveyRow, type SurveyWorld } from '../world';
+import { LAND_BUTTON, canonicalWorldRoster, landButtonStep, settleSurveyV1, surveyWorld, worldDescriptorAt, worldRulesAt, type SurveyDoorV1, type SurveyRow, type SurveyWorld } from '../world';
 import { READ_ONLY_WORDS } from './read-only';
 import type { CardPorts, CardPress } from './selection-card';
 import { SURVEY_CATALOG } from './strings';
@@ -82,12 +81,7 @@ export function surveyCardPorts(join: SurveyJoin): CardPorts & { /** A card was 
   // Planetfall charts the world: the first landing after training, anywhere but home (LEGACY 13766-13771).
   join.bus.on('landing:arrived', ({ address, firstLanding }) => {
     if (!firstLanding || !join.live().tutDone || address.planet.seed === HOME_SEED) return;
-    const system = systemFor(address.star.seed);
-    const planet = system.planets[address.planet.ordinal];
-    if (planet === undefined || planet.P.seed !== address.planet.seed) return;
-    const names = join.live().customNames;
-    const d = describePickWithState({ kind: 'planet', data: { P: planet.P, sys: system, pl: { name: planet.name, orb: planet.orb } } },
-      { gal: address.galaxy, star: address.star }, (key) => names.find(([name]) => name === key)?.[1], join.epoch());
+    const d = worldDescriptorAt(address, join.live().customNames, join.epoch());
     const entry = d === null ? null : atlasEntryOf(d, world(d, address).biome?.name ?? null, join.wallNow());
     if (entry !== null) void join.atlas({ kind: 'add', entry });
   });

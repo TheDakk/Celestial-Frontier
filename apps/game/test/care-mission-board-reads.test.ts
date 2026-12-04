@@ -28,7 +28,7 @@ describe('the cost of a mission board', () => {
     const state = page.durable();
     const boardAt = (activePlayMs: number, ready: number): number => {
       reads.count = 0;
-      const board = missionBoardV1({ extensions, state, activePlayMs, depositsOf: () => ['Fe'], pick: MISSION_FIRST_PICK })!;
+      const board = missionBoardV1({ extensions, state, activePlayMs, depositsOf: () => ['Fe'], worldNameOf: () => null, pick: MISSION_FIRST_PICK })!;
       expect(board.active.map((row) => row.claimRefusal)).toEqual(ready === 2 ? [null, null] : ['mission-not-ready', 'mission-not-ready']);
       expect(board.companions).toHaveLength(3);
       return reads.count;

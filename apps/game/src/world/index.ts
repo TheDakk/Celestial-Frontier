@@ -26,3 +26,4 @@ export { SURVEY_ACTION, SURVEY_RECEIPT_KIND_V1, SURVEY_WITNESS_SCHEMA_V1, commit
 export type {
   SurveyActionInputV1, SurveyActionOutcomeV1, SurveyAuthorityV1, SurveyDoorV1, SurveySettleDepsV1, SurveyTransactionV1,
 } from './survey-action';
+export { worldDescriptorAt } from './world-name';
