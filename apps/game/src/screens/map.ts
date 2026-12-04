@@ -285,6 +285,13 @@ export function mapScreen(ports: MapPorts): ScreenDef {
         redraw.request();
       };
       root.ownerDocument.addEventListener(PANEL_LAYOUT_EVENT, onPanels);
+      /* The view changed its size: a pair that no longer has room ends as it would not have begun, the card yielding
+         to the board. During training the card stays under the board, as it does when a board opens. */
+      const onSize = (): void => {
+        if (root.dataset.pair !== undefined && !pairs() && ports.live().tutDone) card.hide(false);
+        arrange();
+        redraw.request();
+      };
 
       const stops = [
         ctx.bus.on('nav:changed', (event) => {
@@ -305,7 +312,7 @@ export function mapScreen(ports: MapPorts): ScreenDef {
           // The game says nothing when a place is not a real one.
           if (event.hint !== '' && event.reason !== 'not-proven') ports.toast.show(REFUSAL_TITLES[event.reason], event.hint);
         }),
-        ctx.bus.on('layout:size-class', () => redraw.request()),
+        ctx.bus.on('layout:size-class', onSize),
         ctx.bus.on('settings:changed', () => redraw.request()),
         // What the card shows of its place follows what is stored: its Atlas marks, its folds, its life.
         ctx.bus.on('save:committed', () => { card.refresh(); redraw.request(); }),
@@ -393,8 +400,7 @@ export function mapScreen(ports: MapPorts): ScreenDef {
         if (moving) redraw.request();
       }
       const redraw = createFrameCoalescer(ports.frames.request, ports.frames.cancel, frame);
-      const onResize = (): void => redraw.request();
-      root.ownerDocument.defaultView!.addEventListener('resize', onResize);
+      root.ownerDocument.defaultView!.addEventListener('resize', onSize);
       redraw.request();
 
       return () => {
@@ -405,7 +411,7 @@ export function mapScreen(ports: MapPorts): ScreenDef {
         for (const stop of stops) stop();
         root.ownerDocument.removeEventListener('keydown', onKey);
         root.ownerDocument.removeEventListener(PANEL_LAYOUT_EVENT, onPanels);
-        root.ownerDocument.defaultView!.removeEventListener('resize', onResize);
+        root.ownerDocument.defaultView!.removeEventListener('resize', onSize);
         root.replaceChildren();
       };
     },

@@ -58,6 +58,14 @@ describe('planetfall and the Atlas', () => {
     expect((await stored(training)).logMap).toEqual([]);
   });
 
+  it('a world the explorer renamed is charted under that name, as its card is titled (LEGACY 5525, 13771, 14418)', async () => {
+    const renamed = await pastTraining(seeded(landingSession()), (state) => { state.customNames = [['p134', 'Rust']]; });
+    const page = await bootPage({ backend: renamed, width: 800, height: 600 });
+    page.env.bus.emit('landing:arrived', { address: solWorld(SOL.mars), regionKey: null, route: 'land', firstLanding: true });
+    await settled();
+    expect((await stored(page)).logMap.map(([id, entry]) => [id, entry['title']])).toEqual([['p134', 'Rust']]);
+  });
+
   it('a rolled landing on a hostile world says Through the Fire (LEGACY 13443-13444)', async () => {
     const page = await withCard('Venus', { backend: await pastTraining(seeded(landingSession())) });
     control('land').click();
@@ -178,6 +186,35 @@ describe('the card and a board', () => {
       expect(document.documentElement.dataset.sizeClass).toBe('medium');
       open('atlas');
       expect([cardTitle(), stage().dataset.pair]).toEqual([null, undefined]);
+    } finally { pretendSize(800, 600); }
+  });
+
+  it('the pair is judged again when the window changes: narrowed under 1280, or no longer a wide view, the card yields', async () => {
+    pretendSize(1300, 800);
+    try {
+      const page = await withCard('Earth', { backend: await pastTraining(), width: 1300, height: 800 });
+      open('atlas');
+      expect([cardTitle(), stage().dataset.pair]).toEqual(['Earth', 'atlas']);
+      // Resized, but still with room: the pair stands.
+      pretendSize(1280, 800);
+      window.dispatchEvent(new Event('resize'));
+      expect([cardTitle(), stage().dataset.pair]).toEqual(['Earth', 'atlas']);
+      pretendSize(1150, 800);
+      window.dispatchEvent(new Event('resize'));
+      expect([cardTitle(), page.panels.openId(), stage().dataset.pair]).toEqual([null, 'atlas', undefined]);
+      // The same when the view stops being a wide one at a width that had room.
+      pretendSize(1300, 800);
+      const again = await withCard('Earth', { backend: await pastTraining(), width: 1300, height: 800 });
+      open('atlas');
+      expect(stage().dataset.pair).toBe('atlas');
+      again.env.bus.emit('layout:size-class', { sizeClass: 'medium', width: 1300, height: 500 });
+      expect([cardTitle(), again.panels.openId(), stage().dataset.pair]).toEqual([null, 'atlas', undefined]);
+      // During training the card stays under a board (LEGACY 26469-26473) and is no pair at any width.
+      const training = await withCard('Earth', { width: 1300, height: 800 });
+      open('atlas');
+      pretendSize(1150, 800);
+      window.dispatchEvent(new Event('resize'));
+      expect([cardTitle(), training.panels.openId(), stage().dataset.pair]).toEqual(['Earth', 'atlas', undefined]);
     } finally { pretendSize(800, 600); }
   });
 

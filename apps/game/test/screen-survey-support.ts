@@ -30,11 +30,12 @@ export async function withCard(world: string, options: Parameters<typeof bootPag
   return Object.assign(page, events);
 }
 
-/** A stored expedition past its training, in the Sol system; `extensions` may seed its session. */
-export async function pastTraining(extensions: Parameters<typeof initializeFreshV5>[1]['extensions'] = {}) {
+/** A stored expedition past its training, in the Sol system; `extensions` may seed its session, `change` its state. */
+export async function pastTraining(extensions: Parameters<typeof initializeFreshV5>[1]['extensions'] = {}, change: (state: ReturnType<typeof namedState>) => void = () => {}) {
   const backend = createMemoryBackend();
   const past = namedState('Vega');
   past.tutDone = true;
+  change(past);
   past.savedView = (await bootPage()).nav.solRoute();
   expect((await initializeFreshV5(backend, { state: past, extensions }, REGISTRY, NOW)).kind).toBe('initialized');
   return backend;
