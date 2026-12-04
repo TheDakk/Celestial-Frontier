@@ -88,9 +88,11 @@ async function show(): Promise<readonly string[]> {
   const fixture = params.get('fixture') ?? 'map';
   const ctx = { bus, sizeClass: () => document.documentElement.dataset['sizeClass'] as 'compact' | 'medium' | 'wide', inputMode: () => input };
   const screen = docked.find((candidate) => candidate.fixtures.some((state) => state.id === fixture));
-  /** A state of a screen drawn on the stage, which is mounted from the start: its setup brings it there. */
-  const staged = shell.registry.screens().filter((candidate) => candidate.dock === undefined)
-    .flatMap((candidate) => candidate.fixtures).find((state) => state.id === fixture && state.id !== 'map');
+  /** A state of a screen drawn on the stage, which is mounted from the start: its setup brings it there. A state of
+   *  the map shows a survey card; one of the nameplate and the chip shows the chip. */
+  const stagedOn = shell.registry.screens().find((candidate) => candidate.dock === undefined && candidate.fixtures.some((state) => state.id === fixture && state.id !== 'map'));
+  const staged = stagedOn?.fixtures.find((state) => state.id === fixture);
+  const carded = stagedOn?.id === 'map';
   if (screen !== undefined) {
     const state = screen.fixtures.find((one) => one.id === fixture)!;
     state.setup(ctx);
@@ -117,10 +119,11 @@ async function show(): Promise<readonly string[]> {
   const shown = (selector: string): boolean => host.querySelector<HTMLElement>(selector)?.checkVisibility() === true;
   if (screen !== undefined && !shown(`#panel-${screen.id} .panel-body > *`)) throw new Error(`the panel of ${fixture} did not open`);
   // A state of the card with a board shows the card, or the board alone where the card yields to it.
-  const yielded = staged !== undefined && shell.panels.openId() !== null && !shown('.stage .card');
+  const yielded = carded && shell.panels.openId() !== null && !shown('.stage .card');
   if (yielded && !shown(`#panel-${shell.panels.openId()} .panel-body > *`)) throw new Error(`the board of ${fixture} did not open`);
-  if ((fixture === 'map-card' || staged !== undefined) && !yielded && !shown('.stage .card [data-sel="title"]')) throw new Error('no survey card opened');
-  if (staged !== undefined && !yielded && !shown('.stage .card [data-act="land"]')) throw new Error(`the card of ${fixture} is not a world's`);
+  if ((fixture === 'map-card' || carded) && !yielded && !shown('.stage .card [data-sel="title"]')) throw new Error('no survey card opened');
+  if (carded && !yielded && !shown('.stage .card [data-act="land"]')) throw new Error(`the card of ${fixture} is not a world's`);
+  if (staged !== undefined && !carded && !shown('.hud .nameplate, .hud .hud-chip')) throw new Error(`the state of ${fixture} is not drawn`);
   if (!shown('canvas.map') || !shown('.map-captions canvas')) throw new Error('the map and its words are not drawn');
   if ((params.get('save') ?? 'ok') !== 'ok' && !shown('.notices .notice')) throw new Error('the held save shows no notice');
 

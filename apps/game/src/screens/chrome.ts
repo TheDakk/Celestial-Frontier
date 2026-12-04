@@ -29,6 +29,11 @@ export function mountChrome(root: HTMLElement, deps: {
   const toast = el('div', { class: 'toast' });
   root.replaceChildren(bar, stage, notices, dock, toast);
   const disposers: Array<() => void> = [];
+  // The dock's own width, measured: what stands beside the dock on a wide view starts where the dock ends.
+  const dockWidth = (width: number): void => { root.style.setProperty('--dock-w', `${width}px`); };
+  const dockWatch = deps.panelObserver(dockWidth);
+  dockWatch.observe(dock);
+  disposers.push(() => dockWatch.disconnect());
 
   for (const screen of deps.screens) {
     if (screen.dock === undefined) {
@@ -63,5 +68,6 @@ export function mountChrome(root: HTMLElement, deps: {
     });
     disposers.push(mountPanelContainer(panel, deps.panelObserver), mountScrollCue(panel), () => unmount?.());
   }
+  dockWidth(dock.clientWidth);
   return { stage, notices, toast, dispose: () => { for (const dispose of disposers) dispose(); } };
 }

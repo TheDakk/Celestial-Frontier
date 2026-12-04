@@ -2,6 +2,7 @@
    others. Everything of the browser arrives through `ShellEnv`, so the whole app runs the same under a test. */
 import type { SaveStateV2, StorageBackend } from '@cf/persistence';
 import { settleAtlasChangeV1, type AtlasChange } from '../atlas';
+import { settleExplorerNameV1 } from '../explorer';
 import type { Bus } from '../bus';
 import type { GameEvents, InputMode, PersistState, SizeClass } from '../events';
 import { mountInputMode } from '../input';
@@ -23,6 +24,7 @@ import {
   type PanelManager, type Toast,
 } from '../ui';
 import { mountChrome, type Chrome } from './chrome';
+import { hudScreen } from './hud';
 import { mapScreen } from './map';
 import { NOTICE_WORDS, mountNotices } from './notices';
 import { READ_ONLY_WORDS } from './read-only';
@@ -217,8 +219,10 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
     dpr: env.dpr,
     frames: env.frames,
     reducedMotion: () => motionReduced(live.motionMode, env.reducedMotion.matches()),
-    covers: () => [...env.host.querySelectorAll('.top-bar, .dock-button')].map((cover) => cover.getBoundingClientRect()),
+    covers: () => [...env.host.querySelectorAll('.top-bar, .dock-button, .nameplate, .hud-chip')].map((cover) => cover.getBoundingClientRect()),
   }));
+  // The nameplate and the objective chip. Presses are not counted toward a stall until the Charters board is wired.
+  registry.registerScreen(hudScreen({ live: () => live, activePlayMs: () => runtime.activePlayMs(), stalled: () => false, locale }));
   registry.registerScreen(atlasScreen({
     live: () => live, readOnly, change: atlasChange, toast, locale,
     refuseReadOnly() { toast.show(READ_ONLY_WORDS.title, READ_ONLY_WORDS.text, true); },
@@ -237,6 +241,7 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
       bus.emit('settings:changed', { field });
       void loop.request('settings');
     },
+    rename: (raw) => settleExplorerNameV1({ door: loop, live: () => live, codecNow: clocks.wallNow }, raw).then((outcome) => settled('explorer-name', outcome)),
     listening: {
       get: () => listening,
       set(modes) { listening = Object.freeze({ ...modes }); writeAudioAccessibilityPrefs(env.preferences, listening); },

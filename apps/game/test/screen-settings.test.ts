@@ -5,7 +5,7 @@ import { currentRegionOf } from '@cf/scene';
 import { descentCamera, mapPicture, type MapFrame } from '../src/space';
 import { REGISTRY, bootSave } from '../src/save/index';
 import { SETTINGS_CATALOG } from '../src/screens/strings';
-import { LOCALIZED_ATTRIBUTES, currentSheet, pseudoLocalize } from '../src/ui';
+import { LOCALIZED_ATTRIBUTES, currentSheet, interfaceGaps, pseudoLocalize } from '../src/ui';
 import { NOW, SOL_ROUTE, dump, seedCurrentSave } from './save-support';
 import { bootPage, pretendLayout, pretendSize, runFrames, settled } from './shell-support';
 import { paintedBy, recordCanvasPainting } from './support/fake-canvas';
@@ -184,6 +184,15 @@ describe('Settings', () => {
       },
       async (page) => { page.chooser.answer = 'x'.repeat(40_000_000); page.control('restore').click(); await settled(); },
       async (page) => { page.env.bus.emit('creature:gap', { key: 'k', gap: 'species:civet' }); },
+      // The Nameplate rows unfolded, the name's editor open, and a name refused.
+      async (page) => {
+        page.control('nameplate').click();
+        page.control('nameplate-rename').click();
+        const name = page.panel().querySelector<HTMLInputElement>('[data-set="nameplate-name"]')!;
+        name.value = '<>';
+        name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        await settled();
+      },
       async (page) => { page.env.bus.emit('pack:status', { name: 'interface', state: 'standin', detail: 'absent' }); page.env.bus.emit('pack:status', { name: 'b', state: 'ready', detail: null }); page.env.bus.emit('pack:status', { name: 'c', state: 'refused', detail: 'wrong-hash' }); },
     ];
     for (const persisted of ['kept', 'not-kept', 'unknown', null] as const) {
@@ -205,8 +214,10 @@ describe('Settings', () => {
     const known = new Set(SETTINGS_CATALOG.strings);
     // The close control is the panel manager's, and the title is drawn text: both are outside the catalogue's rows.
     expect([...seen].filter((s) => !known.has(s) && s !== 'Close Settings').sort()).toEqual([]);
-    // Not reached by the states above: the drawn title, and two that need a lost save or a loaded pack.
-    const reached = new Set([...seen, 'Settings', 'Reload needed', 'From the art pack']);
+    // Not reached by the states above: the drawn title, two that need a lost save or a loaded pack, and three that
+    // screen-nameplate.test.ts holds: the two of the notice that welcomes a saved name (a notice is not in the
+    // panel), and the words a locked colour adds to its rank's name (a line composed with the game's own word).
+    const reached = new Set([...seen, 'Settings', 'Reload needed', 'From the art pack', 'Welcome,', 'The frontier is yours. Your name rides on everything you discover and share.', '— reach this rank to unlock']);
     expect(SETTINGS_CATALOG.strings.filter((s) => !reached.has(s))).toEqual([]);
 
     const page = await bootPage({ search: '?locale=qps-ploc' });
@@ -224,6 +235,8 @@ describe('Settings', () => {
   });
 
   it('Status shows the build, the save state, each pack and the missing art', async () => {
+    // The count is the page's own, and earlier tests of this file drew pages of their own: it is counted from this boot.
+    interfaceGaps.icons.length = 0;
     const page = await bootPage();
     page.openSettings();
     const facts = (): Record<string, string> => Object.fromEntries([...page.panel().querySelectorAll('[data-set="status"] .row')]

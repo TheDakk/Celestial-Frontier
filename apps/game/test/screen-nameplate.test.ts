@@ -1,0 +1,300 @@
+// @vitest-environment jsdom
+// The nameplate on the whole app, the Nameplate rows of Settings (the name and the plate's colour), and the
+// objective chip. LEGACY celestial-frontier.html, v1.8.9: the plate 16287-16321; the Settings row 2214, 26146-26150;
+// the Nameplate menu 24656-24690; the name dialog 2339-2343, 24576-24650; the chip 24981-25079.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryBackend, initializeFreshV5, type SaveStateV2 } from '@cf/persistence';
+import { ASC_CHAPTERS_DATA } from '@cf/scene';
+import type { GameEvents } from '../src/events';
+import { REGISTRY, bootSave } from '../src/save/index';
+import { chipOf, hudScreen } from '../src/screens/hud';
+import { HUD_CATALOG, SETTINGS_CATALOG } from '../src/screens/strings';
+import { LOCALIZED_ATTRIBUTES, pseudoLocalize } from '../src/ui';
+import { NOW, SOL_ROUTE, namedState } from './save-support';
+import { answerAnotherWitness, bootPage, pretendLayout, settled } from './shell-support';
+import { recordCanvasPainting } from './support/fake-canvas';
+
+recordCanvasPainting();
+pretendLayout();
+beforeEach(() => { vi.restoreAllMocks(); recordCanvasPainting(); });
+
+const READ_ONLY = 'Read-only expeditionInspection remains available, but this action cannot change the expedition until save authority is restored.';
+const NO_NAME = 'Those characters can’t ride in a name — try letters, numbers or an emoji.';
+const GOAL = ASC_CHAPTERS_DATA[0]!.goals[0]!;
+
+/** A page on a stored expedition, past its training unless `change` says otherwise. */
+async function withExpedition(change: (state: SaveStateV2) => void = () => {}, options: Parameters<typeof bootPage>[0] & { second?: boolean } = {}) {
+  const backend = createMemoryBackend();
+  const state = namedState('Vega');
+  state.tutDone = true;
+  change(state);
+  state.savedView = (await bootPage()).nav.solRoute();
+  expect((await initializeFreshV5(backend, { state, extensions: {} }, REGISTRY, NOW)).kind).toBe('initialized');
+  if (options.second === true) await bootPage({ backend });
+  const page = await bootPage({ ...options, backend });
+  const pressed: Array<GameEvents['guidance:quest-log']> = [];
+  page.env.bus.on('guidance:quest-log', (event) => { pressed.push(event); });
+  return Object.assign(page, {
+    pressed,
+    plate: (): HTMLElement => document.querySelector<HTMLElement>('.hud .nameplate')!,
+    chip: (): HTMLButtonElement | null => document.querySelector<HTMLButtonElement>('.hud [data-chip]'),
+    set: <E extends HTMLElement = HTMLButtonElement>(key: string, value?: string): E =>
+      page.panel().querySelector<E>(value === undefined ? `[data-set="${key}"]` : `[data-set="${key}"][data-value="${value}"]`)!,
+    stored: async () => (await bootSave({ backend, registry: REGISTRY, wallNow: NOW, freshRoute: SOL_ROUTE })).state,
+    /** Settings open, with its Nameplate rows unfolded. */
+    customize(): void { page.openSettings(); page.control('nameplate').click(); },
+  });
+}
+const type = (input: HTMLInputElement, value: string): void => { input.value = value; input.dispatchEvent(new Event('input', { bubbles: true })); };
+const key = (target: EventTarget, name: string): KeyboardEvent => {
+  const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true });
+  target.dispatchEvent(event);
+  return event;
+};
+function shownStrings(root: Element): Set<string> {
+  const out = new Set<string>();
+  const walker = document.createTreeWalker(root, 4);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const text = (n.nodeValue ?? '').trim();
+    if (text && !n.parentElement!.closest('[data-l10n-skip]')) out.add(text);
+  }
+  for (const el of [root, ...root.querySelectorAll('*')]) {
+    if (el.closest('[data-l10n-skip]')) continue;
+    for (const a of LOCALIZED_ATTRIBUTES) { const v = el.getAttribute(a); if (v) out.add(v); }
+  }
+  return out;
+}
+
+describe('the nameplate', () => {
+  it('stands on the page from the start: the mark, the name and the rank, on the rank\'s colour with its ink', async () => {
+    const page = await withExpedition();
+    expect([page.plate().textContent, page.plate().style.backgroundColor, page.plate().style.color, page.plate().dataset.foil]).toEqual(['✪ Vega — Cadet', 'rgb(159, 182, 214)', 'rgb(26, 18, 6)', 'false']);
+    // A new expedition has no name yet: the plate is the rank alone (LEGACY 16320).
+    const fresh = await bootPage();
+    expect(document.querySelector('.hud .nameplate')!.textContent).toBe('✪ Cadet');
+    expect(fresh.live.explorerName).toBe('');
+  });
+
+  it('Settings has the Nameplate row; Customize unfolds the plate, Change name and the eleven colours, and folds them again', async () => {
+    const page = await withExpedition((state) => { state.stats = { ...state.stats, bestRank: 2 }; });
+    page.openSettings();
+    const customize = page.control('nameplate');
+    expect([customize.textContent, customize.title, customize.getAttribute('aria-expanded'), page.set<HTMLElement>('nameplate-menu').hidden])
+      .toEqual(['Customize', 'Change your explorer name and pick your nameplate color.', 'false', true]);
+    customize.focus();
+    customize.click();
+    expect([page.control('nameplate').getAttribute('aria-expanded'), document.activeElement === page.control('nameplate'), page.set<HTMLElement>('nameplate-menu').hidden]).toEqual(['true', true, false]);
+    expect([page.set('nameplate-preview').textContent, page.set('nameplate-rename').textContent]).toEqual(['✪ Vega — Cadet', '✎ Change name']);
+    const plates = [...page.panel().querySelectorAll<HTMLButtonElement>('[data-set="plate"]')];
+    expect(plates.map((plate) => plate.dataset.value)).toEqual(['-1', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
+    expect(plates.map((plate) => plate.disabled)).toEqual([false, false, false, false, true, true, true, true, true, true, true]);
+    expect(plates.map((plate) => plate.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false', 'false', 'false', 'false', 'false', 'false', 'false', 'false', 'false']);
+    expect([plates[0]!.textContent, plates[0]!.title, plates[2]!.title, plates[4]!.title]).toEqual(['A', 'Match current rank', 'Scout', 'Voyager — reach this rank to unlock']);
+    expect([plates[2]!.style.backgroundColor, plates[10]!.dataset.foil]).toEqual(['rgb(127, 230, 160)', 'true']);
+    expect(page.panel().textContent).toContain('Colours unlock as you climb the ranks; the iridescent foil arrives at Eternal Frontier.');
+    page.control('nameplate').click();
+    expect(page.set<HTMLElement>('nameplate-menu').hidden).toBe(true);
+  });
+
+  it('a colour pressed is the plate\'s at once and is stored after the save loop runs; a locked one takes no press', async () => {
+    const page = await withExpedition((state) => { state.stats = { ...state.stats, bestRank: 2 }; });
+    page.customize();
+    page.set('plate', '2').focus();
+    page.set('plate', '2').click();
+    expect([page.live.nameHue, page.plate().style.backgroundColor, page.set('nameplate-preview').style.backgroundColor, page.set('plate', '2').getAttribute('aria-pressed'), page.set('plate', '-1').getAttribute('aria-pressed')])
+      .toEqual([2, 'rgb(127, 208, 255)', 'rgb(127, 208, 255)', 'true', 'false']);
+    expect(document.activeElement).toBe(page.set('plate', '2'));
+    await page.loop.flush();
+    expect((await page.stored()).nameHue).toBe(2);
+    page.set('plate', '5').click();
+    await page.loop.flush();
+    expect([page.live.nameHue, (await page.stored()).nameHue]).toEqual([2, 2]);
+    page.set('plate', '-1').click();
+    await page.loop.flush();
+    expect([(await page.stored()).nameHue, page.plate().style.backgroundColor]).toEqual([-1, 'rgb(159, 182, 214)']);
+  });
+
+  it('Change name opens the editor; a name is saved through a receipt, said, and worn by the plate; the focus goes back to Change name', async () => {
+    const page = await withExpedition();
+    page.customize();
+    const committed: Array<GameEvents['outcome:committed']> = [];
+    page.env.bus.on('outcome:committed', (event) => { committed.push(event); });
+    page.set('nameplate-rename').click();
+    const input = page.set<HTMLInputElement>('nameplate-name');
+    expect([page.set('nameplate-rename').getAttribute('aria-expanded'), document.activeElement === input, input.value, input.placeholder, input.maxLength, page.set('nameplate-save').textContent, page.set('nameplate-save').disabled])
+      .toEqual(['true', true, 'Vega', 'Your explorer name', 24, 'Save name', false]);
+    expect(page.set<HTMLElement>('nameplate-editor').textContent).toContain('Change your explorer nameWhat shall the stars call you?');
+    // Save is offered only while something of the name would be kept (LEGACY 24647).
+    type(input, '  <>  ');
+    expect(page.set('nameplate-save').disabled).toBe(true);
+    type(input, ' Nova <Prime> ');
+    expect(page.set('nameplate-save').disabled).toBe(false);
+    page.set('nameplate-save').click();
+    await settled();
+    expect([(await page.stored()).explorerName, page.live.explorerName, committed.map((event) => event.kind)]).toEqual(['Nova Prime', 'Nova Prime', ['explorer-name']]);
+    expect([page.plate().textContent, page.set('nameplate-preview').textContent, page.chrome.toast.textContent])
+      .toEqual(['✪ Nova Prime — Cadet', '✪ Nova Prime — Cadet', 'Welcome, Nova PrimeThe frontier is yours. Your name rides on everything you discover and share.']);
+    expect([page.panel().querySelector('[data-set="nameplate-editor"]'), document.activeElement === page.set('nameplate-rename')]).toEqual([null, true]);
+  });
+
+  it('Enter saves; a name with nothing left of it is not taken and the editor says why; Escape and Cancel close the editor alone', async () => {
+    const page = await withExpedition();
+    page.customize();
+    page.set('nameplate-rename').click();
+    // Nothing typed at all: Enter does nothing, and says nothing (LEGACY 24646).
+    type(page.set<HTMLInputElement>('nameplate-name'), '   ');
+    key(page.set('nameplate-name'), 'Enter');
+    await settled();
+    expect([page.live.explorerName, page.panel().querySelector('[data-set="nameplate-error"]'), page.panel().querySelector('[data-set="nameplate-editor"]') === null]).toEqual(['Vega', null, false]);
+    type(page.set<HTMLInputElement>('nameplate-name'), '<>');
+    key(page.set('nameplate-name'), 'Enter');
+    await settled();
+    expect([page.set<HTMLElement>('nameplate-error').textContent, page.set<HTMLElement>('nameplate-error').getAttribute('role'), document.activeElement === page.set('nameplate-name'), page.live.explorerName])
+      .toEqual([NO_NAME, 'alert', true, 'Vega']);
+    type(page.set<HTMLInputElement>('nameplate-name'), 'Lyra');
+    key(page.set('nameplate-name'), 'Enter');
+    await settled();
+    expect([(await page.stored()).explorerName, page.panel().querySelector('[data-set="nameplate-editor"]')]).toEqual(['Lyra', null]);
+    // The name already held is welcomed again and nothing is written (LEGACY 24628-24634).
+    const revision = page.runtime.revision;
+    page.set('nameplate-rename').click();
+    page.set('nameplate-save').click();
+    await settled();
+    expect([page.runtime.revision, page.chrome.toast.textContent, page.panel().querySelector('[data-set="nameplate-editor"]')])
+      .toEqual([revision, 'Welcome, LyraThe frontier is yours. Your name rides on everything you discover and share.', null]);
+    // Escape closes the editor and nothing else: Settings stays open.
+    page.set('nameplate-rename').click();
+    type(page.set<HTMLInputElement>('nameplate-name'), 'Orion');
+    const escape = key(page.set('nameplate-name'), 'Escape');
+    expect([escape.defaultPrevented, page.panels.openId(), page.panel().querySelector('[data-set="nameplate-editor"]'), document.activeElement === page.set('nameplate-rename')]).toEqual([true, 'settings', null, true]);
+    page.set('nameplate-rename').click();
+    expect(page.set<HTMLInputElement>('nameplate-name').value).toBe('Lyra');
+    page.set('nameplate-cancel').click();
+    expect([page.panel().querySelector('[data-set="nameplate-editor"]'), page.live.explorerName, (await page.stored()).explorerName]).toEqual([null, 'Lyra', 'Lyra']);
+  });
+
+  it('a page that cannot store the expedition refuses a name and a colour with the read-only words and changes nothing', async () => {
+    const page = await withExpedition((state) => { state.stats = { ...state.stats, bestRank: 2 }; }, { second: true });
+    page.customize();
+    page.set('plate', '1').click();
+    expect([page.chrome.toast.textContent, page.live.nameHue, page.plate().style.backgroundColor]).toEqual([READ_ONLY, -1, 'rgb(159, 182, 214)']);
+    page.chrome.toast.textContent = '';
+    page.set('nameplate-rename').click();
+    type(page.set<HTMLInputElement>('nameplate-name'), 'Nova');
+    page.set('nameplate-save').click();
+    await settled();
+    expect([page.chrome.toast.textContent, page.live.explorerName, (await page.stored()).explorerName, page.plate().textContent]).toEqual([READ_ONLY, 'Vega', 'Vega', '✪ Vega — Cadet']);
+  });
+
+  it('a name stored otherwise than it was staged stops the page: it writes no more, says so and reloads', async () => {
+    const page = await withExpedition();
+    answerAnotherWitness(page);
+    page.customize();
+    page.set('nameplate-rename').click();
+    type(page.set<HTMLInputElement>('nameplate-name'), 'Nova');
+    page.set('nameplate-save').click();
+    await settled();
+    expect([page.loop.status, page.loop.mayWrite(), page.reloads, page.chrome.toast.textContent]).toEqual(['reload-required', false, 1, 'Reload requiredAnother save authority won. This page is now read-only so no progress can be overwritten.']);
+  });
+
+  it('every string of the Nameplate rows is in the Settings catalogue and another locale rewrites each; the plate and the name are data', async () => {
+    const english = await withExpedition((state) => { state.stats = { ...state.stats, bestRank: 2 }; });
+    english.customize();
+    english.set('nameplate-rename').click();
+    type(english.set<HTMLInputElement>('nameplate-name'), '<>');
+    key(english.set('nameplate-name'), 'Enter');
+    await settled();
+    const menu = english.set<HTMLElement>('nameplate-menu');
+    const strings = [...shownStrings(menu), 'Customize', 'Nameplate', 'Change your explorer name and pick your nameplate color.'];
+    expect(strings).toContain(NO_NAME);
+    for (const words of strings) expect(SETTINGS_CATALOG.strings, words).toContain(words);
+    const pseudo = await withExpedition((state) => { state.stats = { ...state.stats, bestRank: 2 }; }, { search: '?locale=qps-ploc' });
+    pseudo.customize();
+    pseudo.set('nameplate-rename').click();
+    expect([pseudo.control('nameplate').textContent, pseudo.set('nameplate-rename').textContent, pseudo.set('nameplate-save').textContent, pseudo.set<HTMLInputElement>('nameplate-name').placeholder, pseudo.set('plate', '4').title])
+      .toEqual([pseudoLocalize('Customize'), pseudoLocalize('✎ Change name'), pseudoLocalize('Save name'), pseudoLocalize('Your explorer name'), `Pioneer ${pseudoLocalize('— reach this rank to unlock')}`]);
+    expect([pseudo.set('nameplate-preview').textContent, pseudo.plate().textContent]).toEqual(['✪ Vega — Cadet', '✪ Vega — Cadet']);
+    type(pseudo.set<HTMLInputElement>('nameplate-name'), 'Nova');
+    pseudo.set('nameplate-save').click();
+    await settled();
+    expect(pseudo.chrome.toast.textContent).toBe(`${pseudoLocalize('Welcome,')} Nova${pseudoLocalize('The frontier is yours. Your name rides on everything you discover and share.')}`);
+  });
+});
+
+describe('the objective chip', () => {
+  it('is not shown in training; after it the chip shows the chapter\'s next goal with "p / n"', async () => {
+    const training = await withExpedition((state) => { state.tutDone = false; });
+    expect(training.chip()).toBeNull();
+    const page = await withExpedition((state) => { state.ascProg = { [GOAL.id]: 1 }; });
+    const chip = page.chip()!;
+    expect([chip.dataset.chip, chip.querySelector('.chip-text')!.textContent, chip.querySelector('.chip-count')!.textContent, chip.querySelector('.chip-more')])
+      .toEqual(['objective', GOAL.t.slice(0, 34), `${Math.min(1, GOAL.n)} / ${GOAL.n}`, null]);
+    expect(chip.textContent).toBe(`${GOAL.t.slice(0, 34)} · ${Math.min(1, GOAL.n)} / ${GOAL.n}`);
+  });
+
+  it('an accepted charter outranks the chapter, and the others accepted are counted after it (LEGACY 24996-24999, 25062-25064)', async () => {
+    const page = await withExpedition((state) => { state.chacc = ['st-mercury', 'st-land']; state.chProg = { 'st-mercury': 0 }; });
+    const chip = page.chip()!;
+    expect([chip.querySelector('.chip-count')!.textContent, chip.querySelector('.chip-more')!.textContent, chip.textContent!.endsWith(' · 0 / 1 +1')]).toEqual(['0 / 1', '+1', true]);
+  });
+
+  it('pressing it emits guidance:quest-log: the chip is the quest log\'s handle, and a suggestion names where it leads', async () => {
+    const page = await withExpedition();
+    page.chip()!.click();
+    expect(page.pressed).toEqual([{ opens: null }]);
+    // With no objective at all the chip offers the best action at once (LEGACY 25022-25023): here a charter to accept.
+    const adrift = await withExpedition((state) => { state.ascCh = ASC_CHAPTERS_DATA.length; });
+    const chip = adrift.chip()!;
+    expect([chip.dataset.chip, chip.querySelector('.chip-count'), chip.querySelector('.chip-text')!.textContent!.startsWith('Accept a charter — ')]).toEqual(['suggestion', null, true]);
+    chip.click();
+    expect(adrift.pressed).toEqual([{ opens: 'charters' }]);
+  });
+
+  it('offers the way forward in place of the goal once the explorer has stalled (LEGACY 25052-25060)', async () => {
+    const page = await withExpedition();
+    expect([chipOf(page.live, 0, false)!.kind, chipOf(page.live, 0, true)!.kind]).toEqual(['objective', 'suggestion']);
+    const host = document.createElement('div');
+    const ctx = { bus: page.env.bus, sizeClass: () => 'compact' as const, inputMode: () => 'touch' as const };
+    hudScreen({ live: () => page.live, activePlayMs: () => 0, stalled: () => true, locale: 'en' }).mount(host, ctx);
+    expect(host.querySelector<HTMLElement>('[data-chip]')!.dataset.chip).toBe('suggestion');
+  });
+
+  it('follows what is stored, keeps the focus across the redraw, and marks progress that moved on its own goal', async () => {
+    const page = await withExpedition();
+    page.chip()!.focus();
+    page.live.ascProg = { [GOAL.id]: 1 };
+    page.env.bus.emit('save:committed', { revision: 2 });
+    expect([page.chip()!.querySelector('.chip-count')!.textContent, document.activeElement === page.chip(), page.chip()!.dataset.moved]).toEqual([`${Math.min(1, GOAL.n)} / ${GOAL.n}`, true, 'true']);
+    // Drawn again with nothing moved, it is no longer marked.
+    page.env.bus.emit('save:committed', { revision: 3 });
+    expect(page.chip()!.dataset.moved).toBe('false');
+    // Training begun again takes the chip away.
+    page.live.tutDone = false;
+    page.env.bus.emit('save:committed', { revision: 4 });
+    expect(page.chip()).toBeNull();
+  });
+
+  it('its own words are in the catalogue and another locale rewrites them; the goal and the count are the game\'s', async () => {
+    const english = await withExpedition((state) => { state.chacc = ['st-land', 'st-mercury']; });
+    // Of everything that stands over the map, the plate included, one mark is the interface's own.
+    expect([...shownStrings(document.querySelector('.hud')!)]).toEqual(['·']);
+    expect(HUD_CATALOG.strings).toContain('·');
+    const pseudo = await withExpedition((state) => { state.chacc = ['st-land', 'st-mercury']; }, { search: '?locale=qps-ploc' });
+    expect([...shownStrings(pseudo.chip()!)]).toEqual([pseudoLocalize('·')]);
+    expect([pseudo.chip()!.querySelector('.chip-count')!.textContent, pseudo.chip()!.querySelector('.chip-text')!.textContent]).toEqual(['0 / 1', english.chip()!.querySelector('.chip-text')!.textContent]);
+  });
+
+  it('the page offers the nameplate and the chip to the layout check in three states', async () => {
+    const page = await bootPage();
+    const hud = page.registry.screens().find((screen) => screen.id === 'hud')!;
+    expect(hud.fixtures.map((fixture) => fixture.id)).toEqual(['hud-objective', 'hud-charter', 'hud-suggestion']);
+    const ctx = { bus: page.env.bus, sizeClass: () => 'compact' as const, inputMode: () => 'touch' as const };
+    hud.fixtures[0]!.setup(ctx);
+    expect([document.querySelector('.hud .nameplate')!.textContent!.length > 24, document.querySelector<HTMLElement>('.hud [data-chip]')!.dataset.chip]).toEqual([true, 'objective']);
+    hud.fixtures[1]!.setup(ctx);
+    expect(document.querySelector('.hud .chip-more')!.textContent).toBe('+2');
+    hud.fixtures[2]!.setup(ctx);
+    expect(document.querySelector<HTMLElement>('.hud [data-chip]')!.dataset.chip).toBe('suggestion');
+    expect(page.registry.screens().find((screen) => screen.id === 'settings')!.fixtures.map((fixture) => fixture.id)).toContain('settings-nameplate');
+  });
+});

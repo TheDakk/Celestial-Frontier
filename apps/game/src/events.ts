@@ -34,6 +34,9 @@ export interface GameEvents {
   'atlas:add': { id: string };
   /** The Star Atlas was opened or closed. The legacy game's `atlas-open`. */
   'atlas:open': { open: boolean };
+  /** The objective chip was pressed. `opens` is null while it shows an objective: the chip is then the quest log's
+   *  handle. While it shows a suggestion, `opens` names where the suggestion leads. */
+  'guidance:quest-log': { opens: 'charters' | 'engineering' | 'atlas' | 'map' | null };
   /** A product carrier of the save could not be read or made at boot; said at every boot while it is so. */
   'save:carrier-refused': { carrier: string; reason: string };
   'settings:changed': { field: string };

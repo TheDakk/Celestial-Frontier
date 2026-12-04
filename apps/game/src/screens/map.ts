@@ -40,7 +40,8 @@ export interface MapPorts {
   dpr(): number;
   frames: { request(run: () => void): number; cancel(handle: number): void };
   reducedMotion(): boolean;
-  /** The parts of the page the map's words keep off, as the browser lays them out: the top bar and the dock. */
+  /** The parts of the page the map's words keep off, as the browser lays them out: the top bar, the dock, the
+   *  nameplate and the objective chip. */
   covers(): readonly { left: number; top: number; width: number; height: number }[];
 }
 

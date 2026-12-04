@@ -1,6 +1,7 @@
 import { WEATHER_WORD } from '@cf/domain-landing';
 import { RARITY_V17 } from '@cf/domain-speciestraits';
 import { ATLAS_EMPTY, ATLAS_FILTERS, atlasEmptyLens } from '../atlas';
+import { NAMEPLATE_WORDS } from '../explorer';
 import { UPDATE_WORDS } from '../offline';
 import { catalog, type StringCatalog } from '../ui';
 import { LAND_BUTTON, SURVEY_NOW_WORDS, SURVEY_SEASONS } from '../world';
@@ -18,6 +19,12 @@ export const SETTINGS_CATALOG: StringCatalog = catalog('settings', [
   'Text tone', 'Soft', 'Bright', 'Max',
   'Font', 'Rounded', 'System', 'Mono',
   'Tooltips', 'Short hints: hover on a computer, press and hold on a phone.',
+  'Nameplate', 'Customize', 'Change your explorer name and pick your nameplate color.', '✎ Change name',
+  'Plate color', NAMEPLATE_WORDS.autoTip, NAMEPLATE_WORDS.locked,
+  'Colours unlock as you climb the ranks; the iridescent foil arrives at Eternal Frontier.',
+  'Change your explorer name', 'What shall the stars call you?', 'Your explorer name', 'Save name',
+  'Those characters can’t ride in a name — try letters, numbers or an emoji.',
+  'Welcome,', 'The frontier is yours. Your name rides on everything you discover and share.',
   'Save protection',
   'Saved data', 'Kept by this browser', 'This browser may clear it when the device runs short of space',
   'This browser cannot promise to keep it', 'Not known yet', 'Ask again',
@@ -81,3 +88,7 @@ export const ATLAS_CATALOG: StringCatalog = catalog('atlas', [...new Set([
 /** Every string the Missions screen shows that is the interface's own; a companion's name, a world's, a material
  *  and a number are the expedition's, and the screen marks them as data. */
 export const MISSIONS_CATALOG: StringCatalog = catalog('missions', missionFixedWords());
+
+/** Every string of the nameplate and the objective chip that is the interface's own: the plate's words are the
+ *  explorer's, the chip's goal and count the game's. */
+export const HUD_CATALOG: StringCatalog = catalog('hud', ['·']);

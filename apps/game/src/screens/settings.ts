@@ -6,6 +6,7 @@
    game's charts draw: the zone (7530), its name (7536-7539), the belt's name (7622), the orbit lines (7664) and the
    dashed comet shell at the system's edge (7643-7649). */
 import type { SaveStateV2 } from '@cf/persistence';
+import type { ExplorerNameOutcomeV1 } from '../explorer';
 import type { UpdateControl } from '../offline';
 import type { AudioAccessibilityModes } from '../sound';
 import {
@@ -13,6 +14,7 @@ import {
   type LocaleId, type Toast,
 } from '../ui';
 import { el, row } from './dom';
+import { createNameplateView } from './nameplate';
 import { createProtectView, type ProtectPorts } from './protect';
 import { READ_ONLY_WORDS } from './read-only';
 import type { ScreenDef } from './registry';
@@ -20,7 +22,7 @@ import { SETTINGS_CATALOG } from './strings';
 import { createUpdateView } from './update';
 
 /** The save fields Settings changes in this milestone. */
-export type SettingsField = 'sndOn' | 'sfxVol' | 'motionMode' | 'chartsOn' | 'fsMode' | 'toneMode' | 'fontMode' | 'tipsOn';
+export type SettingsField = 'sndOn' | 'sfxVol' | 'motionMode' | 'chartsOn' | 'fsMode' | 'toneMode' | 'fontMode' | 'tipsOn' | 'nameHue';
 
 export interface StatusFacts {
   build: string;
@@ -45,6 +47,8 @@ export interface SettingsPorts {
   /** A save field was changed: apply it and ask for it to be stored. */
   changed(field: SettingsField): void;
   listening: { get(): AudioAccessibilityModes; set(modes: AudioAccessibilityModes): void };
+  /** Stores a new name for the explorer. */
+  rename(raw: string): Promise<ExplorerNameOutcomeV1>;
   locale: LocaleId;
   protect: ProtectPorts;
   /** False under any write hold: Reset is then not offered. */
@@ -66,7 +70,7 @@ const PACK_WORDS = { ready: 'ready', standin: 'stand-in', refused: 'refused' } a
 const FOCUS_KEYS = ['data-set', 'data-value'] as const;
 
 export function settingsScreen(ports: SettingsPorts): ScreenDef {
-  let prepared: 'reset-confirm' | 'restore-confirm' | null = null;
+  let prepared: 'reset-confirm' | 'restore-confirm' | 'nameplate' | null = null;
 
   return {
     id: 'settings',
@@ -75,6 +79,8 @@ export function settingsScreen(ports: SettingsPorts): ScreenDef {
       { id: 'settings', setup() { prepared = null; } },
       { id: 'settings-reset-confirm', setup() { prepared = 'reset-confirm'; } },
       { id: 'settings-restore-confirm', setup() { prepared = 'restore-confirm'; } },
+      // The Nameplate rows unfolded with the name's editor open, every colour unlocked.
+      { id: 'settings-nameplate', setup() { prepared = 'nameplate'; ports.live().stats = { ...ports.live().stats, bestRank: 9 }; } },
     ],
     title() {
       const heading = displayText(translate(SETTINGS_CATALOG, ports.locale, DISPLAY_HEADINGS.settings), { level: 2 });
@@ -95,7 +101,6 @@ export function settingsScreen(ports: SettingsPorts): ScreenDef {
       const protect = createProtectView(ports.protect, redraw);
       const update = ports.update === null ? null : createUpdateView(ports.update, ports.locale, root);
       if (prepared === 'restore-confirm') protect.showConfirm();
-      prepared = null;
 
       const toggle = (key: string, label: string, on: boolean, flip: () => void, title: string | null = null): HTMLElement => {
         const b = el('button', { type: 'button', 'data-set': key, 'aria-label': label, 'aria-pressed': String(on), class: on ? 'on' : null, title }, on ? 'On' : 'Off');
@@ -122,6 +127,12 @@ export function settingsScreen(ports: SettingsPorts): ScreenDef {
         ports.live()[field] = value;
         ports.changed(field);
       };
+      const nameplate = createNameplateView({
+        live: ports.live, locale: ports.locale, toast: ports.toast, refused, rename: ports.rename,
+        choose(index) { set('nameHue', index); redraw(); },
+      }, redraw, root);
+      if (prepared === 'nameplate') nameplate.open();
+      prepared = null;
 
       function draw(): void {
         const save = ports.live();
@@ -161,6 +172,8 @@ export function settingsScreen(ports: SettingsPorts): ScreenDef {
           choice('size', 'Text size', save.fsMode, [['', 'A'], ['fs-lg', 'A+'], ['fs-xl', 'A++']], (v) => set('fsMode', v)),
           choice('tone', 'Text tone', save.toneMode, [['', 'Soft'], ['tone-bright', 'Bright'], ['tone-max', 'Max']], (v) => set('toneMode', v)),
           choice('font', 'Font', save.fontMode, [['', 'Rounded'], ['font-sys', 'System'], ['font-mono', 'Mono']], (v) => set('fontMode', v)),
+          // After Font and before Tooltips, where the legacy Settings has it (2212-2215).
+          ...nameplate.render(),
           toggle('tips', 'Tooltips', save.tipsOn, () => set('tipsOn', !save.tipsOn), 'Short hints: hover on a computer, press and hold on a phone.'),
           ...protect.render(),
           row('Reset expedition', reset),

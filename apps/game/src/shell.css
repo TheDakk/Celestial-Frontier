@@ -285,3 +285,52 @@ select {
 /* A button of the board that cannot be pressed stays solid, so its words keep a surface under them: it is told apart
    by its dashed edge and its fainter words, and the reason stands in words beside it. */
 .missions button:disabled { opacity: 1; color: var(--cf-color-faint); border-style: dashed; }
+
+
+/* The nameplate and the objective chip: at the foot of the map, over the dock, or beside it on a wide view (the dock's
+   width is measured). Both keep clear of the card and of a side sheet; a sheet that rises from the foot of a compact
+   view covers them, so they yield to it. */
+.hud {
+  position: absolute; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: var(--cf-space-2);
+  left: calc(var(--safe-left) + var(--cf-space-3)); bottom: calc(var(--safe-bottom) + var(--dock-size) + var(--cf-space-2));
+  max-width: calc(100% - var(--safe-left) - var(--safe-right) - 2 * var(--cf-space-3)); pointer-events: none;
+}
+.hud > * { pointer-events: auto; }
+[data-size-class="medium"] .hud { max-width: calc(38% - 2 * var(--cf-space-3)); }
+[data-size-class="wide"] .hud {
+  left: calc(var(--safe-left) + var(--dock-w, 96px) + var(--cf-space-2)); bottom: calc(var(--safe-bottom) + var(--cf-space-3));
+  max-width: min(340px, calc(100% - 820px - var(--dock-w, 96px) - 2 * var(--cf-space-3)));
+}
+[data-size-class="compact"] body.panel-open .hud { display: none; }
+/* A plate wears its rank's colour; the last rank's is the foil, in solid bands. */
+.nameplate {
+  display: inline-block; max-width: 100%; padding: var(--cf-space-1) var(--cf-space-3); overflow-wrap: anywhere;
+  border: 1px solid var(--cf-color-border); border-radius: var(--cf-radius-pill); background: var(--cf-color-elevated);
+  font-size: var(--cf-type-caption); font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
+}
+.nameplate[data-foil="true"], .plate[data-foil="true"] {
+  color: #1a1206; border-color: #c7d8ff;
+  background: linear-gradient(135deg, #ffd6f5 0 20%, #c7d8ff 20% 40%, #b8f5e0 40% 60%, #fff1b8 60% 80%, #ffd6f5 80% 100%);
+}
+.hud-chip-slot:empty { display: none; }
+.hud-chip {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--cf-space-1); max-width: 100%; text-align: left;
+  border-color: var(--cf-color-accent-gold); border-radius: var(--cf-radius-pill); background: var(--cf-color-surface);
+  font-size: var(--cf-type-small); overflow-wrap: anywhere;
+}
+.hud-chip b { color: var(--cf-color-accent-gold); font-weight: 600; }
+.hud-chip[data-chip="suggestion"] { border-style: dashed; }
+.chip-more { color: var(--cf-color-faint); }
+.hud-chip[data-moved="true"] { animation: chip-moved 0.5s steps(4); }
+@keyframes chip-moved { 50% { transform: translateY(-3px); } }
+/* The Nameplate rows of Settings: the plate, Change name, the name's editor and the colours. */
+.nameplate-menu { padding: var(--cf-space-2) 0 var(--cf-space-2) var(--cf-space-2); border-left: 1px solid var(--cf-color-border); }
+.nameplate-editor { border-color: var(--cf-color-border); }
+.nameplate-editor input { flex: 1 1 100%; min-height: var(--target-min, 44px); padding: 0 var(--cf-space-3); background: var(--cf-color-elevated); border: 1px solid var(--cf-color-border); border-radius: var(--cf-radius-small); }
+.nameplate-error { color: var(--cf-color-warn); }
+/* Save while nothing of the name would be kept: plainly not on offer, and still solid over the sheet. */
+.nameplate-editor button:disabled { opacity: 1; color: var(--cf-color-faint); border-style: dashed; }
+.plates { display: inline-flex; flex-wrap: wrap; gap: var(--cf-space-1); justify-content: flex-end; }
+.plate { padding: 0; }
+.plate[aria-pressed="true"] { outline: 2px solid var(--cf-color-text); outline-offset: 1px; }
+.plate:disabled { opacity: 0.35; }

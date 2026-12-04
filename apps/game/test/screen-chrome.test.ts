@@ -26,9 +26,10 @@ describe('the shell chrome', () => {
     expect(() => registry.registerScreen(screen('guide'))).toThrow('already registered');
     const panels = createPanelManager(document);
     const widths: HTMLElement[] = [];
+    const told: Array<(width: number) => void> = [];
     const chrome = mountChrome(document.getElementById('app')!, {
       screens: registry.screens(), ctx, panels,
-      panelObserver: () => ({ observe: (el) => { widths.push(el as HTMLElement); }, disconnect() {} }),
+      panelObserver: (onWidth) => ({ observe: (el) => { widths.push(el as HTMLElement); told.push(onWidth); }, disconnect() {} }),
     });
 
     const buttons = [...document.querySelectorAll<HTMLElement>('.dock button')];
@@ -43,8 +44,12 @@ describe('the shell chrome', () => {
     expect([panels.openId(), document.querySelector('#panel-settings .panel-body')!.textContent]).toEqual(['settings', 'settings is shown']);
     buttons[1]!.click();
     expect([panels.openId(), document.querySelector('#panel-settings .panel-body')!.textContent, settings.unmount.mock.calls.length]).toEqual(['guide', '', 1]);
+    // The dock's own width is measured and given to the page, for what stands beside the dock on a wide view.
+    expect([widths[0]!.className, document.getElementById('app')!.style.getPropertyValue('--dock-w')]).toEqual(['dock', '0px']);
+    told[0]!(96);
+    expect(document.getElementById('app')!.style.getPropertyValue('--dock-w')).toBe('96px');
     // Each panel is laid out by its own width.
-    expect(widths.map((el) => [el.id, el.dataset.panelW])).toEqual([['panel-settings', 'narrow'], ['panel-guide', 'narrow']]);
+    expect(widths.slice(1).map((el) => [el.id, el.dataset.panelW])).toEqual([['panel-settings', 'narrow'], ['panel-guide', 'narrow']]);
     panels.dispose();
   });
 
