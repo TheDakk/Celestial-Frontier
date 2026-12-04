@@ -89,11 +89,10 @@ describe('the mission record', () => {
       // A value no record can hold at all is a plain no, not a fault thrown at the asker.
       { active: [away({ sealed: { ...away().sealed, xp: Number.NaN } })], log: [] },
     ] as unknown as Arc5MissionsStateV1[];
-    for (const state of unsound) {
-      expect(arc5MissionsReadBackV1(state)).toBe(false);
-      expect(() => arc5MissionsWriteV1(state)).toThrow();
-    }
-    expect(() => arc5MissionsWriteV1(unsound[0]!)).toThrow(refused);
+    for (const state of unsound) expect(arc5MissionsReadBackV1(state)).toBe(false);
+    for (const state of unsound.slice(0, -1)) expect(() => arc5MissionsWriteV1(state)).toThrow(refused);
+    // The last is refused by the bytes themselves, before the record is asked.
+    expect(() => arc5MissionsWriteV1(unsound.at(-1)!)).toThrow();
     expect(() => stored({ active: [], log: returns(25) }, stored(STATE))).toThrow(refused);
   });
 

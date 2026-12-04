@@ -114,6 +114,7 @@ describe('a claim', () => {
     expect(beast(page).bond!.mementoIds).toEqual([]);
     // What storage holds reads back the same.
     const stored = await page.stored();
+    expect(page.live.cargo).toEqual(state.cargo);
     expect(stored.state.cargo).toEqual(state.cargo);
     expect(readArc5MissionsV1(stored.extensions)).toEqual({ kind: 'loaded', state: page.missions() });
 
@@ -134,6 +135,24 @@ describe('a claim', () => {
     expect(await settleMissionClaimV1({ door: next.loop }, { missionId: mission.missionId, codecNow: NOW })).toMatchObject({ kind: 'refused', detail: 'mission-not-active' });
     expect(await dump(next.backend)).toEqual(reopened);
     expect(next.runtime.checkpointParent()!.cargo).toEqual(state.cargo);
+  });
+
+  it('a claim pays the mission asked for, not another that is away', async () => {
+    const page = await missionPage({ activePlayMs: MINUTE, sessionSeed: WHOLE, held: [heldPage(11, { xp: 10 }), heldPage(12, { xp: 20 })], change: (state) => { state.essence = 40; } });
+    const first = await sentAndReady(page, PLATYPUS, 'prospect', 'short');
+    const second = await sentAndReady(page, SECOND, 'survey', 'standard');
+    expect(page.missions().active.map(({ missionId }) => missionId)).toEqual([first.missionId, second.missionId]);
+    const { state, facts } = await committed(page.claim(second.missionId));
+    // The second's result, to the second's companion: Stardust and a line, no materials.
+    expect(facts).toMatchObject({ missionId: second.missionId, speciesId: SECOND, row: { creatureId: second.creatureId, type: 'survey', stardust: 1, materials: [] } });
+    expect(state).toMatchObject({ essence: 41, cargo: [] });
+    expect(beast(page, SECOND)).toMatchObject({ xp: 24, assignment: null });
+    // The first is still in its slot as sealed, and its companion still away, unpaid.
+    expect(page.missions().active).toEqual([first]);
+    expect(beast(page)).toMatchObject({ xp: 10, assignment: { kind: 'mission', missionId: first.missionId } });
+    expect(page.carrierAgrees()).toBe(true);
+    // And then pays its own.
+    expect((await committed(page.claim(first.missionId))).state.cargo).toEqual(first.sealed.materials);
   });
 
   it('a claim on another page pays what the first page sealed', async () => {
@@ -199,6 +218,16 @@ describe('a claim', () => {
     expect(paid.state.unlocked).not.toContain('essence500');
   });
 
+  it('a Long Survey pays its three Stardust to the purse and the lifetime count', async () => {
+    const page = await missionPage({ sessionSeed: WHOLE, held: [heldPage(11, { bond: bondWith(8) })], change: (state) => { state.essence = 40; state.stats.essenceEarned = 60; } });
+    const mission = await sentAndReady(page, PLATYPUS, 'survey', 'long');
+    expect(mission.sealed).toMatchObject({ stardust: 3, xp: 8, materials: [] });
+    const { state, facts } = await committed(page.claim(mission.missionId));
+    expect(state).toMatchObject({ essence: 43, stats: { essenceEarned: 63 }, cargo: [] });
+    expect(facts).toMatchObject({ stardust: 43, lifetimeStardust: 63, row: { stardust: 3 } });
+    expect(page.live).toMatchObject({ essence: 43, stats: { essenceEarned: 63 } });
+  });
+
   it('Stardust at its limit keeps the mission ready', async () => {
     const page = await missionPage({ sessionSeed: WHOLE, held: [heldPage(11)], change: (state) => { state.essence = 1_000_000_000; } });
     const mission = await sentAndReady(page, PLATYPUS, 'survey', 'standard');
@@ -261,6 +290,8 @@ describe('what the companion comes home with', () => {
       expect(mission.sealed.hurt).toBe(0.15);
       await committed(page.claim(mission.missionId));
       expect(beast(page).hurt, String(held)).toBe(home);
+      // The Chronicle tells the wound the mission gave, not the hurt the companion holds.
+      expect(page.missions().log[0]!.hurt, String(held)).toBe(0.15);
     }
     // No wound sealed: the hurt it left with is the hurt it has.
     const whole = await missionPage({ sessionSeed: WHOLE, held: [heldPage(11, { hurt: 0.29 })] });
@@ -327,9 +358,26 @@ describe('what the companion comes home with', () => {
     expect(beast(page).bond!.memories.map(({ id }) => id).slice(8)).toEqual(firsts);
     // Another world is another first, and another memento.
     const third = await sentAndReady(page, PLATYPUS, 'prospect', 'long', mars.key);
+    // A Prospect brings the materials of the world it went to: twelve and six of two neighbours in Mars's own list.
+    const ores = worldDeposits(mars);
+    expect(ores).not.toEqual(worldDeposits(EARTH));
+    const pick = Math.floor(createSessionRNG(WHOLE).at('companion-mission', 3 * 3 + 1) * ores.length);
+    expect([...third.sealed.materials].sort()).toEqual([[ores[pick]!, 12], [ores[(pick + 1) % ores.length]!, 6]].sort());
     expect((await committed(page.claim(third.missionId))).facts.row.memento).toBe(`memento:mission:${mars.key}`);
     expect(beast(page).bond!.mementoIds).toEqual([`memento:mission:${EARTH.key}`, `memento:mission:${mars.key}`]);
     expect(beast(page).bond!.memories.map(({ id }) => id).slice(8)).toEqual([...firsts, 'mission:first:prospect', `mission:world:${mars.key}`]);
+  });
+
+  it('a claim made late is told at the time of the claim, and a bond it raises is told from where it stood', async () => {
+    const page = await missionPage({ activePlayMs: MINUTE, sessionSeed: WHOLE, held: [heldPage(11, { bond: bondWith(7) })] });
+    const mission = await sentAndReady(page, PLATYPUS, 'survey', 'short');
+    page.playTo(mission.readyAtActivePlayMs + MINUTE);
+    const { facts } = await committed(page.claim(mission.missionId));
+    expect(facts.row.atActivePlayMs).toBe(mission.readyAtActivePlayMs + MINUTE);
+    expect(page.missions().log[0]!.atActivePlayMs).toBe(mission.readyAtActivePlayMs + MINUTE);
+    expect(beast(page).bond!.memories.slice(7).map(({ atActivePlayMs }) => atActivePlayMs)).toEqual([mission.readyAtActivePlayMs + MINUTE, mission.readyAtActivePlayMs + MINUTE]);
+    // Seven memories are Familiar; the two firsts make nine, Trusted.
+    expect(facts.bond).toEqual({ levelBefore: 1, levelAfter: 2, memories: 9 });
   });
 
   it('experience stops at the companion\'s most, and the Chronicle tells what was gained; a level raised is in the facts', async () => {

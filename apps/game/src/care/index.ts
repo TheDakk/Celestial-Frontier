@@ -32,6 +32,6 @@ export { MISSION_SEND_ACTION, MISSION_SEND_RECEIPT_KIND_V1, commitMissionSendV1,
 export type { MissionSendDeps, MissionSendFactsV1, MissionSendInputV1, MissionSendOutcomeV1 } from './mission-send-action';
 export {
   MISSION_CLAIM_ACTION, MISSION_CLAIM_RECEIPT_KIND_V1, MISSION_RECALL_ACTION, MISSION_RECALL_RECEIPT_KIND_V1,
-  commitMissionClaimV1, commitMissionRecallV1, settleMissionClaimV1, settleMissionRecallV1,
+  commitMissionClaimV1, commitMissionRecallV1, missionClaimRefusalV1, settleMissionClaimV1, settleMissionRecallV1,
 } from './mission-return-action';
-export type { MissionClaimFactsV1, MissionClaimOutcomeV1, MissionRecallFactsV1, MissionRecallOutcomeV1, MissionReturnInputV1 } from './mission-return-action';
+export type { MissionClaimFactsV1, MissionClaimOutcomeV1, MissionClaimRefusalV1, MissionRecallFactsV1, MissionRecallOutcomeV1, MissionReturnInputV1 } from './mission-return-action';

@@ -4,17 +4,17 @@
 import { describe, expect, it } from 'vitest';
 import { createSessionRNG } from '@cf/domain-sessionrng';
 import {
-  ARC5_MISSIONS_NAMESPACE_V1, arc5MissionDispatchRefusalV1, arc5MissionsWriteV1, readArc5MissionsV1,
+  ARC5_MISSIONS_NAMESPACE_V1, arc5MissionClaimRefusalV1, arc5MissionDispatchRefusalV1, arc5MissionsWriteV1, readArc5MissionsV1,
   type Arc5MissionLogRowV1, type SaveStateV2,
 } from '@cf/persistence';
 import {
-  MISSION_RECALL_ACTION, companionLock, settleMissionClaimV1, settleMissionRecallV1,
+  MISSION_RECALL_ACTION, companionLock, missionClaimRefusalV1, settleMissionClaimV1, settleMissionRecallV1,
   type CareAuthority, type CareCommitted, type CareDoor, type CareTransaction,
 } from '../src/care';
 import { checkRestoreText, createBackupText, restoreBackup } from '../src/protect/index';
 import { REGISTRY, replaceExpedition } from '../src/save/index';
 import { EARTH } from './capture-support';
-import { FAR, earthId, heldPage, missionPage, missionSession, plant, worldDeposits, type MissionPage } from './care-support';
+import { FAR, bondWith, earthId, heldPage, missionPage, missionSession, plant, worldDeposits, type MissionPage } from './care-support';
 import { SOL } from './landing-support';
 import { boot, bootedHarness } from './save-loop-support';
 import { NOW, dump } from './save-support';
@@ -34,9 +34,11 @@ const WOUNDING = missionSession((wound) => wound < 0.1);
 describe('a recall', () => {
   it('a recall pays nothing, harms nothing and frees the slot', async () => {
     const page = await missionPage({
-      activePlayMs: MINUTE, sessionSeed: WOUNDING, held: [heldPage(11, { xp: 10, hurt: 0.1 }), heldPage(12)],
+      activePlayMs: MINUTE, sessionSeed: WOUNDING, held: [heldPage(11, { xp: 10, hurt: 0.1, bond: bondWith(8) }), heldPage(12)],
       change: (state) => { state.essence = 40; state.stats.essenceEarned = 60; state.cargo = [['Fe', 2]]; },
     });
+    const bondBefore = beast(page)!.bond;
+    expect(bondBefore!.memories).toHaveLength(8);
     const sent = await committed(page.send(PLATYPUS, 'survey', 'standard'));
     const mission = page.missions().active[0]!;
     // What it would have brought: Stardust, experience, a line and a wound.
@@ -45,7 +47,9 @@ describe('a recall', () => {
     const { state, facts } = await committed(page.recall(mission.missionId));
     expect(page.outcomes.committed.at(-1)!.kind).toBe(MISSION_RECALL_ACTION);
     // Home as it left.
-    expect(beast(page)).toMatchObject({ xp: 10, hurt: 0.1, assignment: null, bond: null });
+    expect(beast(page)).toMatchObject({ xp: 10, hurt: 0.1, assignment: null });
+    expect(beast(page)!.bond).toEqual(bondBefore);
+    expect(page.creature(PLATYPUS)!.bond).toMatchObject({ memories: { length: 8 } });
     expect(page.creature(PLATYPUS)).toMatchObject({ xp: 10, hurt: 0.1 });
     expect(page.creature(PLATYPUS)).not.toHaveProperty('assignment');
     expect(page.carrierAgrees()).toBe(true);
@@ -78,6 +82,10 @@ describe('a recall', () => {
     const one = await committed(page.send(PLATYPUS, 'prospect', 'standard'));
     const two = await committed(page.send(SECOND, 'prospect', 'short'));
     page.playTo(one.facts.readyAtActivePlayMs + MINUTE);
+    // The claim's gate, asked as a board asks it, answers what a press would: the first is ready, the second not yet.
+    const ask = (missionId: string) => missionClaimRefusalV1({ extensions: page.runtime.extensions, state: page.durable(), missionId, activePlayMs: page.runtime.activePlayMs() });
+    expect([ask(one.facts.missionId), ask('mission:999')]).toEqual([null, 'mission-not-active']);
+    expect(missionClaimRefusalV1({ extensions: page.runtime.extensions, state: page.durable(), missionId: two.facts.missionId, activePlayMs: two.facts.readyAtActivePlayMs - 1 })).toBe('mission-not-ready');
     // A mission that is not away is neither recalled nor claimed, whatever else is: no other mission stands in for it.
     const before = await dump(page.backend);
     expect(await page.recall('mission:999')).toMatchObject({ kind: 'refused', detail: 'mission-not-active' });
@@ -151,6 +159,12 @@ describe('a mission whose companion is gone', () => {
     // Its mission is still in its slot, as sealed.
     expect(page.missions().active).toMatchObject([{ missionId: sent.facts.missionId, creatureId: gone }]);
     page.playTo(sent.facts.readyAtActivePlayMs);
+    // What a board asks to offer Claim is the claim's own gate, and it says so before any press: this mission is
+    // ready by the record's five reasons alone, and still not to be claimed. Recall is what is left.
+    const asked = { extensions: page.runtime.extensions, state: page.durable(), missionId: sent.facts.missionId, activePlayMs: page.runtime.activePlayMs() };
+    expect(arc5MissionClaimRefusalV1(asked)).toBeNull();
+    expect(missionClaimRefusalV1(asked)).toBe('creature-not-found');
+    expect(missionClaimRefusalV1({ ...asked, activePlayMs: sent.facts.readyAtActivePlayMs - 1 })).toBe('mission-not-ready');
     // Nobody is there to bring it home: the claim is refused, and nothing is paid or written.
     const before = await dump(page.backend);
     expect(await page.claim(sent.facts.missionId)).toMatchObject({ kind: 'refused', detail: 'creature-not-found' });

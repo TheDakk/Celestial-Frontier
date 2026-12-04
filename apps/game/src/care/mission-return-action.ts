@@ -26,7 +26,8 @@ import { companionMissionReturnV1 } from '@cf/domain-acquisition/missions-intern
 import { levelOf } from '@cf/domain-combatcore';
 import {
   ARC5_MISSION_LOG_MAX_V1, arc5MissionClaimRefusalV1, arc5MissionsWriteV1,
-  type Arc5MissionLogRowV1, type Arc5MissionRecordV1, type Arc5MissionsStateV1, type SaveStateV2, type V5ExtensionWrite,
+  type Arc5MissionClaimRefusalV1, type Arc5MissionLogRowV1, type Arc5MissionRecordV1, type Arc5MissionsStateV1, type SaveStateV2, type V5ExtensionWrite,
+  type V5Extensions,
 } from '@cf/persistence';
 import { bondOf } from './bond';
 import { commitCare, refreshProgression, refuse, settleCare, type CareAuthority, type CareDoor, type CareOutcome } from './commit';
@@ -91,6 +92,18 @@ const home = (record: Arc5MissionsStateV1, facts: Readonly<{ missionId: string; 
   !record.active.some((mission) => mission.missionId === facts.missionId) && sameRow(record.log[0], facts.row);
 const pageOf = (stored: SaveStateV2, speciesId: string): Record<string, unknown> | undefined => stored.codex.find(([id]) => id === speciesId)?.[1].g;
 
+/** Why a claim is refused: the record's five reasons, and a mission whose companion the Compendium no longer holds. */
+export type MissionClaimRefusalV1 = Arc5MissionClaimRefusalV1 | 'creature-not-found';
+/** Why a claim of this mission would be refused at `activePlayMs`, or null: the claim's own gate, whole, so a board
+    that asks it offers Claim exactly where a press would pay. A ready mission that answers `creature-not-found` can
+    only be recalled. Raises a `CareRefusal`, as the claim does, when the ownership cannot be read. */
+export function missionClaimRefusalV1(input: Readonly<{ extensions: V5Extensions; state: Pick<SaveStateV2, 'cargo' | 'essence' | 'stats'>; missionId: string; activePlayMs: number }>): MissionClaimRefusalV1 | null {
+  const refusal = arc5MissionClaimRefusalV1(input);
+  if (refusal !== null) return refusal;
+  const mission = missionsOf(input.extensions).active.find((row) => row.missionId === input.missionId)!;
+  return companionOf(ownershipOf(input.extensions), mission) === null ? 'creature-not-found' : null;
+}
+
 /** Commits one claim. Everything is decided on the receipt's own draft; the caller's state is not touched. */
 export async function commitMissionClaimV1(input: MissionReturnInputV1): Promise<MissionClaimOutcomeV1> {
   const { missionId } = input;
@@ -100,13 +113,11 @@ export async function commitMissionClaimV1(input: MissionReturnInputV1): Promise
     preflight: (_state, extensions) => { ownershipOf(extensions); },
     stage: ({ draft, extensions, activePlayMs }) => {
       const ownership = ownershipOf(extensions);
-      const refusal = arc5MissionClaimRefusalV1({ extensions, state: draft, missionId, activePlayMs });
+      const refusal = missionClaimRefusalV1({ extensions, state: draft, missionId, activePlayMs });
       if (refusal !== null) return refuse(refusal);
       const missions = missionsOf(extensions);
       const mission = missions.active.find((row) => row.missionId === missionId)!;
-      const companion = companionOf(ownership, mission);
-      if (companion === null) return refuse('creature-not-found');
-      const { creature, speciesId } = companion;
+      const { creature, speciesId } = companionOf(ownership, mission)!;
       const { sealed } = mission;
       const back = companionMissionReturnV1(creature, { missionId, type: mission.type, length: mission.length, worldKey: mission.worldKey, sealed, activePlayMs });
       const after = createCreatureInstanceV1({ ...creature, ...back.changes });
