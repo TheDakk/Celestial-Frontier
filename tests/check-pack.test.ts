@@ -7,8 +7,9 @@ import { EYE_COUNTS, LIMB_COUNTS, VARIANTS, parseCatalogueText } from '@cf/art-f
 import { describe, expect, it } from 'vitest';
 import { guardianFor, makeGenome } from '@cf/domain-genome';
 import { assemble } from '@cf/art-compose';
+import { testCountsPackText, testPartsText } from '@cf/art-testparts';
 import { bodyOf, buildRecipe, EYELESS_HEAD, routeBody, torsoKindOf, WING_KINDS } from '@cf/art-recipe';
-import { checkPack, coverageShortfall, detachedSlots, formatReport, frameOrigin, gapIsInfo, generatedTorsos, neckJoins, numberedCopy, routeStates, shapedFor, shapedGenome, TORSO_POINTS_BY_FAMILY, type PackReport } from '../tools/check-pack.mjs';
+import { checkPack, checkPackOnThreads, coverageShortfall, detachedSlots, formatReport, frameOrigin, gapIsInfo, generatedTorsos, neckJoins, numberedCopy, routeStates, shapedFor, shapedGenome, TORSO_POINTS_BY_FAMILY, type PackReport } from '../tools/check-pack.mjs';
 import type { Recipe } from '@cf/art-recipe';
 import type { Part } from '@cf/art-format';
 import { poseSweepBudget } from './support/budget';
@@ -17,6 +18,18 @@ import { poseSweepBudget } from './support/budget';
 poseSweepBudget();
 
 const TOOL = fileURLToPath(new URL('../tools/check-pack.mjs', import.meta.url));
+/**
+ * The counts pack (two scaffolds: a sturdy four-legged body and an anemone) with a fault planted in each: a near leg of
+ * the sturdy body one pixel in strike, and two arms of the anemone drawn as one in strike.
+ */
+const FAULTY_COUNTS = ((text: string): string => {
+  const planted = (from: string, to: string, base: string): string => { expect(base.split(from)).toHaveLength(2); return base.replace(from, to); };
+  const joined = `frame joined anchor=11,8\n${[...Array.from({ length: 10 }, () => '22222222..222..222..222'), ...Array.from({ length: 6 }, () => '2'.repeat(23))].join('\n')}`;
+  return planted('pose strike contact=70,30\nentry torso 0 rest 1 0', 'pose strike contact=70,30\nentry torso 0 joined 1 0',
+    planted('\n\npart radial/torso/fallback/medium/v0', `\n${joined}\n\npart radial/torso/fallback/medium/v0`,
+      planted('pose strike contact=82,26\nentry torso 0 rest 1 0', 'pose strike contact=82,26\nentry torso 0 rest 1 0\nentry nearLimbs 0 stub 0 0',
+        planted('part quadruped/nearLimbs/leg/medium/v0\n', 'part quadruped/nearLimbs/leg/medium/v0\nframe stub anchor=1,0\n.3..\n', text))));
+})(testCountsPackText());
 
 // A small pack that is right in every way the tool checks (the stub tail t0 and the sensory pit included, which every
 // four-legged creature can ask for): the head and tail overlap the torso by two columns,
@@ -987,7 +1000,7 @@ describe('check-pack command line', () => {
   it('prints a usage line and fails with no arguments', () => {
     const r = run([]);
     expect(r.status).toBe(2);
-    expect(r.stderr).toBe('usage: node tools/check-pack.mjs [--require-coverage] [--coverage-seeds=<first>-<last>] <pack.txt> [more.txt ...]\n');
+    expect(r.stderr).toBe('usage: node tools/check-pack.mjs [--require-coverage] [--coverage-seeds=<first>-<last>] [--jobs=<n>] <pack.txt> [more.txt ...]\n');
   });
 
   it('joins several files with a newline, exits 0 for a good pack and 1 for a fault', () => {
@@ -1018,6 +1031,54 @@ describe('check-pack command line', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('prints the same report on one thread and on several, and refuses a number of jobs that is none', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'check-pack-'));
+    try {
+      writeFileSync(join(dir, 'counts.txt'), FAULTY_COUNTS);
+      const one = run(['--jobs=1', '--coverage-seeds=1-20', join(dir, 'counts.txt')]);
+      expect(one.stdout.split('\n')[0]).toBe('check-pack: FAIL (1 distinct errors)');
+      expect(one.status).toBe(1);
+      for (const jobs of ['--jobs=2', '--jobs=5']) {
+        const many = run([jobs, '--coverage-seeds=1-20', join(dir, 'counts.txt')]);
+        expect(many.stdout === one.stdout, jobs).toBe(true);
+        expect([many.status, many.stderr], jobs).toEqual([1, one.stderr]);
+      }
+      for (const none of ['--jobs=0', '--jobs=', '--jobs=two']) expect([run([none, join(dir, 'counts.txt')]).status, run([none, join(dir, 'counts.txt')]).stdout], none).toEqual([2, '']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('checkPackOnThreads: the scaffolds checked on several threads', () => {
+  it('makes the report checkPack makes, whichever scaffold is answered first', async () => {
+    const alone = checkPack(FAULTY_COUNTS, { coverage: { first: 1, last: 20 } });
+    // the pack has findings of both its scaffolds, the sturdy body's and the anemone's
+    expect(new Set([...alone.hidden, ...alone.undrawnParts, ...alone.fewerTips].map((f) => f.scaffold))).toEqual(new Set(['quadruped/sturdy/medium', 'radial/anemone/medium']));
+    expect(new Set(alone.gaps.map((g) => g.gap.split(':')[1]!.split('/')[0]))).toEqual(new Set(['quadruped', 'radial']));
+    for (const jobs of [2, 3]) {
+      const threaded = await checkPackOnThreads(FAULTY_COUNTS, { coverage: { first: 1, last: 20 } }, jobs);
+      expect(formatReport(threaded) === formatReport(alone), `${jobs} jobs`).toBe(true);
+      expect(threaded, `${jobs} jobs`).toEqual(alone);
+    }
+    // one job, and a `sample` function (which no thread can be handed), are checkPack itself
+    expect(await checkPackOnThreads(FAULTY_COUNTS, { coverage: { first: 1, last: 20 } }, 1)).toEqual(alone);
+    const sampled = { sample: (id: string) => id.startsWith('radial/'), coverage: { first: 1, last: 20 } };
+    expect(await checkPackOnThreads(FAULTY_COUNTS, sampled, 3)).toEqual(checkPack(FAULTY_COUNTS, sampled));
+    // a pack that does not parse is reported, not thrown
+    expect((await checkPackOnThreads('part nonsense', {}, 3)).parseError).toBe(checkPack('part nonsense').parseError);
+  });
+
+  it('a gap that creatures of two scaffolds meet is listed once, where the first met it, with the poses of both', () => {
+    const of = (ids: readonly string[]): Map<string, number> => new Map(checkPack(testPartsText(), { sample: (id) => ids.includes(id), coverage: { first: 1, last: 1 } }).gaps.map((g) => [g.gap, g.count]));
+    const [beetle, generic, both] = [of(['insect/beetle/medium']), of(['insect/generic/medium']), of(['insect/beetle/medium', 'insect/generic/medium'])];
+    const shared = [...beetle.keys()].filter((gap) => generic.has(gap) && beetle.get(gap)! > 0 && generic.get(gap)! > 0);
+    expect(shared.length).toBeGreaterThan(0);
+    for (const gap of shared) expect(both.get(gap), gap).toBe(beetle.get(gap)! + generic.get(gap)!);
+    // the beetle's gaps first, in the order it met them, then those only the other body met
+    expect([...both.keys()]).toEqual([...beetle.keys(), ...[...generic.keys()].filter((gap) => !beetle.has(gap))]);
   });
 });
 
@@ -2007,7 +2068,7 @@ describe('check-pack coverage: what the generator asks for', () => {
       const skinless = run('--require-coverage', '--coverage-seeds=18396-18396');
       expect(skinless.stdout).toContain('coverage: gap skin:quadruped/torso/sturdy/small/v0:rest (x1)');
       expect([skinless.status, skinless.stderr]).toEqual([1, 'check-pack: coverage required: 1 of 1 generated creatures cannot be drawn in full\n']);
-      const usage = 'usage: node tools/check-pack.mjs [--require-coverage] [--coverage-seeds=<first>-<last>] <pack.txt> [more.txt ...]\n';
+      const usage = 'usage: node tools/check-pack.mjs [--require-coverage] [--coverage-seeds=<first>-<last>] [--jobs=<n>] <pack.txt> [more.txt ...]\n';
       // A seed is 32 bits: a greater one would be walked as another seed under its own name. One range is walked: a
       // second is not dropped in silence.
       const wide = run('--coverage-seeds=4294967296-4294967296');

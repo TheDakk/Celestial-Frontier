@@ -319,6 +319,10 @@ export const COVERAGE_SEEDS: { readonly first: number; readonly last: number };
 /** Why a walk does not meet a requirement that every generated creature be drawn in full (a walk that asked for none never meets it); null when it does. */
 export function coverageShortfall(coverage: PackCoverage): string | null;
 export function checkPack(text: string, options?: CheckOptions): PackReport;
+/** The threads the command line checks the scaffolds on unless --jobs says. */
+export const DEFAULT_JOBS: number;
+/** checkPack, with the scaffolds checked on up to `jobs` threads: the same report, whichever thread checks which scaffold and when. One job, one scaffold, a pack that does not parse or the `sample` option give checkPack itself. */
+export function checkPackOnThreads(text: string, options?: CheckOptions, jobs?: number): Promise<PackReport>;
 /** How numberedCopy draws a part: by its slot label, not at all, as it is, or each pixel as its frame column or row plus one. */
 export type NumberedMode = 'label' | 'blank' | 'real' | 'x' | 'y';
 /** A copy of the recipe and catalogue with part k drawn as `mode(k)` says; skin null unless some part is drawn 'real'. */

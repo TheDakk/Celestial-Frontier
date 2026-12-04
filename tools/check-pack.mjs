@@ -1,12 +1,15 @@
 // Checks an art pack (palette, parts, scaffolds, fallbacks in the art text format) the way the renderer will use it.
-// Usage: node tools/check-pack.mjs [--require-coverage] [--coverage-seeds=<first>-<last>] <pack.txt> [more.txt ...]
+// Usage: node tools/check-pack.mjs [--require-coverage] [--coverage-seeds=<first>-<last>] [--jobs=<n>] <pack.txt> [more.txt ...]
 // (files are joined with a newline, then parsed). A file whose first directive is `scene` is a scenery kit: each such
 // file is checked on its own by tools/check-scene.mjs, and never together with a part pack. Reads only the files given
 // and writes nothing. Exit code 0 only when there is no error; a coverage gap (a generated creature or Guardian the pack cannot draw in full at rest) is no
-// error unless --require-coverage is given.
+// error unless --require-coverage is given. --jobs is the number of threads a part pack's scaffolds are checked on
+// (1: none but this one); the report is the same, byte for byte, at any number.
 import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { Worker, parentPort, workerData } from 'node:worker_threads';
 
 // The art packages import sibling .ts files without an extension: retry a failed specifier with .ts and /index.ts.
 // (The same hook as tools/record-art-hashes.mjs; it only acts when plain resolution fails.)
@@ -1697,6 +1700,350 @@ export function neckJoins(catalogue, scaffold, torsoId, headIds, legCounts, reci
   return headIds.filter((id) => found.has(id)).map((id) => { const f = found.get(id); return { head: id, pixels: f.pixels.size, cases: f.cases, example: f.example }; });
 }
 
+/** The lists of a report that each scaffold's findings are added to, in catalogue order. */
+const FOUND_LISTS = ['edge', 'detached', 'hidden', 'coveredEyes', 'coveredLimbs', 'mergedLimbs', 'fewerTips', 'sunkFeatures', 'undrawnParts', 'missingLids', 'acrossLids', 'unseenLids', 'poseSpurs', 'unreachable', 'neck'];
+
+/**
+ * What every scaffold's check reads of a catalogue, made once: the species drawn on each scaffold (a species with no
+ * scaffold is not in it), the part types with more than one variant, the parts as a list, and the cache of numbered
+ * frames (numberedCopy) and of the places frames land (partViews).
+ */
+function samplingKit(catalogue) {
+  const speciesByScaffold = new Map();
+  for (const species of catalogue.species.values()) {
+    const id = `${species.family}/${species.key}/${species.tier}`;
+    if (catalogue.scaffolds.has(id)) speciesByScaffold.set(id, species);
+  }
+  // A species part type with more than one variant is never forced: no generated creature draws it (the forced pass skips
+  // a type its creature does not reach), and a species draws v0 only.
+  return { speciesByScaffold, variantGroups: variantsByType(catalogue), parts: [...catalogue.parts.values()], numberedFrames: new Map() };
+}
+
+/**
+ * What checking one scaffold finds: a named species' one recipe, or a generated scaffold's sampled creatures (SAMPLED).
+ * Each list of FOUND_LISTS, the counts of `counted`, `composed` and `variants`; `gaps`, each gap its creatures met with
+ * how many poses met it, in the order first met; `unmet`, the marks: gaps to list at 0 where no creature met them; `failures`, the compose
+ * errors and sampling failures. It reads the catalogue and `kit` (samplingKit) and nothing of any other scaffold's
+ * findings, so the scaffolds can be checked in any order, on any thread, and their findings added in catalogue order
+ * (checkPack) make the same report.
+ */
+function scaffoldFindings(catalogue, scaffold, { speciesByScaffold, variantGroups, parts, numberedFrames }) {
+  const gapCounts = new Map();
+  const unmet = [];
+  const [edge, detached, hidden, coveredEyes, coveredLimbs, mergedLimbs, fewerTips, sunkFeatures, undrawnParts, missingLids, acrossLids, unseenLids, poseSpurs, unreachable, neck] = FOUND_LISTS.map(() => []);
+  const counted = { pictures: 0, eyes: 0, limbs: 0, features: 0, silhouettes: 0 };
+  const failed = new Set();
+  let composed = 0;
+  let variants = 0;
+  const found = () => ({ gaps: [...gapCounts], unmet, edge, detached, hidden, coveredEyes, coveredLimbs, mergedLimbs, fewerTips, sunkFeatures, undrawnParts, missingLids, acrossLids, unseenLids, poseSpurs, unreachable, neck, counted, failures: [...failed], composed, variants });
+  const poses = Object.keys(scaffold.poses);
+  // Whether this is a body that draws its own limbs (TIP_FAMILIES): a named species by the template it is drawn on (its
+  // family may be one of species only, `earth-tentacled`), a generated creature by its family.
+  const tipped = TIP_FAMILIES.includes(speciesOfScaffold(catalogue, scaffold)?.template ?? scaffold.family);
+
+  /** Composes one recipe in one pose, counting its gaps; a compose error is recorded and gives undefined. */
+  const composeOnce = (recipe, pose) => {
+    let out;
+    try {
+      out = compose(recipe, pose, catalogue);
+    } catch (error) {
+      failed.add(`${error instanceof Error ? error.message : String(error)} (needed by ${scaffold.id})`);
+      return undefined;
+    }
+    composed++;
+    // A fallback drawn because the pack lacks a part the creature cannot be drawn without is counted apart from one drawn for any other reason.
+    const lacks = out.gaps.some(lacksEssentialPart);
+    for (const gap of out.gaps) {
+      const key = lacks && gap.startsWith('fallback:') ? `${gap}:missing-part` : gap;
+      gapCounts.set(key, (gapCounts.get(key) ?? 0) + 1);
+    }
+    return out;
+  };
+  /** Composes one recipe in every pose for its gaps and compose failures only. */
+  const gapsOnly = (recipe) => { for (const pose of poses) composeOnce(recipe, pose); };
+  /** Composes one recipe in every pose: gaps, edge and connectivity at its own shift, then at each extra shift pair. */
+  const check = (genome, recipe, shiftPairs, variant) => {
+    /** The tip lengths of this creature's silhouette by pose, when it is a body that draws its own limbs. */
+    const tipsByPose = new Map();
+    /** For each head feature and back part (by its place in the recipe), the pixels it stands out by (partViews), by pose. */
+    const clearByPose = new Map();
+    /** The outline spurs of each pose's finished picture, on every part but a limb or an eye: of a named species only. */
+    const spursByPose = new Map();
+    const spurParts = genome.species === undefined ? null : recipe.parts.map((rp) => !LIMB_SLOTS.includes(rp.slot) && rp.slot !== 'eyes');
+    // A named species is one fixed look: its closed eye is measured in its own colours. A generated creature's are its genes'.
+    const differ = genome.species === undefined ? valuesDiffer : speciesDiffer(recipe, catalogue);
+    const least = LIMB_REACH * TIER_SCALE[recipe.tier];
+    for (const pose of poses) {
+      const out = composeOnce(recipe, pose);
+      if (out === undefined) continue;
+      const where = variant === undefined ? { scaffold: scaffold.id, genome, pose } : { scaffold: scaffold.id, genome, pose, variant };
+      if (touchesEdge(out.buffer)) edge.push(where);
+      /** Counts the eyes and limbs of the picture at the creature's own shift, from the label pictures the hidden parts are read from. */
+      const count = (top, bottom) => {
+        const own = detachedSlots(slotPicture(top, recipe));
+        if (own) detached.push({ ...where, shift: recipe.shift, off: own });
+        const views = partViews(recipe, pose, catalogue, top, bottom, out.buffer.pixels, numberedFrames, differ);
+        const found = countFindings(views, recipe.tier);
+        for (const e of found.eyes) coveredEyes.push({ ...where, ...e });
+        for (const l of found.limbs) coveredLimbs.push({ ...where, ...l });
+        for (const m of found.merged) mergedLimbs.push({ ...where, ...m });
+        for (const u of found.undrawn) undrawnParts.push({ ...where, ...u });
+        for (const l of found.lidMissing) missingLids.push({ ...where, ...l });
+        for (const l of found.lidAcross) acrossLids.push({ ...where, ...l });
+        for (const l of found.lidUnseen) unseenLids.push({ ...where, ...l });
+        if (spurParts !== null) spursByPose.set(pose, outlineSpurs(top, out.buffer.pixels, (label) => label < LABEL_BASE || spurParts[label - LABEL_BASE] !== false));
+        counted.pictures++;
+        for (const v of views) {
+          if (v.slot === 'eyes') counted.eyes += v.pieces.length;
+          else if (LIMB_SLOTS.includes(v.slot)) counted.limbs++;
+          else {
+            counted.features++;
+            if (!clearByPose.has(v.k)) clearByPose.set(v.k, { view: v, clear: new Map() });
+            clearByPose.get(v.k).clear.set(pose, v.stands);
+          }
+        }
+        // A body that draws its own limbs: count its silhouette's tips.
+        if (!tipped) return;
+        tipsByPose.set(pose, silhouetteTips(top, Math.ceil(least * TIP_SHORT)).lengths);
+        counted.silhouettes++;
+      };
+      const showing = (shifted, seen) => {
+        for (const h of hiddenParts(shifted, pose, catalogue, numberedFrames, seen)) hidden.push({ ...where, shift: shifted.shift, ...h });
+      };
+      showing(recipe, count);
+      for (const shift of shiftPairs) {
+        const shifted = { ...recipe, shift };
+        showing(shifted, (top) => {
+          if (nearEdge(top)) edge.push({ ...where, shift });
+          const off = detachedSlots(slotPicture(top, shifted));
+          if (off) detached.push({ ...where, shift, off });
+        });
+      }
+    }
+    const creature = { scaffold: scaffold.id, genome, ...(variant === undefined ? {} : { variant }) };
+    for (const fewer of fewerTipPoses(tipsByPose, least)) fewerTips.push({ ...creature, ...fewer });
+    // A pose with outline spurs rest has not: only the count is compared, since each pose is drawn apart.
+    const restSpurs = spursByPose.get('rest');
+    for (const [pose, spurs] of spursByPose) {
+      if (restSpurs !== undefined && spurs - restSpurs >= SPUR_EXCESS) poseSpurs.push({ ...creature, pose, spurs, rest: restSpurs });
+    }
+    // A feature that stands out at rest must stand out in every pose: lying flat on the body in the body's own
+    // colours it still shows its pixels (the hidden-part rule passes it) and no player sees it.
+    for (const { view, clear } of clearByPose.values()) {
+      const rest = clear.get('rest');
+      if (rest === undefined || rest < SUNK_REST) continue;
+      for (const [pose, here] of clear) {
+        if (here * SUNK_SHARE < rest) sunkFeatures.push({ ...creature, pose, slot: view.slot, index: view.index, partId: view.partId, stands: here, rest });
+      }
+    }
+  };
+
+  const states = routeStates(scaffold.id);
+  if (states.length === 0) {
+    // A named species: its one recipe in every pose (gaps, edge, detached and hidden parts, compose failures; it has no
+    // shift), and its head at the neck against its own torso, at its own leg count.
+    const species = speciesByScaffold.get(scaffold.id);
+    if (species === undefined) {
+      unreachable.push(`scaffold ${scaffold.id}: no fauna genome resolves to it, so the renderer never uses it`);
+      return found();
+    }
+    const recipe = buildSpeciesRecipe(species.key, catalogue);
+    check({ species: species.key }, recipe, []);
+    const torso = recipe.parts.find((p) => p.slot === 'torso');
+    const head = recipe.parts.find((p) => p.slot === 'head');
+    if (torso !== undefined && head !== undefined) {
+      for (const n of neckJoins(catalogue, scaffold, torso.partId, [head.partId], [species.legs], () => recipe, numberedFrames, NO_SHIFT)) {
+        neck.push({ head: n.head, torso: torso.partId, pixels: n.pixels, cases: n.cases, example: n.example });
+      }
+    }
+    return found();
+  }
+  const torsoKind = scaffold.id.split('/')[1];
+  const heads = kindsFor(catalogue, scaffold, 'head', 'h', 10);
+  const someHeads = heads.length > 0 ? heads : [0];
+
+  // The leg counts this scaffold draws differently: each a legs= entry of one of its poses or a leg-count attach name
+  // on one of its torsos is written for.
+  // The eye counts it draws differently, likewise: each an eyes= entry of one of its poses, or an eye-count attach name
+  // on one of its torsos or on a head of its family and tier (a species' own head aside), is written for.
+  const legCounts = new Set();
+  const eyeCounts = new Set();
+  for (const pose of Object.values(scaffold.poses)) {
+    for (const e of pose.entries) {
+      if (e.legs !== undefined) legCounts.add(e.legs);
+      if (e.eyes !== undefined) eyeCounts.add(e.eyes);
+    }
+  }
+  // And each count the pack draws as its eye kind: a drawing of its own, met by every part the eyes can meet.
+  for (const n of EYE_COUNTS) if (catalogue.parts.has(`${scaffold.family}/eyes/${eyeKind(n)}/${scaffold.tier}/v0`)) eyeCounts.add(n);
+  for (const part of catalogue.parts.values()) {
+    if (part.family !== scaffold.family || part.tier !== scaffold.tier) continue;
+    const torso = part.slot === 'torso' && part.kind === torsoKind;
+    if (!torso && (part.slot !== 'head' || isSpeciesPart(catalogue, part))) continue;
+    for (const frame of Object.values(part.frames)) {
+      for (const point of Object.keys(frame.attach)) {
+        if (torso && LEG_COUNT_POINTS.has(point)) legCounts.add(LEG_COUNT_POINTS.get(point));
+        if (EYE_COUNT_POINTS.has(point)) eyeCounts.add(EYE_COUNT_POINTS.get(point));
+      }
+    }
+  }
+
+  /** The recipe the neck join reads its marking and shift from, at a limbs gene: the first state's (set below). */
+  let neckRecipe;
+  // Each state the scaffold is drawn in (routeStates): land, airborne where it adds sails or folds the legs of a winged
+  // body, aquatic where a winged body takes flippers and fins. Every sampled genome is shaped (shapedGenome).
+  for (const [stateIndex, { genes }] of states.entries()) {
+    const route = routeBody(genes);
+    const shapeAt = route.shapes.indexOf(torsoKind);
+    /** The body of this scaffold's shape in this state, with these genes. */
+    const bodyWith = (g) => resolveBody({ kingdom: 'fauna', ...genes, head: 0, tail: 0, limbs: 0, eyes: 0, ...g }, () => shapeAt);
+    /** For each distinct value the body gives `field` as `gene` runs over its values, the first gene value that gives it. */
+    const firstGenes = (gene, length, field) => {
+      const found = new Map();
+      for (let v = 0; v < length; v++) { const value = bodyWith({ [gene]: v })[field]; if (!found.has(value)) found.set(value, v); }
+      return found;
+    };
+    // Tails: tail gene 0 (the stub tail t0 on a four-legged body, no tail elsewhere), then every tail kind the pack holds
+    // that the family asks for (t1 to t6 on a four-legged body; t2, t3, t5 and t6 on a fish, a tentacled body or a
+    // crustacean; none on the others). `realTails` are the genes of those that ask for a tail part.
+    const tails = [0, ...kindsFor(catalogue, scaffold, 'tail', 't', 7).filter((k) => k !== 0 && bodyWith({ tail: k }).tail === k)];
+    const realTails = tails.filter((g) => bodyWith({ tail: g }).tail !== null);
+    const lastTail = realTails.length > 0 ? realTails[realTails.length - 1] : tails[0];
+    // Leg counts the body draws: limbs genes 0-5 that give different counts (a winged body airborne has two; in water none).
+    const limbBy = firstGenes('limbs', LIMB_COUNTS.length, 'limbs');
+    const limbGenes = [...limbBy.values()];
+    const fullLimbs = limbBy.get(Math.max(...limbBy.keys()));
+    const noLimbs = limbBy.get(Math.min(...limbBy.keys()));
+    const eyeBy = firstGenes('eyes', EYE_COUNTS.length, 'eyes');
+    const eyeGenes = [...eyeBy.values()];
+    /**
+     * The eyes genes a creature is drawn at wherever its eyes can meet a part the eye-count sweep below does not vary:
+     * the full count (every plain eye point), then each other eye count in eyeCounts this body draws.
+     */
+    const eyeSet = [FULL_EYES, ...[...eyeBy].filter(([count, gene]) => eyeCounts.has(count) && count !== bodyWith({ eyes: FULL_EYES }).eyes).map(([, gene]) => gene)];
+    /** The limbs gene of each leg count in legCounts this body draws, beside `first`. */
+    const countGenes = (first) => [first, ...[...legCounts].sort((x, y) => x - y).map((n) => LIMB_COUNTS.indexOf(n)).filter((g) => g !== first && bodyWith({ limbs: g }).limbs === LIMB_COUNTS[g])];
+
+    /**
+     * The genome and recipe of a creature of this scaffold: the state's genes, the given ones, shaped to this scaffold's
+     * shape. A genome no seed shapes, or one at another tier, is a failure line, not a crash; it gives undefined.
+     */
+    const sample = (head, tail, limbs, eyes, pattern = 0, skin = BASE_SKIN) => {
+      const wanted = { kingdom: 'fauna', seed: 1, ...genes, head, tail, limbs, eyes, pattern, skin, color: 0, accent: 0, lumin: false };
+      const shaped = shapedFor(wanted, scaffold.family, torsoKind, scaffold.tier);
+      if (shaped.failure !== undefined) {
+        failed.add(`${shaped.failure} (needed by ${scaffold.id})`);
+        return undefined;
+      }
+      return { genome: shaped.genome, recipe: buildRecipe(shaped.genome, [], catalogue) };
+    };
+    const checkSample = (head, tail, limbs, eyes, pattern, skin, shiftPairs = []) => {
+      const one = sample(head, tail, limbs, eyes, pattern, skin);
+      if (one !== undefined) check(one.genome, one.recipe, shiftPairs);
+    };
+    neckRecipe ??= (limbs) => sample(someHeads[0], lastTail, limbs, FULL_EYES)?.recipe ?? buildRecipe({ kingdom: 'fauna', ...genes }, [], catalogue);
+
+    // Gaps, edge and own-shift connectivity: in the first state, every head x every tail x every leg count at eight eyes,
+    // plus every eye count for each head. A later state adds only parts that hang from the torso (sails, wings,
+    // flippers, fins) and may fold the legs, so there head and tail kinds are paired in turn (each kind at least once)
+    // at every leg count the body draws there.
+    const creatures = new Map();
+    const add = (head, tail, limbs, eyes) => creatures.set(`${head} ${tail} ${limbs} ${eyes}`, [head, tail, limbs, eyes]);
+    if (stateIndex === 0) {
+      for (const head of someHeads) {
+        for (const tail of tails) for (const limbs of limbGenes) add(head, tail, limbs, FULL_EYES);
+        for (const eyes of eyeGenes) add(head, lastTail, fullLimbs, eyes);
+      }
+    } else {
+      for (let i = 0; i < Math.max(someHeads.length, tails.length); i++) {
+        for (const limbs of limbGenes) add(someHeads[i % someHeads.length], tails[i % tails.length], limbs, FULL_EYES);
+      }
+    }
+    for (const [head, tail, limbs, eyes] of creatures.values()) checkSample(head, tail, limbs, eyes);
+
+    // Marks, skins, back parts and head features: for each head kind with the last tail and eight eyes, one creature at
+    // the most legs for each pattern gene but plain and one with translucent skin (on the base skin otherwise), and one
+    // for each skin gene that has a back part (plain) at the most legs and again at each of those leg counts (a legs=
+    // entry can move or swap the back part), and each of those again at each eye count in eyeSet (eyes laid out for
+    // their count are drawn over the head and its features, and over the back part; and this is where such an eye
+    // count meets a leg count drawn differently). A patterned or translucent creature is composed for its gaps only: marks
+    // and skin never change which pixels are drawn, so its edge, connectivity and hidden parts are those of the same
+    // parts unpainted. A later state's added parts hang from the torso, away from the head, so it takes the first head
+    // kind only.
+    for (const head of stateIndex === 0 ? someHeads : someHeads.slice(0, 1)) {
+      for (const pattern of PATTERN_GENES) {
+        const one = sample(head, lastTail, fullLimbs, FULL_EYES, pattern);
+        if (one !== undefined) gapsOnly(one.recipe);
+      }
+      const translucent = sample(head, lastTail, fullLimbs, FULL_EYES, 0, TRANSLUCENT_SKIN);
+      if (translucent !== undefined) gapsOnly(translucent.recipe);
+      for (const skin of BACK_SKINS) for (const limbs of countGenes(fullLimbs)) for (const eyes of eyeSet) checkSample(head, lastTail, limbs, eyes, 0, skin);
+    }
+
+    // Shift sweep, with the fewest legs (more parts only add pixels, so none is the strictest case), then again at each
+    // of those leg counts (a legs= entry can move a head or tail): every head alone at its nine shifts (the tail part
+    // taken out of the recipe: tail gene 0 is the stub tail t0 on a four-legged body), then head and tail kinds paired
+    // in turn (every head and every tail kind at least once) at all 81 combinations of the nine head shifts and nine
+    // tail shifts, so a head and tail moving in opposite directions are composed. A later state adds only parts that hang
+    // from the torso, which can hide a shifted head or tail but never part one from the other, so there each pair is
+    // composed at the nine head shifts and then the nine tail shifts. A body with no head part has no head to shift.
+    for (const limbs of countGenes(noLimbs)) {
+      for (const head of someHeads) {
+        const one = sample(head, tails[0], limbs, FULL_EYES);
+        if (one === undefined) continue;
+        const alone = { ...one.recipe, parts: one.recipe.parts.filter((p) => p.slot !== 'tail') };
+        check(one.genome, alone, alone.parts.some((p) => p.slot === 'head') ? HEAD_SHIFTS : []);
+      }
+      for (let i = 0; i < Math.max(someHeads.length, realTails.length) && realTails.length > 0; i++) {
+        checkSample(someHeads[i % someHeads.length], realTails[i % realTails.length], limbs, FULL_EYES, 0, BASE_SKIN, stateIndex === 0 ? SHIFT_PAIRS : HEAD_OR_TAIL_SHIFTS);
+      }
+    }
+
+    // Every variant of every part type with more than one: build a patterned creature that uses the type, then compose
+    // a copy of its recipe with that slot's part id replaced by the variant's. The swapped part keeps its mark: a mark is
+    // keyed by slot and index, never by part id, so it is the mark buildRecipe gives a creature that picked that variant.
+    // A head or tail variant also at its nine shifts. Limb variants at the most legs, the others with the fewest; each
+    // also at every leg count in legCounts, since those draw the creature differently; a head or torso variant (the
+    // parts that carry eye points) at each of those also at every eye count in eyeSet.
+    for (const group of variantGroups) {
+      if (group.family !== scaffold.family || group.tier !== scaffold.tier) continue;
+      if (group.slot === 'torso' && scaffold.id !== `${group.family}/${group.kind}/${group.tier}`) continue;
+      const head = group.slot === 'head' ? Number(group.kind.slice(1)) : someHeads[0];
+      const tail = group.slot === 'tail' ? Number(group.kind.slice(1)) : lastTail;
+      for (const limbs of countGenes(group.slot === 'farLimbs' || group.slot === 'nearLimbs' ? fullLimbs : noLimbs)) {
+        for (const eyes of group.slot === 'head' || group.slot === 'torso' ? eyeSet : [FULL_EYES]) {
+          const one = sample(head, tail, limbs, eyes, FORCED_PATTERN);
+          if (one === undefined) continue;
+          const shiftPairs = group.slot === 'head' ? HEAD_SHIFTS : group.slot === 'tail' ? TAIL_SHIFTS : [];
+          for (const id of group.ids) {
+            const parts = one.recipe.parts.map((p) => (p.slot === group.slot && group.ids.includes(p.partId) ? { ...p, partId: id } : p));
+            if (!parts.some((p) => p.partId === id)) continue; // the creature does not reach this type (e.g. a head kind beyond the gene range)
+            variants++;
+            check(one.genome, { ...one.recipe, parts }, shiftPairs, id);
+          }
+        }
+      }
+    }
+  }
+
+  // marks: gaps to list with count 0 (printed x0) where no sampled creature of any scaffold met them: every frame a pose
+  // can show at any leg count.
+  unmet.push(...marksGapsOf(catalogue, scaffold, torsoKind));
+
+  // The neck join: every head of this family and tier with every variant of this scaffold's torso, at four legs and at
+  // every leg count a legs= entry for the torso or the head names.
+  const neckLegs = [4, ...new Set(Object.values(scaffold.poses).flatMap((pose) => pose.entries.filter((e) => e.legs !== undefined && e.legs !== 4 && (e.slot === 'torso' || e.slot === 'head')).map((e) => e.legs)))];
+  const ofScaffold = (slot) => parts.filter((p) => p.family === scaffold.family && p.slot === slot && p.tier === scaffold.tier && (slot !== 'torso' || p.kind === torsoKind) && !isSpeciesPart(catalogue, p));
+  const neckHeads = ofScaffold('head').map((p) => p.id);
+  for (const torso of ofScaffold('torso')) {
+    if (neckHeads.length === 0) break;
+    for (const n of neckJoins(catalogue, scaffold, torso.id, neckHeads, neckLegs, neckRecipe, numberedFrames)) {
+      neck.push({ head: n.head, torso: torso.id, pixels: n.pixels, cases: n.cases, example: n.example });
+    }
+  }
+  return found();
+}
+
 /**
  * Checks one pack text. Pure: reads nothing, writes nothing.
  * A parser error ends the check. Otherwise: a summary, the distinct gaps met while composing the sampled
@@ -1715,19 +2062,72 @@ export function neckJoins(catalogue, scaffold, torsoId, headIds, legCounts, reci
  * ids left out in `partial` (null when none was), and formatReport says so on its first line.
  */
 export function checkPack(text, options = {}) {
-  // A level for one call: only a check and a level that exist, so a misspelt one is refused, never read as information.
-  for (const [check, level] of Object.entries(options.countLevels ?? {})) {
-    if (!Object.hasOwn(COUNT_LEVELS, check)) throw new RangeError(`countLevels: no counting check '${check}' (${Object.keys(COUNT_LEVELS).join(', ')})`);
-    if (!LEVELS.includes(level)) throw new RangeError(`countLevels: no level '${String(level)}' for ${check} (${LEVELS.join(', ')})`);
-  }
-  const countLevels = { ...COUNT_LEVELS, ...(options.countLevels ?? {}) };
-  const sampled = options.sample ?? (() => true);
+  const levels = levelsOf(options);
   let catalogue;
   try {
     catalogue = parseCatalogueText(text);
   } catch (error) {
     return { ok: false, parseError: error instanceof Error ? error.message : String(error), summary: null, sampled: SAMPLED, partial: null, composed: 0, variants: 0, gaps: [], edge: [], detached: [], hidden: [], coveredEyes: [], coveredLimbs: [], mergedLimbs: [], fewerTips: [], sunkFeatures: [], counted: { pictures: 0, eyes: 0, limbs: 0, features: 0, silhouettes: 0 }, undrawnParts: [], missingLids: [], acrossLids: [], unseenLids: [], poseSpurs: [], countLevels: { ...COUNT_LEVELS }, structure: [], unreachable: [], failures: [], neck: [], info: [], coverage: null };
   }
+  return reportOf(catalogue, options, levels, scaffoldFindings);
+}
+
+/**
+ * The threads the command line checks the scaffolds on unless --jobs says: two, where there are two processors. Each
+ * thread but the first parses and holds the whole pack, so more threads are for a machine with the memory to spare.
+ */
+export const DEFAULT_JOBS = Math.min(2, availableParallelism());
+
+/**
+ * checkPack, with the scaffolds checked on `jobs` threads: this one and `jobs` - 1 more, each of which parses the pack
+ * text itself. Every thread takes the next scaffold not yet taken, by its place in the catalogue (one counter all of
+ * them share), and finds what checkPack would find of it (scaffoldFindings). The report is made as checkPack makes it,
+ * from each scaffold's findings added in catalogue order once all have been found: which thread checked a scaffold, and
+ * when, changes nothing in it. With one job, one scaffold, a pack that does not parse or the `sample` option (a function
+ * no thread can be handed), it is checkPack itself.
+ */
+export async function checkPackOnThreads(text, options = {}, jobs = DEFAULT_JOBS) {
+  const levels = levelsOf(options);
+  let catalogue;
+  try {
+    catalogue = parseCatalogueText(text);
+  } catch {
+    return checkPack(text, options);
+  }
+  const scaffolds = [...catalogue.scaffolds.values()];
+  const threads = options.sample === undefined ? Math.min(jobs, scaffolds.length) : 1;
+  if (threads <= 1) return reportOf(catalogue, options, levels, scaffoldFindings);
+  const found = new Array(scaffolds.length);
+  /** The place in the catalogue of the next scaffold to check: each thread adds one and takes what it was. */
+  const next = new Int32Array(new SharedArrayBuffer(4));
+  const workers = Array.from({ length: threads - 1 }, () => new Worker(new URL(import.meta.url), { workerData: { checkPackNext: next } }));
+  try {
+    const others = workers.map((worker) => new Promise((resolve, reject) => {
+      worker.on('message', (answer) => { if (answer === null) resolve(); else found[answer.at] = answer.found; });
+      worker.on('error', reject);
+      worker.postMessage(text);
+    }));
+    const kit = samplingKit(catalogue);
+    for (let at = Atomics.add(next, 0, 1); at < scaffolds.length; at = Atomics.add(next, 0, 1)) found[at] = scaffoldFindings(catalogue, scaffolds[at], kit);
+    await Promise.all(others);
+  } finally {
+    await Promise.all(workers.map((worker) => worker.terminate()));
+  }
+  return reportOf(catalogue, options, levels, (_catalogue, _scaffold, _kit, at) => found[at]);
+}
+
+/** The levels of a call: COUNT_LEVELS with the `countLevels` option over it. Only a check and a level that exist, so a misspelt one is refused, never read as information. */
+function levelsOf(options) {
+  for (const [check, level] of Object.entries(options.countLevels ?? {})) {
+    if (!Object.hasOwn(COUNT_LEVELS, check)) throw new RangeError(`countLevels: no counting check '${check}' (${Object.keys(COUNT_LEVELS).join(', ')})`);
+    if (!LEVELS.includes(level)) throw new RangeError(`countLevels: no level '${String(level)}' for ${check} (${LEVELS.join(', ')})`);
+  }
+  return { ...COUNT_LEVELS, ...(options.countLevels ?? {}) };
+}
+
+/** checkPack's report of a parsed pack at these levels, with each scaffold's findings taken from `findingsOf` (the catalogue, the scaffold, the kit, its place in the catalogue). */
+function reportOf(catalogue, options, countLevels, findingsOf) {
+  const sampled = options.sample ?? (() => true);
   const parts = [...catalogue.parts.values()];
   const summary = {
     parts: parts.length,
@@ -1755,7 +2155,6 @@ export function checkPack(text, options = {}) {
   const acrossLids = [];
   const unseenLids = [];
   const poseSpurs = [];
-  const numberedFrames = new Map();
   const unreachable = [];
   const neck = [];
   const failed = new Set();
@@ -1792,327 +2191,30 @@ export function checkPack(text, options = {}) {
   unreachable.push(...headlessParts(catalogue));
 
   // A species is drawn on scaffold <family>/<key>/<tier>; without it the species is never drawn.
-  const speciesByScaffold = new Map();
   for (const species of catalogue.species.values()) {
     const id = `${species.family}/${species.key}/${species.tier}`;
-    if (catalogue.scaffolds.has(id)) speciesByScaffold.set(id, species);
-    else unreachable.push(`species ${species.key}: no scaffold ${id}`);
+    if (!catalogue.scaffolds.has(id)) unreachable.push(`species ${species.key}: no scaffold ${id}`);
   }
 
-  // A species part type with more than one variant is never forced: no generated creature draws it (the forced pass skips
-  // a type its creature does not reach), and a species draws v0 only.
-  const variantGroups = variantsByType(catalogue);
+  // Each scaffold's findings (scaffoldFindings), added in catalogue order.
+  const kit = samplingKit(catalogue);
+  const lists = { edge, detached, hidden, coveredEyes, coveredLimbs, mergedLimbs, fewerTips, sunkFeatures, undrawnParts, missingLids, acrossLids, unseenLids, poseSpurs, unreachable, neck };
   let variants = 0;
-  for (const scaffold of catalogue.scaffolds.values()) {
-    const poses = Object.keys(scaffold.poses);
-    // Whether this is a body that draws its own limbs (TIP_FAMILIES): a named species by the template it is drawn on (its
-    // family may be one of species only, `earth-tentacled`), a generated creature by its family.
-    const tipped = TIP_FAMILIES.includes(speciesOfScaffold(catalogue, scaffold)?.template ?? scaffold.family);
-
-    /** Composes one recipe in one pose, counting its gaps; a compose error is recorded and gives undefined. */
-    const composeOnce = (recipe, pose) => {
-      let out;
-      try {
-        out = compose(recipe, pose, catalogue);
-      } catch (error) {
-        failed.add(`${error instanceof Error ? error.message : String(error)} (needed by ${scaffold.id})`);
-        return undefined;
-      }
-      composed++;
-      // A fallback drawn because the pack lacks a part the creature cannot be drawn without is counted apart from one drawn for any other reason.
-      const lacks = out.gaps.some(lacksEssentialPart);
-      for (const gap of out.gaps) {
-        const key = lacks && gap.startsWith('fallback:') ? `${gap}:missing-part` : gap;
-        gapCounts.set(key, (gapCounts.get(key) ?? 0) + 1);
-      }
-      return out;
-    };
-    /** Composes one recipe in every pose for its gaps and compose failures only. */
-    const gapsOnly = (recipe) => { for (const pose of poses) composeOnce(recipe, pose); };
-    /** Composes one recipe in every pose: gaps, edge and connectivity at its own shift, then at each extra shift pair. */
-    const check = (genome, recipe, shiftPairs, variant) => {
-      /** The tip lengths of this creature's silhouette by pose, when it is a body that draws its own limbs. */
-      const tipsByPose = new Map();
-      /** For each head feature and back part (by its place in the recipe), the pixels it stands out by (partViews), by pose. */
-      const clearByPose = new Map();
-      /** The outline spurs of each pose's finished picture, on every part but a limb or an eye: of a named species only. */
-      const spursByPose = new Map();
-      const spurParts = genome.species === undefined ? null : recipe.parts.map((rp) => !LIMB_SLOTS.includes(rp.slot) && rp.slot !== 'eyes');
-      // A named species is one fixed look: its closed eye is measured in its own colours. A generated creature's are its genes'.
-      const differ = genome.species === undefined ? valuesDiffer : speciesDiffer(recipe, catalogue);
-      const least = LIMB_REACH * TIER_SCALE[recipe.tier];
-      for (const pose of poses) {
-        const out = composeOnce(recipe, pose);
-        if (out === undefined) continue;
-        const where = variant === undefined ? { scaffold: scaffold.id, genome, pose } : { scaffold: scaffold.id, genome, pose, variant };
-        if (touchesEdge(out.buffer)) edge.push(where);
-        /** Counts the eyes and limbs of the picture at the creature's own shift, from the label pictures the hidden parts are read from. */
-        const count = (top, bottom) => {
-          const own = detachedSlots(slotPicture(top, recipe));
-          if (own) detached.push({ ...where, shift: recipe.shift, off: own });
-          const views = partViews(recipe, pose, catalogue, top, bottom, out.buffer.pixels, numberedFrames, differ);
-          const found = countFindings(views, recipe.tier);
-          for (const e of found.eyes) coveredEyes.push({ ...where, ...e });
-          for (const l of found.limbs) coveredLimbs.push({ ...where, ...l });
-          for (const m of found.merged) mergedLimbs.push({ ...where, ...m });
-          for (const u of found.undrawn) undrawnParts.push({ ...where, ...u });
-          for (const l of found.lidMissing) missingLids.push({ ...where, ...l });
-          for (const l of found.lidAcross) acrossLids.push({ ...where, ...l });
-          for (const l of found.lidUnseen) unseenLids.push({ ...where, ...l });
-          if (spurParts !== null) spursByPose.set(pose, outlineSpurs(top, out.buffer.pixels, (label) => label < LABEL_BASE || spurParts[label - LABEL_BASE] !== false));
-          counted.pictures++;
-          for (const v of views) {
-            if (v.slot === 'eyes') counted.eyes += v.pieces.length;
-            else if (LIMB_SLOTS.includes(v.slot)) counted.limbs++;
-            else {
-              counted.features++;
-              if (!clearByPose.has(v.k)) clearByPose.set(v.k, { view: v, clear: new Map() });
-              clearByPose.get(v.k).clear.set(pose, v.stands);
-            }
-          }
-          // A body that draws its own limbs: count its silhouette's tips.
-          if (!tipped) return;
-          tipsByPose.set(pose, silhouetteTips(top, Math.ceil(least * TIP_SHORT)).lengths);
-          counted.silhouettes++;
-        };
-        const showing = (shifted, seen) => {
-          for (const h of hiddenParts(shifted, pose, catalogue, numberedFrames, seen)) hidden.push({ ...where, shift: shifted.shift, ...h });
-        };
-        showing(recipe, count);
-        for (const shift of shiftPairs) {
-          const shifted = { ...recipe, shift };
-          showing(shifted, (top) => {
-            if (nearEdge(top)) edge.push({ ...where, shift });
-            const off = detachedSlots(slotPicture(top, shifted));
-            if (off) detached.push({ ...where, shift, off });
-          });
-        }
-      }
-      const creature = { scaffold: scaffold.id, genome, ...(variant === undefined ? {} : { variant }) };
-      for (const fewer of fewerTipPoses(tipsByPose, least)) fewerTips.push({ ...creature, ...fewer });
-      // A pose with outline spurs rest has not: only the count is compared, since each pose is drawn apart.
-      const restSpurs = spursByPose.get('rest');
-      for (const [pose, spurs] of spursByPose) {
-        if (restSpurs !== undefined && spurs - restSpurs >= SPUR_EXCESS) poseSpurs.push({ ...creature, pose, spurs, rest: restSpurs });
-      }
-      // A feature that stands out at rest must stand out in every pose: lying flat on the body in the body's own
-      // colours it still shows its pixels (the hidden-part rule passes it) and no player sees it.
-      for (const { view, clear } of clearByPose.values()) {
-        const rest = clear.get('rest');
-        if (rest === undefined || rest < SUNK_REST) continue;
-        for (const [pose, here] of clear) {
-          if (here * SUNK_SHARE < rest) sunkFeatures.push({ ...creature, pose, slot: view.slot, index: view.index, partId: view.partId, stands: here, rest });
-        }
-      }
-    };
-
-    const states = routeStates(scaffold.id);
-    if (states.length === 0) {
-      // A named species: its one recipe in every pose (gaps, edge, detached and hidden parts, compose failures; it has no
-      // shift), and its head at the neck against its own torso, at its own leg count.
-      const species = speciesByScaffold.get(scaffold.id);
-      if (species === undefined) {
-        unreachable.push(`scaffold ${scaffold.id}: no fauna genome resolves to it, so the renderer never uses it`);
-        continue;
-      }
-      const recipe = buildSpeciesRecipe(species.key, catalogue);
-      check({ species: species.key }, recipe, []);
-      const torso = recipe.parts.find((p) => p.slot === 'torso');
-      const head = recipe.parts.find((p) => p.slot === 'head');
-      if (torso !== undefined && head !== undefined) {
-        for (const n of neckJoins(catalogue, scaffold, torso.partId, [head.partId], [species.legs], () => recipe, numberedFrames, NO_SHIFT)) {
-          neck.push({ head: n.head, torso: torso.partId, pixels: n.pixels, cases: n.cases, example: n.example });
-        }
-      }
-      continue;
-    }
-    if (!sampled(scaffold.id)) {
+  [...catalogue.scaffolds.values()].forEach((scaffold, at) => {
+    // A generated scaffold the `sample` option leaves out is not checked; a named species' always is.
+    if (routeStates(scaffold.id).length > 0 && !sampled(scaffold.id)) {
       skipped.push(scaffold.id);
-      continue;
+      return;
     }
-    const torsoKind = scaffold.id.split('/')[1];
-    const heads = kindsFor(catalogue, scaffold, 'head', 'h', 10);
-    const someHeads = heads.length > 0 ? heads : [0];
-
-    // The leg counts this scaffold draws differently: each a legs= entry of one of its poses or a leg-count attach name
-    // on one of its torsos is written for.
-    // The eye counts it draws differently, likewise: each an eyes= entry of one of its poses, or an eye-count attach name
-    // on one of its torsos or on a head of its family and tier (a species' own head aside), is written for.
-    const legCounts = new Set();
-    const eyeCounts = new Set();
-    for (const pose of Object.values(scaffold.poses)) {
-      for (const e of pose.entries) {
-        if (e.legs !== undefined) legCounts.add(e.legs);
-        if (e.eyes !== undefined) eyeCounts.add(e.eyes);
-      }
-    }
-    // And each count the pack draws as its eye kind: a drawing of its own, met by every part the eyes can meet.
-    for (const n of EYE_COUNTS) if (catalogue.parts.has(`${scaffold.family}/eyes/${eyeKind(n)}/${scaffold.tier}/v0`)) eyeCounts.add(n);
-    for (const part of catalogue.parts.values()) {
-      if (part.family !== scaffold.family || part.tier !== scaffold.tier) continue;
-      const torso = part.slot === 'torso' && part.kind === torsoKind;
-      if (!torso && (part.slot !== 'head' || isSpeciesPart(catalogue, part))) continue;
-      for (const frame of Object.values(part.frames)) {
-        for (const point of Object.keys(frame.attach)) {
-          if (torso && LEG_COUNT_POINTS.has(point)) legCounts.add(LEG_COUNT_POINTS.get(point));
-          if (EYE_COUNT_POINTS.has(point)) eyeCounts.add(EYE_COUNT_POINTS.get(point));
-        }
-      }
-    }
-
-    /** The recipe the neck join reads its marking and shift from, at a limbs gene: the first state's (set below). */
-    let neckRecipe;
-    // Each state the scaffold is drawn in (routeStates): land, airborne where it adds sails or folds the legs of a winged
-    // body, aquatic where a winged body takes flippers and fins. Every sampled genome is shaped (shapedGenome).
-    for (const [stateIndex, { genes }] of states.entries()) {
-      const route = routeBody(genes);
-      const shapeAt = route.shapes.indexOf(torsoKind);
-      /** The body of this scaffold's shape in this state, with these genes. */
-      const bodyWith = (g) => resolveBody({ kingdom: 'fauna', ...genes, head: 0, tail: 0, limbs: 0, eyes: 0, ...g }, () => shapeAt);
-      /** For each distinct value the body gives `field` as `gene` runs over its values, the first gene value that gives it. */
-      const firstGenes = (gene, length, field) => {
-        const found = new Map();
-        for (let v = 0; v < length; v++) { const value = bodyWith({ [gene]: v })[field]; if (!found.has(value)) found.set(value, v); }
-        return found;
-      };
-      // Tails: tail gene 0 (the stub tail t0 on a four-legged body, no tail elsewhere), then every tail kind the pack holds
-      // that the family asks for (t1 to t6 on a four-legged body; t2, t3, t5 and t6 on a fish, a tentacled body or a
-      // crustacean; none on the others). `realTails` are the genes of those that ask for a tail part.
-      const tails = [0, ...kindsFor(catalogue, scaffold, 'tail', 't', 7).filter((k) => k !== 0 && bodyWith({ tail: k }).tail === k)];
-      const realTails = tails.filter((g) => bodyWith({ tail: g }).tail !== null);
-      const lastTail = realTails.length > 0 ? realTails[realTails.length - 1] : tails[0];
-      // Leg counts the body draws: limbs genes 0-5 that give different counts (a winged body airborne has two; in water none).
-      const limbBy = firstGenes('limbs', LIMB_COUNTS.length, 'limbs');
-      const limbGenes = [...limbBy.values()];
-      const fullLimbs = limbBy.get(Math.max(...limbBy.keys()));
-      const noLimbs = limbBy.get(Math.min(...limbBy.keys()));
-      const eyeBy = firstGenes('eyes', EYE_COUNTS.length, 'eyes');
-      const eyeGenes = [...eyeBy.values()];
-      /**
-       * The eyes genes a creature is drawn at wherever its eyes can meet a part the eye-count sweep below does not vary:
-       * the full count (every plain eye point), then each other eye count in eyeCounts this body draws.
-       */
-      const eyeSet = [FULL_EYES, ...[...eyeBy].filter(([count, gene]) => eyeCounts.has(count) && count !== bodyWith({ eyes: FULL_EYES }).eyes).map(([, gene]) => gene)];
-      /** The limbs gene of each leg count in legCounts this body draws, beside `first`. */
-      const countGenes = (first) => [first, ...[...legCounts].sort((x, y) => x - y).map((n) => LIMB_COUNTS.indexOf(n)).filter((g) => g !== first && bodyWith({ limbs: g }).limbs === LIMB_COUNTS[g])];
-
-      /**
-       * The genome and recipe of a creature of this scaffold: the state's genes, the given ones, shaped to this scaffold's
-       * shape. A genome no seed shapes, or one at another tier, is a failure line, not a crash; it gives undefined.
-       */
-      const sample = (head, tail, limbs, eyes, pattern = 0, skin = BASE_SKIN) => {
-        const wanted = { kingdom: 'fauna', seed: 1, ...genes, head, tail, limbs, eyes, pattern, skin, color: 0, accent: 0, lumin: false };
-        const shaped = shapedFor(wanted, scaffold.family, torsoKind, scaffold.tier);
-        if (shaped.failure !== undefined) {
-          failed.add(`${shaped.failure} (needed by ${scaffold.id})`);
-          return undefined;
-        }
-        return { genome: shaped.genome, recipe: buildRecipe(shaped.genome, [], catalogue) };
-      };
-      const checkSample = (head, tail, limbs, eyes, pattern, skin, shiftPairs = []) => {
-        const one = sample(head, tail, limbs, eyes, pattern, skin);
-        if (one !== undefined) check(one.genome, one.recipe, shiftPairs);
-      };
-      neckRecipe ??= (limbs) => sample(someHeads[0], lastTail, limbs, FULL_EYES)?.recipe ?? buildRecipe({ kingdom: 'fauna', ...genes }, [], catalogue);
-
-      // Gaps, edge and own-shift connectivity: in the first state, every head x every tail x every leg count at eight eyes,
-      // plus every eye count for each head. A later state adds only parts that hang from the torso (sails, wings,
-      // flippers, fins) and may fold the legs, so there head and tail kinds are paired in turn (each kind at least once)
-      // at every leg count the body draws there.
-      const creatures = new Map();
-      const add = (head, tail, limbs, eyes) => creatures.set(`${head} ${tail} ${limbs} ${eyes}`, [head, tail, limbs, eyes]);
-      if (stateIndex === 0) {
-        for (const head of someHeads) {
-          for (const tail of tails) for (const limbs of limbGenes) add(head, tail, limbs, FULL_EYES);
-          for (const eyes of eyeGenes) add(head, lastTail, fullLimbs, eyes);
-        }
-      } else {
-        for (let i = 0; i < Math.max(someHeads.length, tails.length); i++) {
-          for (const limbs of limbGenes) add(someHeads[i % someHeads.length], tails[i % tails.length], limbs, FULL_EYES);
-        }
-      }
-      for (const [head, tail, limbs, eyes] of creatures.values()) checkSample(head, tail, limbs, eyes);
-
-      // Marks, skins, back parts and head features: for each head kind with the last tail and eight eyes, one creature at
-      // the most legs for each pattern gene but plain and one with translucent skin (on the base skin otherwise), and one
-      // for each skin gene that has a back part (plain) at the most legs and again at each of those leg counts (a legs=
-      // entry can move or swap the back part), and each of those again at each eye count in eyeSet (eyes laid out for
-      // their count are drawn over the head and its features, and over the back part; and this is where such an eye
-      // count meets a leg count drawn differently). A patterned or translucent creature is composed for its gaps only: marks
-      // and skin never change which pixels are drawn, so its edge, connectivity and hidden parts are those of the same
-      // parts unpainted. A later state's added parts hang from the torso, away from the head, so it takes the first head
-      // kind only.
-      for (const head of stateIndex === 0 ? someHeads : someHeads.slice(0, 1)) {
-        for (const pattern of PATTERN_GENES) {
-          const one = sample(head, lastTail, fullLimbs, FULL_EYES, pattern);
-          if (one !== undefined) gapsOnly(one.recipe);
-        }
-        const translucent = sample(head, lastTail, fullLimbs, FULL_EYES, 0, TRANSLUCENT_SKIN);
-        if (translucent !== undefined) gapsOnly(translucent.recipe);
-        for (const skin of BACK_SKINS) for (const limbs of countGenes(fullLimbs)) for (const eyes of eyeSet) checkSample(head, lastTail, limbs, eyes, 0, skin);
-      }
-
-      // Shift sweep, with the fewest legs (more parts only add pixels, so none is the strictest case), then again at each
-      // of those leg counts (a legs= entry can move a head or tail): every head alone at its nine shifts (the tail part
-      // taken out of the recipe: tail gene 0 is the stub tail t0 on a four-legged body), then head and tail kinds paired
-      // in turn (every head and every tail kind at least once) at all 81 combinations of the nine head shifts and nine
-      // tail shifts, so a head and tail moving in opposite directions are composed. A later state adds only parts that hang
-      // from the torso, which can hide a shifted head or tail but never part one from the other, so there each pair is
-      // composed at the nine head shifts and then the nine tail shifts. A body with no head part has no head to shift.
-      for (const limbs of countGenes(noLimbs)) {
-        for (const head of someHeads) {
-          const one = sample(head, tails[0], limbs, FULL_EYES);
-          if (one === undefined) continue;
-          const alone = { ...one.recipe, parts: one.recipe.parts.filter((p) => p.slot !== 'tail') };
-          check(one.genome, alone, alone.parts.some((p) => p.slot === 'head') ? HEAD_SHIFTS : []);
-        }
-        for (let i = 0; i < Math.max(someHeads.length, realTails.length) && realTails.length > 0; i++) {
-          checkSample(someHeads[i % someHeads.length], realTails[i % realTails.length], limbs, FULL_EYES, 0, BASE_SKIN, stateIndex === 0 ? SHIFT_PAIRS : HEAD_OR_TAIL_SHIFTS);
-        }
-      }
-
-      // Every variant of every part type with more than one: build a patterned creature that uses the type, then compose
-      // a copy of its recipe with that slot's part id replaced by the variant's. The swapped part keeps its mark: a mark is
-      // keyed by slot and index, never by part id, so it is the mark buildRecipe gives a creature that picked that variant.
-      // A head or tail variant also at its nine shifts. Limb variants at the most legs, the others with the fewest; each
-      // also at every leg count in legCounts, since those draw the creature differently; a head or torso variant (the
-      // parts that carry eye points) at each of those also at every eye count in eyeSet.
-      for (const group of variantGroups) {
-        if (group.family !== scaffold.family || group.tier !== scaffold.tier) continue;
-        if (group.slot === 'torso' && scaffold.id !== `${group.family}/${group.kind}/${group.tier}`) continue;
-        const head = group.slot === 'head' ? Number(group.kind.slice(1)) : someHeads[0];
-        const tail = group.slot === 'tail' ? Number(group.kind.slice(1)) : lastTail;
-        for (const limbs of countGenes(group.slot === 'farLimbs' || group.slot === 'nearLimbs' ? fullLimbs : noLimbs)) {
-          for (const eyes of group.slot === 'head' || group.slot === 'torso' ? eyeSet : [FULL_EYES]) {
-            const one = sample(head, tail, limbs, eyes, FORCED_PATTERN);
-            if (one === undefined) continue;
-            const shiftPairs = group.slot === 'head' ? HEAD_SHIFTS : group.slot === 'tail' ? TAIL_SHIFTS : [];
-            for (const id of group.ids) {
-              const parts = one.recipe.parts.map((p) => (p.slot === group.slot && group.ids.includes(p.partId) ? { ...p, partId: id } : p));
-              if (!parts.some((p) => p.partId === id)) continue; // the creature does not reach this type (e.g. a head kind beyond the gene range)
-              variants++;
-              check(one.genome, { ...one.recipe, parts }, shiftPairs, id);
-            }
-          }
-        }
-      }
-    }
-
-    // marks: gaps no sampled creature met, listed with count 0 (printed x0): every frame a pose can show at any leg count.
-    for (const gap of marksGapsOf(catalogue, scaffold, torsoKind)) if (!gapCounts.has(gap)) gapCounts.set(gap, 0);
-
-    // The neck join: every head of this family and tier with every variant of this scaffold's torso, at four legs and at
-    // every leg count a legs= entry for the torso or the head names.
-    const neckLegs = [4, ...new Set(Object.values(scaffold.poses).flatMap((pose) => pose.entries.filter((e) => e.legs !== undefined && e.legs !== 4 && (e.slot === 'torso' || e.slot === 'head')).map((e) => e.legs)))];
-    const ofScaffold = (slot) => parts.filter((p) => p.family === scaffold.family && p.slot === slot && p.tier === scaffold.tier && (slot !== 'torso' || p.kind === torsoKind) && !isSpeciesPart(catalogue, p));
-    const neckHeads = ofScaffold('head').map((p) => p.id);
-    for (const torso of ofScaffold('torso')) {
-      if (neckHeads.length === 0) break;
-      for (const n of neckJoins(catalogue, scaffold, torso.id, neckHeads, neckLegs, neckRecipe, numberedFrames)) {
-        neck.push({ head: n.head, torso: torso.id, pixels: n.pixels, cases: n.cases, example: n.example });
-      }
-    }
-  }
+    const found = findingsOf(catalogue, scaffold, kit, at);
+    for (const [gap, count] of found.gaps) gapCounts.set(gap, (gapCounts.get(gap) ?? 0) + count);
+    for (const gap of found.unmet) if (!gapCounts.has(gap)) gapCounts.set(gap, 0);
+    for (const name of FOUND_LISTS) for (const item of found[name]) lists[name].push(item);
+    for (const key of Object.keys(counted)) counted[key] += found.counted[key];
+    for (const failure of found.failures) failed.add(failure);
+    composed += found.composed;
+    variants += found.variants;
+  });
 
   const gaps = [...gapCounts].map(([gap, count]) => ({ gap, count, error: !gapIsInfo(gap) }));
   const structure = structureProblems(catalogue);
@@ -2254,13 +2356,25 @@ export function formatReport(report) {
   return `check-pack: ${report.ok ? 'OK' : `FAIL (${errors} distinct errors)`}${partial}\n${lines.join('\n')}\n`;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// A thread of checkPackOnThreads: it parses the pack text it is sent, then takes scaffold after scaffold off the shared
+// counter and answers each with its place in the catalogue and its findings; null says it has no more to take.
+if (parentPort !== null && workerData?.checkPackNext !== undefined) {
+  parentPort.once('message', (text) => {
+    const catalogue = parseCatalogueText(text);
+    const scaffolds = [...catalogue.scaffolds.values()];
+    const kit = samplingKit(catalogue);
+    const next = workerData.checkPackNext;
+    for (let at = Atomics.add(next, 0, 1); at < scaffolds.length; at = Atomics.add(next, 0, 1)) parentPort.postMessage({ at, found: scaffoldFindings(catalogue, scaffolds[at], kit) });
+    parentPort.postMessage(null);
+  });
+} else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const files = args.filter((a) => !a.startsWith('--'));
   const flags = args.filter((a) => a.startsWith('--'));
   const range = flags.map((f) => /^--coverage-seeds=(\d+)-(\d+)$/.exec(f)).find((m) => m !== null);
-  const known = (f) => f === '--require-coverage' || /^--coverage-seeds=\d+-\d+$/.test(f);
-  const usage = 'usage: node tools/check-pack.mjs [--require-coverage] [--coverage-seeds=<first>-<last>] <pack.txt> [more.txt ...]';
+  const jobs = flags.map((f) => /^--jobs=(\d+)$/.exec(f)).find((m) => m !== null);
+  const known = (f) => f === '--require-coverage' || /^--coverage-seeds=\d+-\d+$/.test(f) || /^--jobs=[1-9]\d*$/.test(f);
+  const usage = 'usage: node tools/check-pack.mjs [--require-coverage] [--coverage-seeds=<first>-<last>] [--jobs=<n>] <pack.txt> [more.txt ...]';
   if (files.length === 0 || !flags.every(known)) {
     console.error(usage);
     process.exit(2);
@@ -2291,7 +2405,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(runSceneChecks(scenes) ? 0 : 1);
   }
   const text = texts.join('\n');
-  const report = checkPack(text, range ? { coverage: { first: Number(range[1]), last: Number(range[2]) } } : {});
+  const report = await checkPackOnThreads(text, range ? { coverage: { first: Number(range[1]), last: Number(range[2]) } } : {}, jobs ? Number(jobs[1]) : DEFAULT_JOBS);
   process.stdout.write(formatReport(report));
   const shortfall = flags.includes('--require-coverage') && report.coverage !== null ? coverageShortfall(report.coverage) : null;
   if (shortfall !== null) console.error(`check-pack: coverage required: ${shortfall}`);
