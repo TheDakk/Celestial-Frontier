@@ -25,7 +25,7 @@ import {
   type CompanionMissionLengthV1, type CompanionMissionOfferV1, type CompanionMissionTypeV1,
 } from '@cf/domain-acquisition/missions-internal';
 import {
-  arc5MissionDispatchRefusalV1, arc5MissionWorldsV1, readArc4Ownership, readArc5MissionsV1,
+  arc5MissionDispatchGateV1, arc5MissionWorldsV1, readArc4Ownership, readArc5MissionsV1,
   type Arc5MissionDepositsOfV1, type Arc5MissionDispatchRefusalV1, type Arc5MissionLogRowV1,
   type SaveStateV2, type V5Extensions,
 } from '@cf/persistence';
@@ -117,7 +117,7 @@ export function missionBoardV1(input: MissionBoardInput): MissionBoard | null {
   // From here the ownership is read and current, so the claim's own gate (which raises when it is not) answers.
   const ownership = owned.state;
 
-  // A world's deposit list is asked once, however many offers are weighed against it.
+  // A world's deposit list is asked once, by the board's own list of worlds and by the gate alike.
   const deposits = new Map<string, readonly string[]>();
   const depositsOf: Arc5MissionDepositsOfV1 = (address) => {
     let held = deposits.get(address.key);
@@ -144,12 +144,14 @@ export function missionBoardV1(input: MissionBoardInput): MissionBoard | null {
   }));
 
   const world = worlds.find((row) => row.worldKey === pick.worldKey) ?? worlds[0] ?? null;
+  // One gate for the whole board: the save is read once, not once for each offer of each companion.
+  const refusalOf = arc5MissionDispatchGateV1(extensions, depositsOf);
   const companions = ownership.creatures.filter((row) => row.genome.exhibit !== true).map((creature): MissionCompanion => Object.freeze({
     creatureId: creature.creatureId, speciesId: compendiumId(creature.genome.seed), companion: nameOf(creature),
     offers: Object.freeze(companionMissionOffersV1(creature).map((offer): MissionOffer => Object.freeze({
       ...offer,
-      refusal: world === null ? 'world-not-landed' : arc5MissionDispatchRefusalV1({
-        extensions, creatureId: creature.creatureId, creature, depositsOf, type: offer.type, length: offer.length, worldKey: world.worldKey, activePlayMs }),
+      refusal: world === null ? 'world-not-landed' : refusalOf({
+        creatureId: creature.creatureId, creature, type: offer.type, length: offer.length, worldKey: world.worldKey, activePlayMs }),
     }))),
   }));
 

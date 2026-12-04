@@ -352,6 +352,28 @@ describe('the mission board, read from the stored save', () => {
     expect(boardOf(page, withMissions({}, { active: [], log: [] }), 0)).toBeNull();
   });
 
+  it('the save is read as often for seven companions as for one: the offers do not each read it again', async () => {
+    /** How often anything is asked of these extensions' own top level while a board is read. */
+    const readsOf = (page: CarePage): number => {
+      const base = withMissions(landedOn(page.runtime.extensions, [[EARTH, 'Earth'], [CIVILIZED(), null]]), { active: [], log: [returned(4)] });
+      let reads = 0;
+      const count = <T extends object>(target: T): T => new Proxy(target, {
+        get: (held, key, receiver) => { reads++; return Reflect.get(held, key, receiver) as unknown; },
+        ownKeys: (held) => { reads++; return Reflect.ownKeys(held); },
+        has: (held, key) => { reads++; return Reflect.has(held, key); },
+        getOwnPropertyDescriptor: (held, key) => { reads++; return Reflect.getOwnPropertyDescriptor(held, key); },
+      });
+      const board = loaded(boardOf(page, count(base), 0));
+      expect(board).toEqual(loaded(boardOf(page, base, 0)));
+      expect(board.companions).toHaveLength(page.ownership().creatures.length);
+      expect(reads).toBeGreaterThan(0);
+      return reads;
+    };
+    const one = readsOf(await carePage({ held: [heldPage(11)] }));
+    const seven = readsOf(await carePage({ held: [11, 12, 13, 15, 16, 17, 18].map((index) => heldPage(index)) }));
+    expect(seven).toBe(one);
+  });
+
   it('the same save and the same point of play give the same board, and no clock or chance is asked', async () => {
     const page = await carePage({ held: [heldPage(11, { assignment: AWAY }), heldPage(12, { bond: bond(15) }), heldPage(0)] });
     const extensions = withMissions(landedOn(page.runtime.extensions, [[EARTH, 'Earth'], [CIVILIZED(), 'Amber Reach']]),

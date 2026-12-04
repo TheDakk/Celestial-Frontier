@@ -14,7 +14,7 @@ import { makeGenome } from '@cf/domain-genome';
 import { resolveCF1WorldAddress, type CanonicalCF1WorldAddress } from '@cf/scene';
 import {
   COMBAT_OPEN_ENCOUNTER_NAMESPACE_V1, combatOpenEncounterMemberIdsV1, combatOpenEncounterSealDigestV1, combatOpenEncounterWriteV1,
-  ARC5_MISSIONS_NAMESPACE_V1, ARC5_MISSIONS_SCHEMA_V1, applyV5ExtensionWrites, arc5MissionClaimRefusalV1, arc5MissionDispatchRefusalV1, arc5MissionWorldsV1,
+  ARC5_MISSIONS_NAMESPACE_V1, ARC5_MISSIONS_SCHEMA_V1, applyV5ExtensionWrites, arc5MissionClaimRefusalV1, arc5MissionDispatchGateV1, arc5MissionDispatchRefusalV1, arc5MissionWorldsV1,
   arc5MissionsReadBackV1, arc5MissionsWriteV1, createEmptyWorldIdentityState, encodeWorldIdentityExtensionWrites, readArc5MissionsV1,
   recordCanonicalWorldLanding, setCanonicalWorldName,
   type Arc5MissionLogRowV1, type Arc5MissionRecordV1, type Arc5MissionsStateV1, type V5Extensions,
@@ -385,6 +385,43 @@ describe('the worlds a mission may go to', () => {
     expect(arc5MissionWorldsV1(applyV5ExtensionWrites({}, encodeWorldIdentityExtensionWrites(both)).extensions, () => [])[0]!.worldName).toBe('World 488332735');
     // No world record: nowhere to go.
     expect(arc5MissionWorldsV1({}, () => ['Fe'])).toEqual([]);
+  });
+
+  it('one gate asked of many sends answers each as a gate of its own would, and asks each world its deposits once', () => {
+    let landed = recordCanonicalWorldLanding(setCanonicalWorldName(createEmptyWorldIdentityState(), first, 'Amber Reach').state, first).state;
+    landed = recordCanonicalWorldLanding(landed, second).state;
+    const worlds = applyV5ExtensionWrites({}, encodeWorldIdentityExtensionWrites(landed)).extensions;
+    const one = away({ creatureId: 'creature:owl' }), two = away({ missionId: 'mission:42', creatureId: 'creature:elk' });
+    const home = { genome: {}, assignment: null, hurt: null, bond: null };
+    const creatures = [home, null, { ...home, hurt: 0.3 }, { ...home, genome: { exhibit: true } }, { ...home, assignment: { kind: 'mission', missionId: 'mission:41' } }];
+    const saves: V5Extensions[] = [worlds, {}, stored({ active: [one], log: [] }, worlds), stored({ active: [one, two], log: [] }, worlds),
+      { ...worlds, player: { ...worlds.player, ...raw({ ...body(STATE), extra: 1 }).player } }];
+    const depositsOf = (address: CanonicalCF1WorldAddress): readonly string[] => address.key === first.key ? ['Fe'] : [];
+    let answers = 0;
+    const seen = new Set<string | null>();
+    for (const extensions of saves) {
+      const asked: string[] = [];
+      const gate = arc5MissionDispatchGateV1(extensions, (address) => { asked.push(address.key); return depositsOf(address); });
+      for (const creature of creatures) for (const type of ['prospect', 'survey', 'forage']) for (const length of ['short', 'long', 'endless'])
+        for (const worldKey of [first.key, second.key, 'cf1:nowhere', 7]) for (const activePlayMs of [1_000, 1.5, MAX_ACTIVE_PLAY_MS]) {
+          const ask = { creatureId: 'creature:fox', creature, type, length, worldKey, activePlayMs } as never;
+          const answer = gate(ask);
+          expect(answer, JSON.stringify(ask)).toBe(arc5MissionDispatchRefusalV1({ ...(ask as object), extensions, depositsOf } as never));
+          seen.add(answer); answers++;
+        }
+      // However many sends were asked, each world landed on was asked its deposits once at most.
+      expect(asked.length, String(saves.indexOf(extensions))).toBeLessThanOrEqual(2);
+      expect(new Set(asked).size).toBe(asked.length);
+    }
+    expect(answers).toBe(5 * 5 * 3 * 3 * 4 * 3);
+    expect([...seen].map(String).sort()).toEqual(['bond-too-low', 'clock-exhausted', 'creature-assigned', 'creature-exhibit', 'creature-injured', 'creature-not-found',
+      'input-invalid', 'missions-protected', 'null', 'slots-full', 'world-has-no-deposits', 'world-not-landed']);
+    // A gate that is never asked reads nothing; one asked only what the asking itself refuses asks no world.
+    const untouched: string[] = [];
+    const idle = arc5MissionDispatchGateV1(worlds, (address) => { untouched.push(address.key); return []; });
+    expect(idle({ creatureId: 'creature:fox', creature: home, type: 'forage', length: 'short', worldKey: first.key, activePlayMs: 1_000 } as never)).toBe('input-invalid');
+    expect(idle({ creatureId: 'creature:fox', creature: null, type: 'survey', length: 'short', worldKey: first.key, activePlayMs: 1_000 })).toBe('creature-not-found');
+    expect(untouched).toEqual([]);
   });
 
   it('a send is refused for one reason at a time: the record, the slots, the companion, then the world', () => {

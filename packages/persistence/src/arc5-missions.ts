@@ -173,24 +173,43 @@ export function arc5MissionWorldsV1(extensions: V5Extensions, depositsOf: Arc5Mi
 export type Arc5MissionDispatchRefusalV1 = CompanionMissionDispatchRefusalV1
   | 'missions-protected' | 'slots-full' | 'world-not-landed' | 'world-has-no-deposits' | 'held-by-command-fight' | 'input-invalid';
 
-/** Why this send would be refused at `activePlayMs`, or null (the board's disclosure and the send's own gate). `creature` is
- * the companion as the caller's ownership model holds it, or null when it holds none of that id. */
-export function arc5MissionDispatchRefusalV1(input: Readonly<{ extensions: V5Extensions; creatureId: string;
-  creature: Pick<CreatureInstanceV1, 'genome' | 'assignment' | 'hurt' | 'bond'> | null; depositsOf: Arc5MissionDepositsOfV1;
-  type: CompanionMissionTypeV1; length: CompanionMissionLengthV1; worldKey: string; activePlayMs: number }>): Arc5MissionDispatchRefusalV1 | null {
-  if (!typeOk(input.type) || !lengthOk(input.length) || typeof input.worldKey !== 'string' || !isInt(input.activePlayMs)) return 'input-invalid';
-  const missions = readArc5MissionsV1(input.extensions);
-  if (missions.kind !== 'loaded') return 'missions-protected';
-  if (missions.state.active.length >= MISSION_RATES_V1.fieldSlots) return 'slots-full';
-  const held = combatOpenEncounterMemberIdsV1(input.extensions);
-  if (held === null || held.includes(input.creatureId)) return 'held-by-command-fight';
-  if (input.creature === null) return 'creature-not-found';
-  const creatureRefusal = companionMissionCreatureRefusalV1(input.creature, input.length, input.activePlayMs);
-  if (creatureRefusal !== null) return creatureRefusal;
-  const world = arc5MissionWorldsV1(input.extensions, input.depositsOf).find((w) => w.worldKey === input.worldKey);
-  if (world === undefined) return 'world-not-landed';
-  if (input.type === 'prospect' && world.deposits.length === 0) return 'world-has-no-deposits';
-  return null;
+/** What a send is asked: the companion (as the caller's ownership model holds it, or null when it holds none of that
+ * id), the mission, the world and the point of active play. */
+export type Arc5MissionDispatchAskV1 = Readonly<{ creatureId: string; creature: Pick<CreatureInstanceV1, 'genome' | 'assignment' | 'hurt' | 'bond'> | null;
+  type: CompanionMissionTypeV1; length: CompanionMissionLengthV1; worldKey: string; activePlayMs: number }>;
+
+/** The send's gate over one save: why a send would be refused, or null. What it reads of the save (the mission record,
+ * the companions an open fight holds, the worlds landed on) it reads once, when first needed, however many sends are
+ * asked of it; so a board may ask it for every companion and every offer. A gate answers for the extensions it was
+ * made of: after a write, make another. */
+export function arc5MissionDispatchGateV1(extensions: V5Extensions, depositsOf: Arc5MissionDepositsOfV1): (ask: Arc5MissionDispatchAskV1) => Arc5MissionDispatchRefusalV1 | null {
+  const once = <T>(read: () => T): (() => T) => {
+    let held: { readonly value: T } | null = null;
+    return () => (held ??= { value: read() }).value;
+  };
+  const missions = once(() => readArc5MissionsV1(extensions));
+  const fighting = once(() => combatOpenEncounterMemberIdsV1(extensions));
+  const worlds = once(() => arc5MissionWorldsV1(extensions, depositsOf));
+  return (ask) => {
+    if (!typeOk(ask.type) || !lengthOk(ask.length) || typeof ask.worldKey !== 'string' || !isInt(ask.activePlayMs)) return 'input-invalid';
+    const record = missions();
+    if (record.kind !== 'loaded') return 'missions-protected';
+    if (record.state.active.length >= MISSION_RATES_V1.fieldSlots) return 'slots-full';
+    const held = fighting();
+    if (held === null || held.includes(ask.creatureId)) return 'held-by-command-fight';
+    if (ask.creature === null) return 'creature-not-found';
+    const creatureRefusal = companionMissionCreatureRefusalV1(ask.creature, ask.length, ask.activePlayMs);
+    if (creatureRefusal !== null) return creatureRefusal;
+    const world = worlds().find((w) => w.worldKey === ask.worldKey);
+    if (world === undefined) return 'world-not-landed';
+    if (ask.type === 'prospect' && world.deposits.length === 0) return 'world-has-no-deposits';
+    return null;
+  };
+}
+
+/** Why this send would be refused at `activePlayMs`, or null: one question of the gate (the send's own gate). */
+export function arc5MissionDispatchRefusalV1(input: Arc5MissionDispatchAskV1 & Readonly<{ extensions: V5Extensions; depositsOf: Arc5MissionDepositsOfV1 }>): Arc5MissionDispatchRefusalV1 | null {
+  return arc5MissionDispatchGateV1(input.extensions, input.depositsOf)(input);
 }
 
 export type Arc5MissionClaimRefusalV1 = 'missions-protected' | 'mission-not-active' | 'mission-not-ready' | 'cargo-full' | 'stardust-capacity';
