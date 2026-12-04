@@ -105,6 +105,10 @@ async function show(): Promise<readonly string[]> {
     };
   } else if (staged !== undefined) {
     staged.setup(ctx);
+    arrangement = () => {
+      const wrong = staged.arranged?.(host, ctx) ?? null;
+      return wrong === null ? [] : [{ kind: 'arrangement', ids: [fixture], detail: wrong }];
+    };
   } else if (fixture !== 'map' && fixture !== 'map-card') {
     throw new Error(`no such fixture: ${fixture}`);
   }

@@ -54,11 +54,19 @@ export function chipOf(state: SaveStateV2, activePlayMs: number, stalled: boolea
 /** The names the layout check draws the plate with: a short ordinary one, and the longest the game keeps. */
 const SHORT_NAME = 'Dakk';
 const LONGEST_NAME = 'Wwwwwwww Mmmmmmmm Wwwwww';
-/** The room kept between the plate and what stands beside it, and the least width of a title that is shown. */
 /** The state the layout check draws with a world's card open: the chip and the card on one view. */
 const HUD_WITH_CARD = 'hud-charter-card';
+/** The room kept between the plate and what stands beside it, and the least width of a title that is shown. */
 const PLATE_GAP = 12;
 const TITLE_SHOWN = 8;
+/** The most of a compact view's width the plate takes (LEGACY 1508: `max-width:58vw`). */
+export const PLATE_MOST_COMPACT = 0.58;
+
+/** What is wrong with the plate's width on this view, in words; null when it keeps the legacy game's narrow rule. */
+export function plateTooWide(sizeClass: string, plateWidth: number, viewWidth: number): string | null {
+  return sizeClass === 'compact' && plateWidth > viewWidth * PLATE_MOST_COMPACT + 1
+    ? `the plate is ${Math.round(plateWidth)} px wide, over 58% of a view of ${Math.round(viewWidth)}` : null;
+}
 
 export function hudScreen(ports: HudPorts): ScreenDef {
   /** Draws the mounted plate and chip again: a fixture's way in. */
@@ -71,6 +79,10 @@ export function hudScreen(ports: HudPorts): ScreenDef {
       Object.assign(live, { tutDone: true, explorerName, ascCh: 0, ascProg: {}, chacc: [], chProg: {} });
       change(live);
       refresh?.();
+    },
+    arranged(root, ctx) {
+      const view = root.ownerDocument.defaultView!;
+      return plateTooWide(ctx.sizeClass(), root.ownerDocument.querySelector('.hud .nameplate')?.getBoundingClientRect().width ?? 0, view.innerWidth);
     },
   });
   return {

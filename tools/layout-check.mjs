@@ -31,6 +31,9 @@ const BROWSERS = [
 ];
 // The sizes of LAYOUT_SIZES in apps/game/src/layoutcheck/check.ts: two for each size class.
 const SIZES = [[360, 640], [390, 844], [844, 390], [768, 1024], [1280, 800], [1920, 1080]];
+// LAYOUT_NARROWEST and narrowestState of the same file: the top bar's states, and the map's, at the narrowest view.
+const NARROWEST = [340, 640];
+const narrowestState = (fixture) => fixture === 'map' || fixture.startsWith('hud-');
 /** Each planted fault and the kind of problem it must be reported as (FAULT_KINDS in layoutcheck/faults.ts). */
 const FAULTS = { clipped: 'clipped-text', overlap: 'overlap', small: 'small-target', 'see-through': 'see-through', 'wide-caption': 'wide-caption', 'no-scroll-cue': 'scroll-cue', 'faint-scroll-cue': 'scroll-cue', 'covered-row': 'overlap' };
 const HELD_SAVES = ['newer', 'unavailable'];
@@ -187,6 +190,9 @@ try {
       }
       for (const save of HELD_SAVES) cases.push(caseOf('map', size, input, { save, ...(plant === null ? {} : { fault: plant }) }));
     }
+    for (const input of ['touch', 'mouse']) for (const fixture of fixtures.filter(narrowestState)) for (const text of ['', 'fs-xl']) for (const locale of ['en', 'qps-ploc']) {
+      cases.push(caseOf(fixture, NARROWEST, input, { text, locale, ...(plant === null ? {} : { fault: plant }) }));
+    }
     const results = await layOut(cases, pages);
     let problems = 0;
     results.forEach((result, i) => {
@@ -195,7 +201,7 @@ try {
       console.error(`${nameOf(cases[i])}`);
       for (const problem of result.problems) console.error(`  ${lineOf(problem)}`);
     });
-    const summary = `${cases.length} cases: ${fixtures.length} screen states and ${HELD_SAVES.length} held-save notices at ${SIZES.length} sizes`;
+    const summary = `${cases.length} cases: ${fixtures.length} screen states and ${HELD_SAVES.length} held-save notices at ${SIZES.length} sizes, and the top bar's states at ${NARROWEST[0]} px wide`;
     if (problems > 0) {
       console.error(`layout check: ${problems} problems in ${results.filter((result) => result.problems.length > 0).length} of ${summary} (${elapsed()})`);
       exitCode = 1;

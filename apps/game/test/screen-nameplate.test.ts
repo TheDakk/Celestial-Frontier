@@ -7,7 +7,7 @@ import { createMemoryBackend, initializeFreshV5, type SaveStateV2 } from '@cf/pe
 import { ASC_CHAPTERS_DATA } from '@cf/scene';
 import type { GameEvents } from '../src/events';
 import { REGISTRY, bootSave } from '../src/save/index';
-import { chipOf, hudScreen } from '../src/screens/hud';
+import { chipOf, hudScreen, plateTooWide } from '../src/screens/hud';
 import { HUD_CATALOG, SETTINGS_CATALOG } from '../src/screens/strings';
 import { LOCALIZED_ATTRIBUTES, PANEL_LAYOUT_EVENT, pseudoLocalize } from '../src/ui';
 import { NOW, SOL_ROUTE, namedState } from './save-support';
@@ -373,6 +373,26 @@ describe('the objective chip', () => {
     const pseudo = await withExpedition((state) => { state.chacc = ['st-land', 'st-mercury']; }, { search: '?locale=qps-ploc' });
     expect([...shownStrings(pseudo.chip()!)]).toEqual([pseudoLocalize('·')]);
     expect([pseudo.chip()!.querySelector('.chip-count')!.textContent, pseudo.chip()!.querySelector('.chip-text')!.textContent]).toEqual(['0 / 1', english.chip()!.querySelector('.chip-text')!.textContent]);
+  });
+
+  it('on a compact view the plate takes at most 58% of the width, and each state says so to the layout check (LEGACY 1508)', async () => {
+    expect([plateTooWide('compact', 208, 360), plateTooWide('compact', 209, 360), plateTooWide('compact', 198, 340)]).toEqual([null, null, null]);
+    expect([plateTooWide('compact', 211, 360), plateTooWide('compact', 340, 340)]).toEqual(['the plate is 211 px wide, over 58% of a view of 360', 'the plate is 340 px wide, over 58% of a view of 340']);
+    // The bar of a medium or a wide view is the title's and the field's to bound, not this rule's.
+    expect([plateTooWide('medium', 600, 768), plateTooWide('wide', 900, 1280)]).toEqual([null, null]);
+    // Each state of the bar measures the plate that is drawn, on the view it is drawn in.
+    const page = await bootPage();
+    const hud = page.registry.screens().find((screen) => screen.id === 'hud')!;
+    const compact = { bus: page.env.bus, sizeClass: () => 'compact' as const, inputMode: () => 'touch' as const };
+    const plate = document.querySelector('.hud .nameplate')!;
+    const wide = (width: number): void => { Object.defineProperty(plate, 'getBoundingClientRect', { configurable: true, value: () => ({ left: 12, top: 8, right: 12 + width, bottom: 32, width, height: 24 }) }); };
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(360);
+    for (const state of hud.fixtures) {
+      wide(200);
+      expect([state.id, state.arranged?.(document.querySelector<HTMLElement>('.stage')!, compact)]).toEqual([state.id, null]);
+      wide(300);
+      expect([state.id, state.arranged?.(document.querySelector<HTMLElement>('.stage')!, compact)]).toEqual([state.id, 'the plate is 300 px wide, over 58% of a view of 360']);
+    }
   });
 
   it('the page offers the nameplate and the chip to the layout check in four states', async () => {

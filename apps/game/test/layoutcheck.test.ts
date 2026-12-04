@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { sizeClass } from '../src/layout/size-class';
-import { LAYOUT_SIZES, checkLayout, type Box, type LayoutProblem } from '../src/layoutcheck/check';
+import { LAYOUT_NARROWEST, LAYOUT_SIZES, checkLayout, narrowestState, type Box, type LayoutProblem } from '../src/layoutcheck/check';
 import { FAULTS, FAULT_KINDS } from '../src/layoutcheck/faults';
 import { alphaOf } from '../src/layoutcheck/probe';
 
@@ -88,6 +88,12 @@ describe('the layout check', () => {
     const job = readFileSync(new URL('../../../tools/layout-check.mjs', import.meta.url), 'utf8');
     const sizes = /const SIZES = (\[\[.*\]\]);/.exec(job)?.[1];
     expect(JSON.parse(sizes ?? 'null')).toEqual(LAYOUT_SIZES.map((size) => [size.w, size.h]));
+    // And the top bar's states, with the map's, at the narrowest view: narrower than every size above, and compact.
+    expect(JSON.parse(/const NARROWEST = (\[.*\]);/.exec(job)?.[1] ?? 'null')).toEqual([LAYOUT_NARROWEST.w, LAYOUT_NARROWEST.h]);
+    const jobState = new Function(`return ${/const narrowestState = (.*);/.exec(job)?.[1]}`)() as (fixture: string) => boolean;
+    const states = ['map', 'map-card', 'hud-objective', 'hud-charter-card', 'settings-nameplate', 'atlas-three'];
+    expect([states.filter(jobState), states.filter(narrowestState)]).toEqual([['map', 'hud-objective', 'hud-charter-card'], ['map', 'hud-objective', 'hud-charter-card']]);
+    expect([LAYOUT_NARROWEST.w < Math.min(...LAYOUT_SIZES.map((size) => size.w)), sizeClass(LAYOUT_NARROWEST.w, LAYOUT_NARROWEST.h), /fixtures\.filter\(narrowestState\)/.test(job)]).toEqual([true, 'compact', true]);
     const faults = /const FAULTS = (\{.*\});/.exec(job)?.[1];
     expect(new Function(`return ${faults}`)()).toEqual(FAULT_KINDS);
     expect(Object.keys(FAULT_KINDS)).toEqual([...FAULTS]);
