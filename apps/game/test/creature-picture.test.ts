@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { TIER_SIZE } from '@cf/art-format';
-import { bodyOf } from '@cf/art-recipe';
+import { THEME_COLOURS, TIER_SIZE, colourTable } from '@cf/art-format';
+import { showColours } from '@cf/art-compose';
+import { bodyOf, eyeHighlightOf, recipeFor } from '@cf/art-recipe';
 import { testPartsText } from '@cf/art-testparts';
 import rosters from '../../../fixtures/current/rosters.json' with { type: 'json' };
 import { buildCatalogue, createCreaturePictures } from '../src/creature';
@@ -185,6 +186,24 @@ describe('a creature picture', () => {
     // With no pack at all a creature is the marked tile, in its two fixed colours.
     const tile = createCreaturePictures(buildCatalogue([]).catalogue).picture(a, [], 'rest');
     expect([tile.gaps.length > 0, tile.shown.colours]).toEqual([true, [0, 0x4a5a7a, 0xc7d8ff]]);
+  });
+
+  it('a themed creature wears its theme: its hide is tinted and its rim lit, by the art packages\' own rule', () => {
+    const pictures = createCreaturePictures(placeholder());
+    for (const name of ['Civet', 'Brittle Star']) {
+      const genome = earth.find((g) => g._earthName === name) ?? { ...earth.find((g) => g.seed === 3212817920)!, _earthName: 'Civet' };
+      const recipe = recipeFor(genome, [], placeholder());
+      const theme = THEME_COLOURS[recipe.theme!];
+      expect([recipe.theme !== null, recipe.rim > 0], name).toEqual([true, true]);
+      const { buffer, shown } = pictures.picture(genome, [], 'rest');
+      const ramps = { ...recipe.ramps, eyeHighlight: eyeHighlightOf(recipe, placeholder()) };
+      const as = (tint: number | undefined, percent: 0 | 50 | 75): number[] =>
+        [...showColours(buffer, colourTable(placeholder().palette, ramps, tint).table, { colour: tint ?? 0, percent })].map((colour, i) => (buffer.pixels[i] === 0 ? 0 : colour));
+      const worn = [...shown.pixels].map((place) => shown.colours[place]!);
+      expect(worn, name).toEqual(as(theme, recipe.rim));
+      // The instrument: without the tint, and without the rim, the picture is another.
+      expect([worn.join() === as(undefined, 0).join(), worn.join() === as(theme, 0).join()], name).toEqual([false, false]);
+    }
   });
 
   it('the same genome gives the same pixels on a second catalogue built from the same texts', () => {
