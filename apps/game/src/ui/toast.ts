@@ -4,7 +4,8 @@ export const TOAST_SHOW_MS = 3600;
 
 export interface Toast {
   /** Shows a short message with a title. `force` shows it even right after another, and announces it at once.
-   *  `press`: what a press on the message does, once, while it shows (the legacy game's "tap to undo"). */
+   *  `press`: what a press on the message does, once, while it shows (the legacy game's "tap to undo"); with
+   *  pop-ups off the message is not painted and takes none. */
   show(title: string, message: string, force?: boolean, press?: () => void): void;
 }
 
@@ -48,7 +49,8 @@ export function createToast(deps: { el: HTMLElement; now(): number; popUps(): bo
       const painted = deps.popUps();
       el.style.opacity = painted ? '1' : '0';
       el.dataset.quiet = String(!painted);
-      arm(press ?? null);
+      // A notice that is not painted is not there to be pressed: it takes no press where it would stand.
+      arm(painted ? press ?? null : null);
       view.clearTimeout(hide);
       hide = view.setTimeout(() => { el.style.opacity = '0'; arm(null); }, TOAST_SHOW_MS);
     },

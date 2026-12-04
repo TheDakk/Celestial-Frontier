@@ -30,6 +30,15 @@ describe('toast', () => {
     expect(el.style.opacity).toBe('0');
   });
 
+  it('with pop-ups off a notice is announced but not painted, and takes no press where it would stand', () => {
+    const { el, toast } = make(false);
+    const press = vi.fn();
+    toast.show('Removed', 'Tap to undo.', true, press);
+    expect([el.textContent, el.style.opacity, el.dataset.press, el.style.pointerEvents]).toEqual(['RemovedTap to undo.', '0', 'false', 'none']);
+    el.click();
+    expect(press).not.toHaveBeenCalled();
+  });
+
   it('a toast given a press takes it once while it shows, and none after it fades or is replaced', () => {
     const { el, toast } = make();
     const press = vi.fn();
