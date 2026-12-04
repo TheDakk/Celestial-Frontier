@@ -195,14 +195,18 @@ describe('Settings', () => {
       },
       async (page) => { page.env.bus.emit('pack:status', { name: 'interface', state: 'standin', detail: 'absent' }); page.env.bus.emit('pack:status', { name: 'b', state: 'ready', detail: null }); page.env.bus.emit('pack:status', { name: 'c', state: 'refused', detail: 'wrong-hash' }); },
     ];
-    for (const persisted of ['kept', 'not-kept', 'unknown', null] as const) {
-      for (const reach of states) {
-        const page = await bootPage(persisted === null ? {} : { persist: { persisted, asked: persisted } });
-        await settled();
-        page.openSettings();
-        await reach(page);
-        for (const s of shownStrings(page.panel())) seen.add(s);
-      }
+    // What the browser answers about keeping the save changes one row's words and nothing else: every state is
+    // reached once, and each of the other three answers is read on the panel as it opens.
+    const visits: Array<[typeof states[number], 'kept' | 'not-kept' | 'unknown' | null]> = [
+      ...states.map((reach): [typeof states[number], null] => [reach, null]),
+      ...(['kept', 'not-kept', 'unknown'] as const).map((persisted): [typeof states[number], typeof persisted] => [states[0]!, persisted]),
+    ];
+    for (const [reach, persisted] of visits) {
+      const page = await bootPage(persisted === null ? {} : { persist: { persisted, asked: persisted } });
+      await settled();
+      page.openSettings();
+      await reach(page);
+      for (const s of shownStrings(page.panel())) seen.add(s);
     }
     const held = createMemoryBackend();
     await seedCurrentSave(held);
