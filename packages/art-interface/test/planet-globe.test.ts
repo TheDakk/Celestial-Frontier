@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { LEAN_SINE, SINE, globePoints, globeTable, type GlobeTable } from '../src/index';
+import { worldSweepBudget } from '../../../tests/support/budget';
+
+// A world-sweep file: it reads every pixel of both globes at each of nine leans, one assertion a pixel. Its tests take the world-sweep budget, for the reason written at WORLD_SWEEP_BUDGET_MS.
+worldSweepBudget();
 
 /** The two globes the kits are made for: its width, and its map's width and height. */
 const SIZES = [[129, 384, 128], [65, 192, 64]] as const;

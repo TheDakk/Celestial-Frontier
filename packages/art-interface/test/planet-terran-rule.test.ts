@@ -6,6 +6,10 @@
 import { describe, expect, it } from 'vitest';
 import { parsePlanetKit, terranLaid, terranPlan, type PlanetKit, type ShoreSegment, type TerranPlacement, type TerranPlan } from '../src/index';
 import { testTerranKitText } from './planet-terran-support';
+import { worldSweepBudget } from '../../../tests/support/budget';
+
+// A world-sweep file: it lays a hundred living worlds twice over, by the composer and by the kit's rule written out in plain division. Its tests take the world-sweep budget, for the reason written at WORLD_SWEEP_BUDGET_MS.
+worldSweepBudget();
 
 const SUB = 256;
 const SEA = 'abcdefgh';

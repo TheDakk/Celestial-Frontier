@@ -3,6 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { TERRAN_PLAN_SEEDS, TERRAN_TABLES, TERRAN_TIE_SEEDS, terranPlanAsRecorded } from '../../../tools/planet-kit-pack.mjs';
 import { TERRAN_DECK, TERRAN_LAND, TERRAN_SEA, kitTable, parsePlanetKit, terranPlan, type TerranPlan } from '../src/index';
 import { CHART_H, CHART_W, TERRAN_SUB, chartHeight, stripsAlong, wholeRoot } from '../src/planet-terran-plan';
+import { worldSweepBudget } from '../../../tests/support/budget';
+
+// A world-sweep file: it plans a thousand living worlds and reads every drawing of each. Its tests take the world-sweep budget, for the reason written at WORLD_SWEEP_BUDGET_MS.
+worldSweepBudget();
 
 /** The terran kit's lists alone, as a kit with no drawing: enough to plan a world. */
 const KIT = parsePlanetKit(['kit 1 terran', ...TERRAN_TABLES].join('\n'));

@@ -79,7 +79,10 @@ describe('a globe in whole numbers', () => {
       const painted = paintSpace(side, side, [{ kind: 'disc', x: r, y: r, r, bands: [0xffffff] }], sheet, gaps).pixels;
       const points = globePoints(r);
       expect(points.side).toBe(side);
-      for (let i = 0; i < side * side; i++) expect(points.on[i] === 1).toBe(painted[i] !== 0);
+      // Counted, and asserted once a radius: the 1.4 million pixels of the hundred discs, asserted one by one, took ten seconds.
+      let [differ, first] = [0, -1];
+      for (let i = 0; i < side * side; i++) if ((points.on[i] === 1) !== (painted[i] !== 0) && differ++ === 0) first = i;
+      expect(`radius ${r}: ${differ} pixels differ, the first at ${first}`).toBe(`radius ${r}: 0 pixels differ, the first at -1`);
     }
   });
   it('every point is on or inside the ball, and the middle faces the eye', () => {

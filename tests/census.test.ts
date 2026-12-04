@@ -10,6 +10,10 @@ import { BIOME_SETS } from '@cf/domain-strays';
 import { censusFingerprint, type CensusSources } from '@cf/domain-worldkinds';
 import { DESCENT_TYPE_TIERS_V1, descentDamageRangeForBaseSuccessV1, type DescentPlanetTypeV1 } from '../apps/game/src/landing/descent-policy';
 import { gameSources, loadCensusFixture } from './support/census';
+import { worldSweepBudget } from './support/budget';
+
+// A world-sweep file: it reads the census of 100,000 worlds. Its tests take the world-sweep budget, for the reason written at WORLD_SWEEP_BUDGET_MS.
+worldSweepBudget();
 
 const fixture = loadCensusFixture();
 const game = gameSources();

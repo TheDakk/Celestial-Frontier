@@ -6,6 +6,10 @@ import {
   parseSceneKit, pickLayer, sceneColours, standPicture,
   type ComposedScene, type InsertionPoint, type SceneKit, type SceneLayer, type ScenePicture, type SceneRequest, type SceneRoute,
 } from '../src/index';
+import { worldSweepBudget } from '../../../tests/support/budget';
+
+// A world-sweep file: it composes whole scenes in each of their lights. Its tests take the world-sweep budget, for the reason written at WORLD_SWEEP_BUDGET_MS.
+worldSweepBudget();
 
 /** The five placeholder kits, one a route, as one kit of five routes: what a test of every route asks of. */
 const KITS = SCENE_ROUTES.map((route) => parseSceneKit(testSceneKitText(route)));

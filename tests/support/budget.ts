@@ -1,5 +1,5 @@
-/* The time budget of the tests that sweep poses: every test that drives the pack checker (tools/check-pack.mjs) or
-   composes thousands of creature poses itself. */
+/* The time budgets of the tests that are all work: those that sweep poses (every test that drives the pack checker,
+   tools/check-pack.mjs, or composes thousands of creature poses itself), and those that sweep worlds or frames. */
 import { vi } from 'vitest';
 
 /**
@@ -19,4 +19,27 @@ export const POSE_SWEEP_BUDGET_MS = 120_000;
 /** Gives every test of the calling file the pose-sweep budget. Call it once, at the top of the file, before any test is declared. */
 export function poseSweepBudget(): void {
   vi.setConfig({ testTimeout: POSE_SWEEP_BUDGET_MS });
+}
+
+/**
+ * The hang guard of a test file that sweeps worlds or frames, in place of the 30 seconds every other test has: the
+ * same guard as a pose sweep's, for the same reason.
+ *
+ * Why: these tests too are all work and no waiting. Laying one living world's maps takes 40 milliseconds of processor
+ * at 192 wide and 115 at 384, its plan included, and the tests lay hundreds; a zoom of the map screen is 80 frames
+ * drawn; the census reads 100,000 worlds. The slowest take 9 to 13 seconds of processor alone, and the same work took
+ * 30 to 49 seconds in a full run while the machine ran other jobs at a load of 40 to 50: five of them passed the 30
+ * second guard in one run with no assertion failing, and one branch could not get a green gate in a day. 120 seconds
+ * is about nine times the slowest alone.
+ *
+ * Which files: every file with a test that took 15 seconds or more in that run, half the guard. A test that was slow
+ * only for asserting a million pixels one by one was made to count them instead, and takes no budget.
+ *
+ * It is still a hang guard only: no test asserts on its own speed.
+ */
+export const WORLD_SWEEP_BUDGET_MS = POSE_SWEEP_BUDGET_MS;
+
+/** Gives every test of the calling file the world-sweep budget. Call it once, at the top of the file, before any test is declared. */
+export function worldSweepBudget(): void {
+  vi.setConfig({ testTimeout: WORLD_SWEEP_BUDGET_MS });
 }

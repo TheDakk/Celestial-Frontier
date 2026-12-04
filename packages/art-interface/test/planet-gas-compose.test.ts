@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { CLOUD_NIGHT, LAND_NIGHT, NIGHT_SKY, gasBrush, gasMap, gasPlan, globeFrame, globePoints, globeTable, loneRises, loneRuns, nightOf, parsePlanetKit, thinPixels, type GasPlan, type GlobeLayer } from '../src/index';
 import { gasTablesText, testGasKitText } from './planet-kit-support';
 import { flicker } from './planet-support';
+import { worldSweepBudget } from '../../../tests/support/budget';
+
+// A world-sweep file: it composes the maps of gas worlds at both sizes and turns them on their globes. Its tests take the world-sweep budget, for the reason written at WORLD_SWEEP_BUDGET_MS.
+worldSweepBudget();
 
 const TEXT = testGasKitText();
 const KIT = parsePlanetKit(TEXT);

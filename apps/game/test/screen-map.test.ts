@@ -14,6 +14,10 @@ import { NOW, namedState } from './save-support';
 import { atUniverse, canvas, card, cardRows, cardTitle, fire, key, keyboardFocus, rest, storedRoute, tap } from './screen-map-support';
 import { bootPage, pretendLayout, pretendSize, runFrames, settled } from './shell-support';
 import { recordCanvasPainting } from './support/fake-canvas';
+import { worldSweepBudget } from '../../../tests/support/budget';
+
+// A world-sweep file: it draws the map screen frame by frame, 80 frames a zoom or a journey. Its tests take the world-sweep budget, for the reason written at WORLD_SWEEP_BUDGET_MS.
+worldSweepBudget();
 
 recordCanvasPainting();
 pretendLayout();

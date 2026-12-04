@@ -14,6 +14,10 @@ import { cometsDrawn, systemCaptions, visitorItems } from '../src/space/passes-s
 import { artGrid, artScale, mapItems } from '../src/space/project';
 import { currentSheet } from '../src/ui';
 import { VIEW, FAR, zoomedIn, small, placeOf, pressed } from './screen-map-small-support';
+import { worldSweepBudget } from '../../../tests/support/budget';
+
+// A world-sweep file: it draws the map screen frame by frame, two minutes of the game's clock in one test. Its tests take the world-sweep budget, for the reason written at WORLD_SWEEP_BUDGET_MS.
+worldSweepBudget();
 
 recordCanvasPainting();
 pretendLayout();

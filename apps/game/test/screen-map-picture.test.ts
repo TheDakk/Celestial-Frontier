@@ -8,6 +8,10 @@ import { HOME as HOME_GALAXY, SOL as SOL_STAR } from './nav-support';
 import { atUniverse, canvas, fire, rest } from './screen-map-support';
 import { bootPage, pretendLayout, pretendSize } from './shell-support';
 import { paintedBy, recordCanvasPainting } from './support/fake-canvas';
+import { worldSweepBudget } from '../../../tests/support/budget';
+
+// A world-sweep file: it draws the map screen frame by frame, 80 frames a zoom, some 1,500 in one test. Its tests take the world-sweep budget, for the reason written at WORLD_SWEEP_BUDGET_MS.
+worldSweepBudget();
 
 recordCanvasPainting();
 pretendLayout();

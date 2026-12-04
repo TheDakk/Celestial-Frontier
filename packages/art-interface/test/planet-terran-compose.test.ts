@@ -4,6 +4,10 @@ import { CLOUD_NIGHT, LAND_NIGHT, NIGHT_SKY, TERRAN_DECK, TERRAN_LAND, TERRAN_SE
 import { TERRAN_SUB, chartHeight } from '../src/planet-terran-plan';
 import { flicker } from './planet-support';
 import { testTerranKitText } from './planet-terran-support';
+import { worldSweepBudget } from '../../../tests/support/budget';
+
+// A world-sweep file: it lays and composes the maps of hundreds of living worlds, 302 in one test. Its tests take the world-sweep budget, for the reason written at WORLD_SWEEP_BUDGET_MS.
+worldSweepBudget();
 
 const KIT = parsePlanetKit(testTerranKitText());
 const value = (key: string): number => KIT.keys.indexOf(key);
@@ -302,9 +306,11 @@ describe('a composed living world on its globe', () => {
         let [covered, clear] = [0, 0];
         for (const step of [0, 77, 191]) {
           const frame = globeFrame(surface, clouds, table, step, 8, light, inks);
+          // Counted, and asserted once a frame: the half million pixels of these frames, asserted one by one, took six seconds.
+          const wrong: string[] = [];
           frame.pixels.forEach((pixel, i) => {
-            if (disc.on[i] !== 1) { expect(pixel).toBe(0); return; }
-            expect(pixel).not.toBe(0);
+            if (disc.on[i] !== 1) { if (pixel !== 0) wrong.push(`pixel ${i}, outside the disc, is ${pixel}`); return; }
+            if (pixel === 0) wrong.push(`pixel ${i}, on the disc, is clear`);
             // The pixel is the map pixel its table names: the cloud's where the deck is not clear there, at the
             // cloud's share of the night; else the ground's, at the ground's.
             const [r, c] = [table.row[i]!, table.col[i]!];
@@ -313,9 +319,11 @@ describe('a composed living world on its globe', () => {
             const under = surface.values[r * surface.w + ((c + step) % surface.w)]!;
             const day = colours[(over !== 0 ? over : under) - 1]!;
             const shares = over !== 0 ? CLOUD_NIGHT : LAND_NIGHT;
-            expect(pixel).toBe(inks(night[i] === 0 ? day : nightOf(day, shares[night[i]! - 1]!, NIGHT_SKY)));
+            const due = inks(night[i] === 0 ? day : nightOf(day, shares[night[i]! - 1]!, NIGHT_SKY));
+            if (pixel !== due) wrong.push(`pixel ${i} is ${pixel}, not ${due}`);
             if (over !== 0) covered++; else clear++;
           });
+          expect(wrong.slice(0, 5), `seed ${seed}, ${side} wide, leaning ${tilt}, step ${step}: ${wrong.length} pixels wrong`).toEqual([]);
         }
         expect(Math.min(covered, clear)).toBeGreaterThan(0);
       }
