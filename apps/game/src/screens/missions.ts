@@ -30,7 +30,7 @@ import {
 } from '../care';
 import { capturePanelRefillFocus, icon, localizeElement, translate, type LocaleId } from '../ui';
 import { el } from './dom';
-import { MISSIONS_FIXTURES, type MissionsSample } from './missions-fixtures';
+import { MISSIONS_FIXTURES, missionsArrangement, type MissionsSample } from './missions-fixtures';
 import { badgePieces, disclosurePieces, plain, returnPieces, rowPieces, setOutPieces, slotsPieces, type Piece } from './missions-words';
 import type { ScreenDef } from './registry';
 import { MISSIONS_CATALOG } from './strings';
@@ -71,6 +71,7 @@ export function missionsScreen(ports: MissionsPorts): ScreenDef {
     dock: { icon: 'missions', label: MISSION_WORDS.heading },
     fixtures: MISSIONS_FIXTURES.map(({ id, sample: state }) => ({
       id, setup() { sample = state; message = state.message ?? null; armed = state.armed ?? null; pick = MISSION_FIRST_PICK; },
+      arranged: (root, ctx) => missionsArrangement(root, ctx.sizeClass()),
     })),
     title: () => el('h2', {}, translate(MISSIONS_CATALOG, ports.locale, MISSION_WORDS.heading)),
     mount(root, ctx) {

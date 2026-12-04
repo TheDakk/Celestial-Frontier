@@ -70,6 +70,29 @@ const three = (gone: number, held: Refusal = null): MissionCompanion[] => [PLATY
   .map((name, index) => companion(index + 1, name, index === 1, index < gone ? held ?? 'creature-assigned' : held));
 const FAR_SURVEY = { type: 'survey', length: 'long', worldName: FAR.worldName } as const;
 
+/** What is wrong with the arrangement of a drawn board for this view, or null. The three authored layouts: on a
+    compact view the panel is a sheet across the foot and the four pickers are stacked; on a medium view it is a
+    sheet down the right side and the pickers stand two by two; on a wide view it stands beside the map, and from
+    1,280 px the Chronicle stands beside the rest of the board, under it otherwise. */
+export function missionsArrangement(root: HTMLElement, sizeClass: 'compact' | 'medium' | 'wide'): string | null {
+  const view = root.ownerDocument.documentElement.clientWidth;
+  const panel = root.closest('.panel')!.getBoundingClientRect();
+  const sheet = panel.left <= 1 && panel.right >= view - 1;
+  const side = panel.left > 1 && panel.right >= view - 1;
+  if (sizeClass === 'compact' ? !sheet : !side) return `on a ${sizeClass} view the panel is ${sheet ? 'a sheet across the view' : side ? 'a sheet at the right side' : 'neither a foot sheet nor a side sheet'}`;
+  if (sizeClass === 'wide' && panel.top > 1) return 'on a wide view the panel does not stand the full height beside the map';
+  const lines = new Set([...root.querySelectorAll('.mission-pickers select')].map((picker) => Math.round(picker.getBoundingClientRect().top))).size;
+  const wanted = sizeClass === 'compact' ? 4 : 2;
+  if (lines !== 0 && lines !== wanted) return `the four pickers stand on ${lines} lines; a ${sizeClass} view has them on ${wanted}`;
+  const [main, chronicle] = [root.querySelector('.missions-main')?.getBoundingClientRect(), root.querySelector('.mission-chronicle')?.getBoundingClientRect()];
+  if (main === undefined || chronicle === undefined) return null;
+  const beside = chronicle.left >= main.right - 1;
+  const roomy = sizeClass === 'wide' && view >= 1280;
+  if (beside !== roomy) return roomy ? 'on a wide view of 1,280 px or more the Chronicle stands beside the board, and here it does not' : 'the Chronicle stands beside the board where it belongs under it';
+  if (!beside && chronicle.top < main.bottom - 1) return 'the Chronicle does not stand under the board';
+  return null;
+}
+
 export const MISSIONS_FIXTURES: ReadonlyArray<Readonly<{ id: string; sample: MissionsSample }>> = [
   { id: 'missions-new', sample: { board: board({ companions: [], worlds: [] }) } },
   { id: 'missions-ready-to-send', sample: { board: board({}) } },

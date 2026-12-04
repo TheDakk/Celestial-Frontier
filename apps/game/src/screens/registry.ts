@@ -21,7 +21,13 @@ export interface ScreenDef {
   mount(root: HTMLElement, ctx: ScreenContext): () => void;
   /** States the layout check draws: `setup` runs before the mount it prepares; for a screen drawn on the stage,
    *  which is mounted from the start, it runs on the mounted screen. */
-  readonly fixtures: readonly { id: string; setup(ctx: ScreenContext): void }[];
+  readonly fixtures: readonly {
+    id: string;
+    setup(ctx: ScreenContext): void;
+    /** For the layout check: what is wrong with the ARRANGEMENT the drawn state stands in for this view (which of
+     *  the screen's authored layouts it is), or null. `root` is what the screen was mounted in. */
+    arranged?(root: HTMLElement, ctx: ScreenContext): string | null;
+  }[];
 }
 
 export interface ScreenRegistry {

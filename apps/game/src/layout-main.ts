@@ -92,8 +92,13 @@ async function show(): Promise<readonly string[]> {
   const staged = shell.registry.screens().filter((candidate) => candidate.dock === undefined)
     .flatMap((candidate) => candidate.fixtures).find((state) => state.id === fixture && state.id !== 'map');
   if (screen !== undefined) {
-    screen.fixtures.find((state) => state.id === fixture)!.setup(ctx);
+    const state = screen.fixtures.find((one) => one.id === fixture)!;
+    state.setup(ctx);
     dockButton(screen.id).click();
+    arrangement = () => {
+      const wrong = state.arranged?.(host.querySelector<HTMLElement>(`#panel-${screen.id} .panel-body`)!, ctx) ?? null;
+      return wrong === null ? [] : [{ kind: 'arrangement', ids: [fixture], detail: wrong }];
+    };
   } else if (staged !== undefined) {
     staged.setup(ctx);
   } else if (fixture === 'map-card') {
@@ -128,7 +133,9 @@ async function show(): Promise<readonly string[]> {
   return [...new Set([...MAP_FIXTURES, ...shell.registry.screens().flatMap((candidate) => candidate.fixtures.map((state) => state.id))])];
 }
 
-const measured = (): LayoutProblem[] => [...checkLayout(collectBoxes(host), { w: innerWidth, h: innerHeight }, input), ...checkScrollCues(collectScrollAreas(host))];
+/** What the state drawn says of its own arrangement, when its screen has authored one for each view. */
+let arrangement: () => LayoutProblem[] = () => [];
+const measured = (): LayoutProblem[] => [...arrangement(), ...checkLayout(collectBoxes(host), { w: innerWidth, h: innerHeight }, input), ...checkScrollCues(collectScrollAreas(host))];
 window.__cfLayoutProblems = async () => {
   const problems = measured();
   const known = new Set(problems.map((problem) => `${problem.kind} ${problem.ids.join(' + ')}`));

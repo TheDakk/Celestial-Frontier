@@ -14,7 +14,7 @@ export interface Box {
   ancestors: readonly string[]; allow: readonly ('scroll' | 'overlap' | 'small')[];
   inScroll: boolean; backed: boolean; caption: boolean;
 }
-export type LayoutProblemKind = 'clipped-text' | 'overlap' | 'small-target' | 'off-screen' | 'see-through' | 'wide-caption' | 'scroll-cue';
+export type LayoutProblemKind = 'clipped-text' | 'overlap' | 'small-target' | 'off-screen' | 'see-through' | 'wide-caption' | 'scroll-cue' | 'arrangement';
 export interface LayoutProblem { kind: LayoutProblemKind; ids: readonly string[]; detail: string }
 /** The view, and how much of each side the device keeps for itself. */
 export interface LayoutViewport { w: number; h: number; safe?: { top: number; right: number; bottom: number; left: number } }
