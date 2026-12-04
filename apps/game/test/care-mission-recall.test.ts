@@ -188,6 +188,27 @@ describe('a mission whose companion is gone', () => {
     expect((await page.send(SECOND, 'survey', 'short')).kind).toBe('committed');
   });
 
+  it('with two missions away the claim\'s gate answers for the mission asked: the lost companion\'s is refused, the other\'s would pay', async () => {
+    const far = FAR();
+    const page = await missionPage({
+      activePlayMs: MINUTE, sessionSeed: strikes(), held: [heldPage(11, { hurt: 0.29 }), heldPage(12)], scout: PLATYPUS,
+      change: (state) => { state.landed = [far.planet.seed]; },
+    });
+    const lost = await committed(page.send(PLATYPUS, 'prospect', 'short'));
+    const kept = await committed(page.send(SECOND, 'survey', 'short'));
+    await committed(page.scan(far));
+    await committed(page.scan(EARTH));
+    expect(beast(page)).toBeUndefined();
+    expect(page.missions().active.map((mission) => mission.missionId)).toEqual([lost.facts.missionId, kept.facts.missionId]);
+    page.playTo(Math.max(lost.facts.readyAtActivePlayMs, kept.facts.readyAtActivePlayMs));
+    const asked = (missionId: string) => missionClaimRefusalV1({ extensions: page.runtime.extensions, state: page.durable(), missionId, activePlayMs: page.runtime.activePlayMs() });
+    expect(asked(lost.facts.missionId)).toBe('creature-not-found');
+    expect(asked(kept.facts.missionId)).toBeNull();
+    // And the presses say the same of each.
+    expect(await page.claim(lost.facts.missionId)).toMatchObject({ kind: 'refused', detail: 'creature-not-found' });
+    expect((await page.claim(kept.facts.missionId)).kind).toBe('committed');
+  });
+
   it('a companion that holds another assignment than the mission\'s is not brought home by it', async () => {
     // A record and a companion that disagree (only damage makes them): the claim pays nobody; the recall frees
     // the slot and leaves the companion as it is.
