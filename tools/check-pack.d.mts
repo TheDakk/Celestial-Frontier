@@ -310,7 +310,7 @@ export function silhouetteTips(buffer: { w: number; h: number; pixels: Uint8Arra
 export const TORSO_POINTS_BY_FAMILY: Readonly<Record<string, readonly string[]>>;
 /** Whether a gap is information rather than an error (see PackReport.gaps). */
 export function gapIsInfo(gap: string): boolean;
-/** For a picture assembled from the label catalogue (pixel value = slot label); null when it is one 4-connected region. */
+/** The slots found outside the main region of a picture whose pixels say which slot drew them (pixel value = slot label); null when it is one 4-connected region. */
 export function detachedSlots(buffer: { w: number; h: number; pixels: Uint8Array }): string[] | null;
 /** Options of checkPack. `sample`: the generated scaffolds (by id) whose creatures are sampled; every one when absent. Whole-pack checks run either way. `coverage`: the seeds of the coverage walk; COVERAGE_SEEDS when absent. `countLevels`: the level of a counting check for this call, over COUNT_LEVELS; a check or a level that does not exist throws a RangeError. */
 export interface CheckOptions { sample?: (scaffoldId: string) => boolean; coverage?: { first: number; last: number }; countLevels?: Partial<Record<CountCheck, CountLevel>> }
@@ -325,8 +325,6 @@ export type NumberedMode = 'label' | 'blank' | 'real' | 'x' | 'y';
 export function numberedCopy(recipe: Recipe, catalogue: Catalogue, cache: Map<string, Part>, mode: (k: number) => NumberedMode): { recipe: Recipe; catalogue: Catalogue };
 /** The canvas position of part k's frame pixel 0,0 in a pose, read from coded pictures. */
 export function frameOrigin(recipe: Recipe, k: number, pose: string, catalogue: Catalogue, cache: Map<string, Part>): [number, number];
-/** The unfinished picture of a recipe drawn from the label catalogue, with skin null. */
-export function labelPicture(recipe: Recipe, pose: string, labels: Catalogue): { w: number; h: number; pixels: Uint8Array };
 /** Neck join breaches of each head on a torso (see NeckJoin), with marks and skin left off. */
 export function neckJoins(catalogue: Catalogue, scaffold: Scaffold, torsoId: string, headIds: readonly string[], legCounts: readonly number[], recipeFor: (limbs: number) => Recipe, cache: Map<string, Part>, shifts?: readonly { head: readonly [number, number]; tail: readonly [number, number] }[]): NeckJoin[];
 /** The states a generated scaffold `<family>/<torso>/<tier>` is sampled in, each with its tier, body and state genes; [] when no genome reaches it (a species scaffold, or an unreachable one). */

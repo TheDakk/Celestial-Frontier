@@ -486,31 +486,13 @@ function variantsByType(catalogue) {
 /** A frame without its layers: a copy whose pixels are coded must never be painted, or a mark would read as a code. */
 const unlayered = ({ layers: _layers, ...frame }) => frame;
 
-/**
- * The same catalogue with every drawn pixel replaced by its slot's label: same geometry, pixels say who drew them.
- * Layers are dropped, so a patterned creature's marks are never painted over a label.
- */
-function labelCatalogue(catalogue) {
-  const parts = new Map();
-  for (const [id, part] of catalogue.parts) {
-    const label = SLOT_LABEL[part.slot];
-    const frames = Object.create(null);
-    for (const name of Object.keys(part.frames)) {
-      const f = part.frames[name];
-      frames[name] = { ...unlayered(f), pixels: f.pixels.map((v) => (v === 0 ? 0 : label)) };
-    }
-    parts.set(id, { ...part, frames });
-  }
-  return { ...catalogue, parts };
-}
-
 /** detachedSlots' two lists, a number for each pixel, kept from call to call: it is read for every picture. */
 let REGION = new Int32Array(0);
 let SPREAD = new Int32Array(0);
 /**
- * 4-connected regions of the pixels that are neither transparent (0) nor outline (16), in a picture drawn from
- * labelCatalogue (pixel value = slot label). Returns the slots found outside the main region (the one holding the
- * most torso pixels, else the largest), or null when the picture is one region.
+ * 4-connected regions of the pixels that are neither transparent (0) nor outline (16), in a picture whose pixels say
+ * which slot drew them (slotPicture: pixel value = slot label). Returns the slots found outside the main region (the
+ * one holding the most torso pixels, else the largest), or null when the picture is one region.
  */
 export function detachedSlots(buffer) {
   const { w, pixels } = buffer;
@@ -634,9 +616,16 @@ export function numberedCopy(recipe, catalogue, cache, mode) {
   return { recipe: { ...recipe, parts: numbered, skin: real ? recipe.skin : null }, catalogue: { ...catalogue, parts } };
 }
 
-/** The unfinished picture of a recipe drawn from labelCatalogue: skin null, so no slot label 1 to 12 is stepped by the skin rule. */
-export function labelPicture(recipe, pose, labels) {
-  return assemble({ ...recipe, skin: null }, pose, labels).buffer;
+/**
+ * A recipe's label picture (numberedCopy with every part as 'label': each pixel says which part is seen there) with
+ * each pixel as the label of that part's slot (SLOT_LABEL): the unfinished picture by slot, which detachedSlots reads.
+ * The label picture is drawn with skin null and without layers, so no label is stepped by a shade or painted over.
+ */
+function slotPicture({ w, h, pixels }, recipe) {
+  const labels = recipe.parts.map((rp) => SLOT_LABEL[rp.slot]);
+  const slots = new Uint8Array(pixels.length);
+  for (let i = 0; i < pixels.length; i++) if (pixels[i] !== 0) slots[i] = labels[pixels[i] - LABEL_BASE];
+  return { w, h, pixels: slots };
 }
 
 /**
@@ -1751,7 +1740,6 @@ export function checkPack(text, options = {}) {
     colours: catalogue.palette.colours.length,
     ramps: Object.keys(catalogue.palette.ramps).length,
   };
-  const labels = labelCatalogue(catalogue);
   const gapCounts = new Map();
   const edge = [];
   const detached = [];
@@ -1858,10 +1846,10 @@ export function checkPack(text, options = {}) {
         if (out === undefined) continue;
         const where = variant === undefined ? { scaffold: scaffold.id, genome, pose } : { scaffold: scaffold.id, genome, pose, variant };
         if (touchesEdge(out.buffer)) edge.push(where);
-        const own = detachedSlots(labelPicture(recipe, pose, labels));
-        if (own) detached.push({ ...where, shift: recipe.shift, off: own });
         /** Counts the eyes and limbs of the picture at the creature's own shift, from the label pictures the hidden parts are read from. */
         const count = (top, bottom) => {
+          const own = detachedSlots(slotPicture(top, recipe));
+          if (own) detached.push({ ...where, shift: recipe.shift, off: own });
           const views = partViews(recipe, pose, catalogue, top, bottom, out.buffer.pixels, numberedFrames, differ);
           const found = countFindings(views, recipe.tier);
           for (const e of found.eyes) coveredEyes.push({ ...where, ...e });
@@ -1892,11 +1880,12 @@ export function checkPack(text, options = {}) {
         };
         showing(recipe, count);
         for (const shift of shiftPairs) {
-          const picture = labelPicture({ ...recipe, shift }, pose, labels);
-          if (nearEdge(picture)) edge.push({ ...where, shift });
-          const off = detachedSlots(picture);
-          if (off) detached.push({ ...where, shift, off });
-          showing({ ...recipe, shift });
+          const shifted = { ...recipe, shift };
+          showing(shifted, (top) => {
+            if (nearEdge(top)) edge.push({ ...where, shift });
+            const off = detachedSlots(slotPicture(top, shifted));
+            if (off) detached.push({ ...where, shift, off });
+          });
         }
       }
       const creature = { scaffold: scaffold.id, genome, ...(variant === undefined ? {} : { variant }) };

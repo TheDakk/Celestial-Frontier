@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { guardianFor, makeGenome } from '@cf/domain-genome';
 import { assemble } from '@cf/art-compose';
 import { bodyOf, buildRecipe, EYELESS_HEAD, routeBody, torsoKindOf, WING_KINDS } from '@cf/art-recipe';
-import { checkPack, coverageShortfall, detachedSlots, formatReport, frameOrigin, gapIsInfo, generatedTorsos, labelPicture, neckJoins, numberedCopy, routeStates, shapedFor, shapedGenome, TORSO_POINTS_BY_FAMILY, type PackReport } from '../tools/check-pack.mjs';
+import { checkPack, coverageShortfall, detachedSlots, formatReport, frameOrigin, gapIsInfo, generatedTorsos, neckJoins, numberedCopy, routeStates, shapedFor, shapedGenome, TORSO_POINTS_BY_FAMILY, type PackReport } from '../tools/check-pack.mjs';
 import type { Recipe } from '@cf/art-recipe';
 import type { Part } from '@cf/art-format';
 import { poseSweepBudget } from './support/budget';
@@ -1453,7 +1453,7 @@ describe('checkPack: attach points, names and gaps for wings, body features and 
 
 describe('checkPack: coded and label copies are never skinned', () => {
   // A torso 8x4 drawn 1 with its head point at (8,1); a head 3x2 drawn 2; a tail and a near leg drawn 2 and 4 (label
-  // values, as labelCatalogue draws a tail and a near leg). Crystalline (gene 8, step +1) and scaled (gene 0, step -1)
+  // values of a tail and a near leg). Crystalline (gene 8, step +1) and scaled (gene 0, step -1)
   // step row 0 of every part, so a skin left on would move each coded value 1 to 12 by one.
   const CODED = PALETTE + `
 part quadruped/torso/sturdy/small/v0
@@ -1520,8 +1520,12 @@ frame rest anchor=0,0
     }
   });
 
-  it('a label picture is drawn with skin null', () => {
-    for (const skin of [0, 8]) expect(Array.from(labelPicture(recipeOf(skin), 'rest', cat).pixels), `skin ${skin}`).toEqual(pixels(recipeOf(null)));
+  it('a label copy is drawn with skin null: the picture the detached regions are read from is the same whatever the skin', () => {
+    const labelled = (r: Recipe): number[] => { const c = numberedCopy(r, cat, new Map<string, Part>(), () => 'label'); expect(c.recipe.skin).toBeNull(); return pixels(c.recipe, c.catalogue); };
+    for (const skin of [0, 8]) expect(labelled(recipeOf(skin)), `skin ${skin}`).toEqual(labelled(recipeOf(null)));
+    // each part by its own label, from 29: torso, head, tail and near leg where the plain picture draws them
+    expect(labelled(recipeOf(null)).map((v) => (v === 0 ? 0 : 1))).toEqual(pixels(recipeOf(null)).map((v) => (v === 0 ? 0 : 1)));
+    expect([...new Set(labelled(recipeOf(null)))].sort((a, b) => a - b)).toEqual([0, 29, 30, 31, 32]);
   });
 
   it('the neck rule reads the parts as drawn, without skin', () => {
