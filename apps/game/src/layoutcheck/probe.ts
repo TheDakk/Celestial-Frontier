@@ -3,7 +3,7 @@
 import type { Box, ScrollArea } from './check';
 
 const CONTROLS = 'button, input, select, textarea, a[href], [role="button"]';
-const ALLOWED = ['scroll', 'overlap', 'small'] as const;
+const ALLOWED = ['scroll', 'overlap', 'small', 'ellipsis'] as const;
 
 /** The opacity of a computed colour: `rgb(1, 2, 3)` is solid; `rgba(1, 2, 3, 0.5)` and `rgb(1 2 3 / 50%)` are not. */
 export function alphaOf(colour: string): number {

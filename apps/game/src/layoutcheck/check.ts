@@ -11,7 +11,7 @@ import type { InputMode } from '../events';
 export interface Box {
   id: string; x: number; y: number; w: number; h: number;
   interactive: boolean; hasText: boolean; overflowX: number; overflowY: number;
-  ancestors: readonly string[]; allow: readonly ('scroll' | 'overlap' | 'small')[];
+  ancestors: readonly string[]; allow: readonly ('scroll' | 'overlap' | 'small' | 'ellipsis')[];
   inScroll: boolean; backed: boolean; caption: boolean;
 }
 export type LayoutProblemKind = 'clipped-text' | 'overlap' | 'small-target' | 'off-screen' | 'see-through' | 'wide-caption' | 'scroll-cue' | 'arrangement';
@@ -51,7 +51,9 @@ export function checkLayout(boxes: readonly Box[], viewport: LayoutViewport, inp
       if (box.w > viewport.w + SLACK) problems.push({ kind: 'wide-caption', ids: [box.id], detail: `${px(box.w)} px wide in a view of ${px(viewport.w)}` });
       continue;
     }
-    if (box.hasText && !box.allow.includes('scroll') && (box.overflowX > SLACK || box.overflowY > SLACK)) {
+    // One line that is cut with an ellipsis by design (`ellipsis`) may run past its width, never past its height.
+    const cut = box.allow.includes('ellipsis') ? box.overflowY > SLACK : box.overflowX > SLACK || box.overflowY > SLACK;
+    if (box.hasText && !box.allow.includes('scroll') && cut) {
       problems.push({ kind: 'clipped-text', ids: [box.id], detail: `content runs ${px(Math.max(box.overflowX, 0))} px past its width and ${px(Math.max(box.overflowY, 0))} px past its height` });
     }
     if (box.hasText && !box.backed) problems.push({ kind: 'see-through', ids: [box.id], detail: 'no solid surface lies under this text' });

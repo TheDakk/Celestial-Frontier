@@ -18,6 +18,9 @@ describe('the layout check', () => {
     expect(check([box({ id: 'label', hasText: true, overflowX: 4 })])).toEqual(['clipped-text: label']);
     expect(check([box({ id: 'label', hasText: true, overflowY: 4 })])).toEqual(['clipped-text: label']);
     expect(check([box({ id: 'list', hasText: true, overflowY: 400, allow: ['scroll'] })])).toEqual([]);
+    // A line cut with an ellipsis by design may run past its width, and still not past its height.
+    expect(check([box({ id: 'plate', hasText: true, overflowX: 90, allow: ['ellipsis'] })])).toEqual([]);
+    expect(check([box({ id: 'plate', hasText: true, overflowX: 90, overflowY: 6, allow: ['ellipsis'] })]).map((problem) => String(problem).split(' ')[0])).toEqual(['clipped-text:']);
     // A pixel of rounding is not a fault, and a box without text clips nothing.
     expect(check([box({ hasText: true, overflowX: 1 }), box({ id: 'b', y: 200, overflowX: 40 })])).toEqual([]);
     expect(checkLayout([box({ id: 'label', hasText: true, overflowX: 4 })], VIEW, 'mouse')[0]!.detail).toBe('content runs 4 px past its width and 0 px past its height');

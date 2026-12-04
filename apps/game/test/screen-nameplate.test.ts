@@ -75,6 +75,31 @@ describe('the nameplate', () => {
     expect(fresh.live.explorerName).toBe('');
   });
 
+  it('stands in the top bar on one line: after the title where one is shown, and ended by the search field, cut with an ellipsis', async () => {
+    const page = await withExpedition();
+    const bar = document.querySelector<HTMLElement>('.stage .hud-plate')!;
+    expect([bar.contains(page.plate()), bar.dataset.layoutAllow, document.querySelector('.stage .hud-chip-slot')!.contains(page.chip())]).toEqual([true, 'ellipsis', true]);
+    const rect = (el: Element, box: Partial<DOMRect>): void => { Object.defineProperty(el, 'getBoundingClientRect', { configurable: true, value: () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, ...box }) }); };
+    const title = document.querySelector('#app > h1')!;
+    const search = document.querySelector('.stage .search')!;
+    // A title 173 px wide ending at 185, and the field beginning at 420 on the same row: the plate has 197 to 408.
+    rect(title, { left: 12, right: 185, width: 173 });
+    rect(search, { left: 420, top: 8, width: 180 });
+    rect(bar, { left: 197, top: 8, bottom: 52 });
+    page.env.bus.emit('layout:size-class', { sizeClass: 'wide', width: 1280, height: 800 });
+    expect([bar.style.left, bar.style.maxWidth]).toEqual(['197px', '211px']);
+    // No title drawn (a compact view): the plate begins at the bar's own margin, and the field still ends it.
+    rect(title, { left: 0, right: 1, width: 1 });
+    rect(bar, { left: 12, top: 8, bottom: 52 });
+    rect(search, { left: 238, top: 8, width: 140 });
+    page.env.bus.emit('layout:size-class', { sizeClass: 'compact', width: 390, height: 844 });
+    expect([bar.style.left, bar.style.maxWidth]).toEqual(['', '214px']);
+    // The field on a row of its own (the narrowest screens) ends nothing.
+    rect(search, { left: 120, top: 60, width: 180 });
+    page.env.bus.emit('layout:size-class', { sizeClass: 'compact', width: 340, height: 640 });
+    expect(bar.style.maxWidth).toBe('');
+  });
+
   it('Settings has the Nameplate row; Customize unfolds the plate, Change name and the eleven colours, and folds them again', async () => {
     const page = await withExpedition((state) => { state.stats = { ...state.stats, bestRank: 2 }; });
     page.openSettings();
@@ -316,10 +341,11 @@ describe('the objective chip', () => {
     const hud = page.registry.screens().find((screen) => screen.id === 'hud')!;
     expect(hud.fixtures.map((fixture) => fixture.id)).toEqual(['hud-objective', 'hud-charter', 'hud-suggestion']);
     const ctx = { bus: page.env.bus, sizeClass: () => 'compact' as const, inputMode: () => 'touch' as const };
+    // A short ordinary name, then the longest the game keeps (24 characters).
     hud.fixtures[0]!.setup(ctx);
-    expect([document.querySelector('.hud .nameplate')!.textContent!.length > 24, document.querySelector<HTMLElement>('.hud [data-chip]')!.dataset.chip]).toEqual([true, 'objective']);
+    expect([document.querySelector('.hud .nameplate')!.textContent, document.querySelector<HTMLElement>('.hud [data-chip]')!.dataset.chip]).toEqual(['✪ Dakk — Cadet', 'objective']);
     hud.fixtures[1]!.setup(ctx);
-    expect(document.querySelector('.hud .chip-more')!.textContent).toBe('+2');
+    expect([document.querySelector('.hud .nameplate')!.textContent, document.querySelector('.hud .chip-more')!.textContent]).toEqual(['✪ Wwwwwwww Mmmmmmmm Wwwwww — Cadet', '+2']);
     hud.fixtures[2]!.setup(ctx);
     expect(document.querySelector<HTMLElement>('.hud [data-chip]')!.dataset.chip).toBe('suggestion');
     expect(page.registry.screens().find((screen) => screen.id === 'settings')!.fixtures.map((fixture) => fixture.id)).toContain('settings-nameplate');

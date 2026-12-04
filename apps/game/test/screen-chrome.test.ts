@@ -44,11 +44,8 @@ describe('the shell chrome', () => {
     expect([panels.openId(), document.querySelector('#panel-settings .panel-body')!.textContent]).toEqual(['settings', 'settings is shown']);
     buttons[1]!.click();
     expect([panels.openId(), document.querySelector('#panel-settings .panel-body')!.textContent, settings.unmount.mock.calls.length]).toEqual(['guide', '', 1]);
-    // The dock's own width is measured and given to the page, for what stands beside the dock on a wide view.
-    expect([widths[0]!.className, document.getElementById('app')!.style.getPropertyValue('--dock-w')]).toEqual(['dock', '0px']);
-    told[0]!(96);
-    expect(document.getElementById('app')!.style.getPropertyValue('--dock-w')).toBe('96px');
-    // A dock along the foot gives its measured height too, however many rows its buttons take; a dock down the side gives none.
+    // The dock is measured: along the foot it gives the page its height, however many rows its buttons take; down the side, none.
+    expect(widths[0]!.className).toBe('dock');
     const dock = document.querySelector<HTMLElement>('.dock')!;
     Object.defineProperty(dock, 'offsetHeight', { configurable: true, value: 112 });
     told[0]!(300);

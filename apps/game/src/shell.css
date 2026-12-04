@@ -294,21 +294,31 @@ select {
 .missions button:disabled { opacity: 1; color: var(--cf-color-faint); border-style: dashed; }
 
 
-/* The nameplate and the objective chip: at the foot of the map, over the dock, or beside it on a wide view (the dock's
-   width is measured). Both keep clear of the card and of a side sheet; a sheet that rises from the foot of a compact
-   view covers them, so they yield to it. */
-.hud {
-  position: absolute; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: var(--cf-space-2);
-  left: calc(var(--safe-left) + var(--cf-space-3)); bottom: calc(var(--safe-bottom) + var(--dock-size) + var(--cf-space-2));
-  max-width: calc(100% - var(--safe-left) - var(--safe-right) - 2 * var(--cf-space-3)); pointer-events: none;
+/* The nameplate stands in the top bar, after the title and before the search field, on the field's middle line: one
+   line, cut with an ellipsis where the bar has no room for all of it (its room is measured). The objective chip
+   stands under the bar at the left. Nothing of theirs is at the foot of the map. */
+.hud { display: contents; }
+.hud-plate {
+  position: absolute; z-index: 2; display: flex; align-items: center; pointer-events: none;
+  top: calc(var(--safe-top) + var(--cf-space-2)); left: calc(var(--safe-left) + var(--cf-space-3)); height: var(--target-min, 44px);
+  max-width: calc(100% - var(--safe-left) - var(--safe-right) - 2 * var(--cf-space-3));
 }
-.hud > * { pointer-events: auto; }
-[data-size-class="medium"] .hud { max-width: calc(38% - 2 * var(--cf-space-3)); }
-[data-size-class="wide"] .hud {
-  left: calc(var(--safe-left) + var(--dock-w, 96px) + var(--cf-space-2)); bottom: calc(var(--safe-bottom) + var(--cf-space-3));
-  max-width: min(340px, calc(100% - 820px - var(--dock-w, 96px) - 2 * var(--cf-space-3)));
+.hud-plate .nameplate { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+.hud-chip-slot {
+  position: absolute; z-index: 2; top: calc(var(--safe-top) + var(--top-bar) + var(--cf-space-2)); left: calc(var(--safe-left) + var(--cf-space-3));
+  max-width: calc(100% - var(--safe-left) - var(--safe-right) - 2 * var(--cf-space-3));
 }
-[data-size-class="compact"] body.panel-open .hud { display: none; }
+[data-size-class="medium"] .hud-chip-slot { max-width: calc(38% - 2 * var(--cf-space-3)); }
+[data-size-class="wide"] .hud-chip-slot { max-width: min(340px, calc(100% - 820px - 2 * var(--cf-space-3))); }
+/* The bar of a compact view, and of the card and the Atlas together, has room for the plate or the title, not both:
+   the title is kept for a reader and not drawn, as the legacy bar draws none. */
+[data-size-class="compact"] #app > h1, #app:has(.stage[data-pair]) > h1 { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* Whatever lies over the chip's corner hides it: the card and a sheet on a compact view, a standing notice anywhere. */
+[data-size-class="compact"] .stage[data-card="open"] .hud-chip-slot, [data-size-class="compact"] body.panel-open .hud-chip-slot,
+#app:has(.notices .notice) .hud-chip-slot { display: none; }
+@media (max-width: 359px) {
+  [data-size-class="compact"] .hud-chip-slot { top: calc(var(--safe-top) + 2 * var(--top-bar) + var(--cf-space-2)); }
+}
 /* A plate wears its rank's colour; the last rank's is the foil, in solid bands. */
 .nameplate {
   display: inline-block; max-width: 100%; padding: var(--cf-space-1) var(--cf-space-3); overflow-wrap: anywhere;

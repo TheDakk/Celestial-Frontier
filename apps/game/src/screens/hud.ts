@@ -1,24 +1,34 @@
-/* What stands on the page over the map: the nameplate, and under it the objective chip.
+/* The nameplate, in the top bar, and the objective chip, under the top bar at the left.
 
-   The chip is the quest log's one line (LEGACY celestial-frontier.html, v1.8.9, `_chBadge` 24981-25079): the first
-   accepted Charter, else the chapter's next goal, with its count "p / n" and how many more are accepted; with no
-   objective, the best action available instead. It is shown after training only, follows every stored change,
-   and is marked when its own goal's progress has moved (25065-25067). What it shows is decided by the guidance
-   rules (`objectiveChip`); a press says `guidance:quest-log`, with where a suggestion leads, and the quest log and
-   the boards that hear it do the rest (25029-25051).
+   LEGACY celestial-frontier.html, v1.8.9:
+   - the plate (`#rank`) is the first thing of the top bar's one row, at its left, with the search field at the
+     right of the same row; the bar shows no title (`#brand` is not shown, 79); the plate is one line, at most
+     `min(38vw, 340px)` wide, cut with an ellipsis (93-96, 104); on a narrow screen it is smaller, at most 58% of
+     the width, still one line and still cut, and the search field takes what is left, 56 px at least (1505-1512);
+     the larger text sizes are held down there so it never leaves its row (1516-1521);
+   - the chip (`#chchip`, `_chBadge` 24981-25079) is fixed at the left under the top bar (1846): the first accepted
+     Charter, else the chapter's next goal, with its count "p / n" and how many more are accepted; with no
+     objective, the best action available instead. It is shown after training only, follows every stored change,
+     and is marked when its own goal's progress has moved (25065-25067). A card and every board lie over it.
+   What the chip shows is decided by the guidance rules (`objectiveChip`); a press says `guidance:quest-log`, with
+   where a suggestion leads, and the quest log and the boards that hear it do the rest (25029-25051).
+
+   Here: the plate stands in the bar after the title, and the search field ends it: its room is measured, and a
+   name too long for it is cut with an ellipsis. On a compact view, and where the card and the Atlas stand together,
+   the bar has no room for the title as well, so the title is not shown there, as the legacy bar shows none. The
+   chip stands under the bar at the left and is not shown while something lies over that corner: the survey card or
+   a sheet on a compact view, a standing notice on any view.
 
    Ported from the painted port's `app-chrome.ts` (the player chip and the objective chip of its status row). Not
-   carried: its health bar, Prime chip, trail, context line and hint, each another task's, and its measuring of
-   the chrome, which this shell's stylesheet does not need.
+   carried: its health bar, Prime chip, trail, context line and hint, each another task's.
 
-   The legacy chip stood at the left under the top bar; here both stand at the foot of the map, clear of the card
-   and of a side sheet in every arrangement, and yield to a sheet that rises over them on a compact view. The
-   count of presses that makes the chip offer a way forward (the stall, 25052) is the Charters board's task: until
-   then `stalled` is never true. And the suggestion never says "Craft … at the Shipyard" (`_nextBest`, 25337-25341):
-   what the explorer can afford to build is the fabricator's to say, and there is none yet, so `craftable` is null. */
+   The count of presses that makes the chip offer a way forward (the stall, 25052) is the Charters board's task:
+   until then `stalled` is never true. And the suggestion never says "Craft … at the Shipyard" (`_nextBest`,
+   25337-25341): what the explorer can afford to build is the fabricator's to say, and there is none yet, so
+   `craftable` is null. */
 import { projectWeeklyCharterBoardV1, type SaveStateV2 } from '@cf/persistence';
 import { chipProgressMoved, guidanceView, objectiveChip, projectStarterCharterBoardV1, type ObjectiveChip } from '../guidance';
-import { capturePanelRefillFocus, icon, localizeElement, type LocaleId } from '../ui';
+import { PANEL_LAYOUT_EVENT, capturePanelRefillFocus, icon, localizeElement, type LocaleId } from '../ui';
 import { el } from './dom';
 import { createNameplate } from './nameplate';
 import type { ScreenDef } from './registry';
@@ -40,15 +50,22 @@ export function chipOf(state: SaveStateV2, activePlayMs: number, stalled: boolea
   return objectiveChip(guidanceView({ state, starter: starter.board, weekly: projectWeeklyCharterBoardV1(state, activePlayMs), craftable: null }), stalled);
 }
 
+/** The names the layout check draws the plate with: a short ordinary one, and the longest the game keeps. */
+const SHORT_NAME = 'Dakk';
+const LONGEST_NAME = 'Wwwwwwww Mmmmmmmm Wwwwww';
+/** The room kept between the plate and what stands beside it, and the least width of a title that is shown. */
+const PLATE_GAP = 12;
+const TITLE_SHOWN = 8;
+
 export function hudScreen(ports: HudPorts): ScreenDef {
   /** Draws the mounted plate and chip again: a fixture's way in. */
   let refresh: (() => void) | null = null;
-  /** Past training, under the longest name the game keeps. */
-  const state = (id: string, change: (live: SaveStateV2) => void): ScreenDef['fixtures'][number] => ({
+  /** Past training, under a short ordinary name or the longest the game keeps. */
+  const state = (id: string, explorerName: string, change: (live: SaveStateV2) => void): ScreenDef['fixtures'][number] => ({
     id,
     setup() {
       const live = ports.live();
-      Object.assign(live, { tutDone: true, explorerName: 'Wwwwwwww Mmmmmmmm Wwwwww', ascCh: 0, ascProg: {}, chacc: [], chProg: {} });
+      Object.assign(live, { tutDone: true, explorerName, ascCh: 0, ascProg: {}, chacc: [], chProg: {} });
       change(live);
       refresh?.();
     },
@@ -56,18 +73,33 @@ export function hudScreen(ports: HudPorts): ScreenDef {
   return {
     id: 'hud',
     fixtures: [
-      state('hud-objective', () => {}),
-      state('hud-charter', (live) => { live.chacc = ['st-land', 'st-mercury', 'st-mine']; }),
-      state('hud-suggestion', (live) => { live.ascCh = Number.MAX_SAFE_INTEGER; }),
+      state('hud-objective', SHORT_NAME, () => {}),
+      state('hud-charter', LONGEST_NAME, (live) => { live.chacc = ['st-land', 'st-mercury', 'st-mine']; }),
+      state('hud-suggestion', LONGEST_NAME, (live) => { live.ascCh = Number.MAX_SAFE_INTEGER; }),
     ],
     mount(root, ctx) {
       const plate = createNameplate(ports.live);
+      // One line, cut with an ellipsis where the bar has no room for all of it.
+      const bar = el('div', { class: 'hud-plate', 'data-layout-allow': 'ellipsis' }, plate.el);
       const slot = el('div', { class: 'hud-chip-slot' });
-      const hud = el('div', { class: 'hud' }, plate.el, slot);
+      const hud = el('div', { class: 'hud' }, bar, slot);
       root.append(hud);
+      const doc = root.ownerDocument;
+      /** The plate begins after the title, where the bar shows one, and ends before the search field. Measured. */
+      const place = (): void => {
+        const title = root.parentElement?.querySelector<HTMLElement>(':scope > h1')?.getBoundingClientRect();
+        const stage = root.getBoundingClientRect();
+        bar.style.left = title !== undefined && title.width > TITLE_SHOWN ? `${title.right - stage.left + PLATE_GAP}px` : '';
+        bar.style.maxWidth = '';
+        const search = root.querySelector<HTMLElement>('.search')?.getBoundingClientRect();
+        const mine = bar.getBoundingClientRect();
+        // The field ends the plate only while both stand on one row.
+        if (search !== undefined && search.width > 0 && search.top < mine.bottom && search.left > mine.left) bar.style.maxWidth = `${Math.max(0, search.left - mine.left - PLATE_GAP)}px`;
+      };
       let shown: ObjectiveChip | null = null;
       const draw = (): void => {
         plate.refresh();
+        place();
         const chip = chipOf(ports.live(), ports.activePlayMs(), ports.stalled());
         const moved = chipProgressMoved(shown, chip);
         shown = chip;
@@ -85,10 +117,20 @@ export function hudScreen(ports: HudPorts): ScreenDef {
       };
       refresh = draw;
       draw();
-      const stops = [ctx.bus.on('save:committed', draw), ctx.bus.on('settings:changed', draw)];
+      // The bar is laid out again when the view, the card or a board changes what stands in it.
+      const view = doc.defaultView!;
+      const watch = typeof view.ResizeObserver === 'undefined' ? null : new view.ResizeObserver(place);
+      watch?.observe(root);
+      const changed = new view.MutationObserver(place);
+      changed.observe(root, { attributes: true, attributeFilter: ['data-card', 'data-pair'] });
+      doc.addEventListener(PANEL_LAYOUT_EVENT, place);
+      const stops = [ctx.bus.on('save:committed', draw), ctx.bus.on('settings:changed', draw), ctx.bus.on('layout:size-class', place), ctx.bus.on('pack:status', place)];
       return () => {
         refresh = null;
         for (const stop of stops) stop();
+        watch?.disconnect();
+        changed.disconnect();
+        doc.removeEventListener(PANEL_LAYOUT_EVENT, place);
         hud.remove();
       };
     },
