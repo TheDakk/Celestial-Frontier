@@ -175,8 +175,8 @@ describe('the Star Atlas', () => {
     page.q('[data-fav="p133"]').click();
     await settled();
     expect([marks(await page.stored()), document.activeElement === page.q('[data-fav="p133"]'), page.q('[data-fav="p133"]').textContent]).toEqual([[`g${gal.seed}`, 'p133*', `s${sol.seed}*`], true, '★']);
-    // The Atlas's own star earns no achievement (LEGACY 14607).
-    expect((await page.stored()).unlocked).not.toContain('curator');
+    // The Atlas's own star earns Curator, as the card's does: a named improvement over the legacy game (14607).
+    expect((await page.stored()).unlocked).toContain('curator');
     page.chrome.toast.replaceChildren();
     page.q('[data-home="p133"]').focus();
     page.q('[data-home="p133"]').click();

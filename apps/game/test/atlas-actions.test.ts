@@ -50,10 +50,15 @@ describe('what a press leaves in the Atlas', () => {
     const cleared = stage(starred.state, { kind: 'favorite', id: 'p133', entry: EARTH });
     expect([marks(cleared.state), cleared.facts.charted, cleared.facts.fav, cleared.state.unlocked.includes('curator'), cleared.facts.addedAchievementIds]).toEqual([['p133'], false, false, true, []]);
   });
-  it('the Atlas\'s own star flips the favourite and earns no achievement (LEGACY 14607)', () => {
+  it('the Atlas\'s own star flips the favourite and earns Curator too: a named improvement (the legacy star of the Atlas, 14607, earned nothing)', () => {
     const charted = stage(base, { kind: 'add', entry: EARTH }).state;
     const starred = stage(charted, { kind: 'favorite', id: 'p133', entry: null });
-    expect([marks(starred.state), starred.state.unlocked, starred.facts.addedAchievementIds]).toEqual([['p133*'], [], []]);
+    expect([marks(starred.state), starred.state.unlocked, starred.facts.addedAchievementIds, starred.facts.charted]).toEqual([['p133*'], ['curator'], ['curator'], false]);
+    // Clearing a star in the Atlas earns nothing, held or not; and the deed is earned once.
+    const cleared = stage({ ...charted, logMap: [['p133', { ...EARTH, fav: true }]] }, { kind: 'favorite', id: 'p133', entry: null });
+    expect([marks(cleared.state), cleared.state.unlocked, cleared.facts.addedAchievementIds]).toEqual([['p133'], [], []]);
+    const again = stage(stage(starred.state, { kind: 'favorite', id: 'p133', entry: null }).state, { kind: 'favorite', id: 'p133', entry: null });
+    expect([again.state.unlocked, again.facts.addedAchievementIds]).toEqual([['curator'], []]);
     expect(marks(stage(starred.state, { kind: 'favorite', id: 'p133', entry: null }).state)).toEqual(['p133']);
   });
   it('the home mark charts the place first from a card, sets home, moves it, and a second press on home clears it', () => {

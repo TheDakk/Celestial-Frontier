@@ -7,8 +7,8 @@
    - the card's own button of a charted place removes it, and the home mark with it (14346-14350);
    - the card's star charts the place first if it must, flips the favourite, and a place made a favourite there
      unlocks `curator` (14351-14356); the card's home mark charts first too, then sets or clears home (14357-14361);
-   - in the Atlas the star flips the favourite and nothing else: no achievement (14606-14607); the home mark sets
-     or clears home (14608-14611); the cross removes the row and the home mark with it (14620-14631);
+   - in the Atlas the star flips the favourite (14606-14607); the home mark sets or clears home (14608-14611); the
+     cross removes the row and the home mark with it (14620-14631);
    - a removed row comes back whole, home mark included, unless the Atlas holds its id again (`_undoAtlasDel`
      15827-15838); coming back is not charting and says no `atlas-add`;
    - the save's writer keeps the newest 120 rows (16543), so a 121st lets the oldest go at the next load, and its
@@ -16,7 +16,13 @@
 
    Ported from the painted port's `arc0-atlas-action.ts`, `arc9-atlas-favorite-action.ts` and
    `arc9-atlas-row-actions.ts`: the preparation before storage, the same preparation again on the receipt's own
-   draft, then a check that what was stored is what the change staged. Not carried: their copies and seals of the
+   draft, then a check that what was stored is what the change staged.
+
+   A named improvement (Dakk, 2026-12-04): a place made a favourite by the Atlas's own star earns `curator` too. In
+   the legacy game only the card's star earned it (14354 against 14607), so an explorer who starred places in the
+   Atlas alone never did. A star cleared earns nothing, from either.
+
+   Not carried: their copies and seals of the
    whole state (the save runtime hands the derivation its own draft and the save loop publishes by one rule), the
    world-identity claim Add made (the legacy Atlas charts any card, by the card's id, and proves nothing of a
    world), and the port's rule that only a world could be charted. */
@@ -107,8 +113,8 @@ export function stageAtlasChangeV1(state: SaveStateV2, change: AtlasChange): Atl
       else {
         const fav = held()!['fav'] !== true;
         rows = rows.map((row) => (row[0] === id ? [id, { ...row[1], fav }] : row));
-        // The card's star is the one that earns the achievement (LEGACY 14354; the Atlas's own star, 14607, does not).
-        if (fav && change.entry !== null) {
+        // A star that is set earns the achievement, from the card (LEGACY 14354) and from the Atlas alike.
+        if (fav) {
           const join = prepareArc9EventAchievementJoinV1({ ...state, unlocked }, 'curator');
           if (join.kind !== 'prepared') throw new AtlasRefusal(`achievement:${join.reason}`);
           if (join.added) unlocked = [...join.nextUnlockedIds];
