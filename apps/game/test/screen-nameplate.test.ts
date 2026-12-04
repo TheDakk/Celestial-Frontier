@@ -9,7 +9,7 @@ import type { GameEvents } from '../src/events';
 import { REGISTRY, bootSave } from '../src/save/index';
 import { chipOf, hudScreen } from '../src/screens/hud';
 import { HUD_CATALOG, SETTINGS_CATALOG } from '../src/screens/strings';
-import { LOCALIZED_ATTRIBUTES, pseudoLocalize } from '../src/ui';
+import { LOCALIZED_ATTRIBUTES, PANEL_LAYOUT_EVENT, pseudoLocalize } from '../src/ui';
 import { NOW, SOL_ROUTE, namedState } from './save-support';
 import { answerAnotherWitness, bootPage, pretendLayout, settled } from './shell-support';
 import { recordCanvasPainting } from './support/fake-canvas';
@@ -94,10 +94,49 @@ describe('the nameplate', () => {
     rect(search, { left: 238, top: 8, width: 140 });
     page.env.bus.emit('layout:size-class', { sizeClass: 'compact', width: 390, height: 844 });
     expect([bar.style.left, bar.style.maxWidth]).toEqual(['', '214px']);
-    // The field on a row of its own (the narrowest screens) ends nothing.
-    rect(search, { left: 120, top: 60, width: 180 });
+    // The narrowest screens keep the one row: the field ends the plate there too.
+    rect(search, { left: 219, top: 8, width: 109 });
     page.env.bus.emit('layout:size-class', { sizeClass: 'compact', width: 340, height: 640 });
-    expect(bar.style.maxWidth).toBe('');
+    expect(bar.style.maxWidth).toBe('195px');
+  });
+
+  it('the plate is placed again whenever the bar changes: the view\'s size, the card or the pair, a board laid out, an art pack arriving', async () => {
+    // A resize observer the test can fire: jsdom has none of its own.
+    const observers: Array<{ fire(): void; targets: Element[] }> = [];
+    vi.stubGlobal('ResizeObserver', class {
+      private readonly targets: Element[] = [];
+      constructor(listener: (entries: unknown[], observer: unknown) => void) {
+        observers.push({ targets: this.targets, fire: () => { listener(this.targets.map((target) => ({ target, contentRect: target.getBoundingClientRect() })), this); } });
+      }
+      observe(target: Element): void { this.targets.push(target); }
+      unobserve(): void {}
+      disconnect(): void { this.targets.length = 0; }
+    });
+    try {
+      const page = await withExpedition();
+      const stage = document.querySelector<HTMLElement>('.stage')!;
+      const bar = stage.querySelector<HTMLElement>('.hud-plate')!;
+      const search = stage.querySelector('.search')!;
+      const rect = (el: Element, box: Partial<DOMRect>): void => { Object.defineProperty(el, 'getBoundingClientRect', { configurable: true, value: () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, ...box }) }); };
+      rect(bar, { left: 12, top: 8, bottom: 52 });
+      /** The field moved to begin at `left`; what the plate's room is after `change`. */
+      const after = async (left: number, change: () => void): Promise<string> => {
+        rect(search, { left, top: 8, width: 140 });
+        change();
+        await Promise.resolve();
+        return bar.style.maxWidth;
+      };
+      // A board laid out with no card and no pair changes nothing of the stage's own: only the event says so.
+      expect(await after(500, () => { document.dispatchEvent(new Event(PANEL_LAYOUT_EVENT)); })).toBe('476px');
+      expect(await after(400, () => { stage.dataset['card'] = 'open'; })).toBe('376px');
+      expect(await after(300, () => { stage.dataset['pair'] = 'atlas'; })).toBe('276px');
+      expect(await after(250, () => { page.env.bus.emit('pack:status', { name: 'interface', state: 'ready', detail: null }); })).toBe('226px');
+      const sized = observers.filter((observer) => observer.targets.includes(stage));
+      expect(sized.length).toBeGreaterThan(0);
+      expect(await after(350, () => { for (const observer of sized) observer.fire(); })).toBe('326px');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('Settings has the Nameplate row; Customize unfolds the plate, Change name and the eleven colours, and folds them again', async () => {
@@ -336,17 +375,20 @@ describe('the objective chip', () => {
     expect([pseudo.chip()!.querySelector('.chip-count')!.textContent, pseudo.chip()!.querySelector('.chip-text')!.textContent]).toEqual(['0 / 1', english.chip()!.querySelector('.chip-text')!.textContent]);
   });
 
-  it('the page offers the nameplate and the chip to the layout check in three states', async () => {
+  it('the page offers the nameplate and the chip to the layout check in four states', async () => {
     const page = await bootPage();
     const hud = page.registry.screens().find((screen) => screen.id === 'hud')!;
-    expect(hud.fixtures.map((fixture) => fixture.id)).toEqual(['hud-objective', 'hud-charter', 'hud-suggestion']);
+    expect(hud.fixtures.map((fixture) => fixture.id)).toEqual(['hud-objective', 'hud-charter', 'hud-charter-card', 'hud-suggestion']);
     const ctx = { bus: page.env.bus, sizeClass: () => 'compact' as const, inputMode: () => 'touch' as const };
     // A short ordinary name, then the longest the game keeps (24 characters).
     hud.fixtures[0]!.setup(ctx);
     expect([document.querySelector('.hud .nameplate')!.textContent, document.querySelector<HTMLElement>('.hud [data-chip]')!.dataset.chip]).toEqual(['✪ Dakk — Cadet', 'objective']);
     hud.fixtures[1]!.setup(ctx);
     expect([document.querySelector('.hud .nameplate')!.textContent, document.querySelector('.hud .chip-more')!.textContent]).toEqual(['✪ Wwwwwwww Mmmmmmmm Wwwwww — Cadet', '+2']);
+    // The same chip for the state the layout check opens a card over.
     hud.fixtures[2]!.setup(ctx);
+    expect([document.querySelector('.hud .chip-more')!.textContent, document.querySelector<HTMLElement>('.hud [data-chip]')!.dataset.chip]).toEqual(['+2', 'objective']);
+    hud.fixtures[3]!.setup(ctx);
     expect(document.querySelector<HTMLElement>('.hud [data-chip]')!.dataset.chip).toBe('suggestion');
     expect(page.registry.screens().find((screen) => screen.id === 'settings')!.fixtures.map((fixture) => fixture.id)).toContain('settings-nameplate');
   });

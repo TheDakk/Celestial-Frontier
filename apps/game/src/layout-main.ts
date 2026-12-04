@@ -105,27 +105,40 @@ async function show(): Promise<readonly string[]> {
     };
   } else if (staged !== undefined) {
     staged.setup(ctx);
-  } else if (fixture === 'map-card') {
+  } else if (fixture !== 'map' && fixture !== 'map-card') {
+    throw new Error(`no such fixture: ${fixture}`);
+  }
+  /** The chip's state with a card over it: the chip is drawn, and then a world's card is opened. */
+  const chipCarded = fixture === 'hud-charter-card';
+  if (fixture === 'map-card' || chipCarded) {
     // By the keyboard, as a player may: the arrows walk the worlds to Earth, Enter opens its card.
     const map = host.querySelector<HTMLElement>('canvas.map')!;
     map.focus();
     const held = (): string => host.querySelector('.map-focus span')?.textContent ?? '';
     for (let i = 0; i < 40 && held() !== 'Earth'; i++) { press(map, 'ArrowRight'); await frames(1); }
     press(map, 'Enter');
-  } else if (fixture !== 'map') {
-    throw new Error(`no such fixture: ${fixture}`);
   }
 
   // The state asked for is the state measured: an empty screen must never pass for a full one.
   await frames(2);
   const shown = (selector: string): boolean => host.querySelector<HTMLElement>(selector)?.checkVisibility() === true;
+  if (chipCarded) {
+    // Opening the card stores a survey, and the stored expedition is in training: the state is set again over it.
+    for (let i = 0; i < 60 && !shown('.stage .card [data-sel="title"]'); i++) await frames(1);
+    await frames(4);
+    staged!.setup(ctx);
+    await frames(2);
+  }
   if (screen !== undefined && !shown(`#panel-${screen.id} .panel-body > *`)) throw new Error(`the panel of ${fixture} did not open`);
   // A state of the card with a board shows the card, or the board alone where the card yields to it.
   const yielded = carded && shell.panels.openId() !== null && !shown('.stage .card');
   if (yielded && !shown(`#panel-${shell.panels.openId()} .panel-body > *`)) throw new Error(`the board of ${fixture} did not open`);
-  if ((fixture === 'map-card' || carded) && !yielded && !shown('.stage .card [data-sel="title"]')) throw new Error('no survey card opened');
+  if ((fixture === 'map-card' || chipCarded || carded) && !yielded && !shown('.stage .card [data-sel="title"]')) throw new Error('no survey card opened');
+  if (chipCarded && host.querySelector('.hud .hud-chip') === null) throw new Error(`the state of ${fixture} has no chip`);
   if (carded && !yielded && !shown('.stage .card [data-act="land"]')) throw new Error(`the card of ${fixture} is not a world's`);
   if (staged !== undefined && !carded && !shown('.hud .nameplate, .hud .hud-chip')) throw new Error(`the state of ${fixture} is not drawn`);
+  // A plate squeezed to nothing is no box at all: it must never pass for a plate cut with an ellipsis.
+  if (staged !== undefined && !carded && (host.querySelector('.hud .nameplate')?.getBoundingClientRect().width ?? 0) <= 1) throw new Error(`the plate of ${fixture} is cut to nothing`);
   if (!shown('canvas.map') || !shown('.map-captions canvas')) throw new Error('the map and its words are not drawn');
   if ((params.get('save') ?? 'ok') !== 'ok' && !shown('.notices .notice')) throw new Error('the held save shows no notice');
 

@@ -15,9 +15,10 @@
 
    Here: the plate stands in the bar after the title, and the search field ends it: its room is measured, and a
    name too long for it is cut with an ellipsis. On a compact view, and where the card and the Atlas stand together,
-   the bar has no room for the title as well, so the title is not shown there, as the legacy bar shows none. The
-   chip stands under the bar at the left and is not shown while something lies over that corner: the survey card or
-   a sheet on a compact view, a standing notice on any view.
+   the bar has no room for the title as well, so the title is not shown there, as the legacy bar shows none; there
+   the bar is one row at every width, the plate at most 58% of it. The chip stands under the bar at the left and is
+   not shown while something lies over that corner: the survey card or a sheet on a compact view, a standing notice
+   on a compact or a medium one.
 
    Ported from the painted port's `app-chrome.ts` (the player chip and the objective chip of its status row). Not
    carried: its health bar, Prime chip, trail, context line and hint, each another task's.
@@ -54,6 +55,8 @@ export function chipOf(state: SaveStateV2, activePlayMs: number, stalled: boolea
 const SHORT_NAME = 'Dakk';
 const LONGEST_NAME = 'Wwwwwwww Mmmmmmmm Wwwwww';
 /** The room kept between the plate and what stands beside it, and the least width of a title that is shown. */
+/** The state the layout check draws with a world's card open: the chip and the card on one view. */
+const HUD_WITH_CARD = 'hud-charter-card';
 const PLATE_GAP = 12;
 const TITLE_SHOWN = 8;
 
@@ -75,6 +78,8 @@ export function hudScreen(ports: HudPorts): ScreenDef {
     fixtures: [
       state('hud-objective', SHORT_NAME, () => {}),
       state('hud-charter', LONGEST_NAME, (live) => { live.chacc = ['st-land', 'st-mercury', 'st-mine']; }),
+      // The same, with the survey card of a world opened over it (the layout check opens the card).
+      state(HUD_WITH_CARD, LONGEST_NAME, (live) => { live.chacc = ['st-land', 'st-mercury', 'st-mine']; }),
       state('hud-suggestion', LONGEST_NAME, (live) => { live.ascCh = Number.MAX_SAFE_INTEGER; }),
     ],
     mount(root, ctx) {
@@ -93,8 +98,8 @@ export function hudScreen(ports: HudPorts): ScreenDef {
         bar.style.maxWidth = '';
         const search = root.querySelector<HTMLElement>('.search')?.getBoundingClientRect();
         const mine = bar.getBoundingClientRect();
-        // The field ends the plate only while both stand on one row.
-        if (search !== undefined && search.width > 0 && search.top < mine.bottom && search.left > mine.left) bar.style.maxWidth = `${Math.max(0, search.left - mine.left - PLATE_GAP)}px`;
+        // The field, on the bar's one row, ends the plate.
+        if (search !== undefined && search.width > 0 && search.left > mine.left) bar.style.maxWidth = `${Math.max(0, search.left - mine.left - PLATE_GAP)}px`;
       };
       let shown: ObjectiveChip | null = null;
       const draw = (): void => {
