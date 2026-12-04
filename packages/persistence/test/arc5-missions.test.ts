@@ -42,6 +42,8 @@ const STATE: Arc5MissionsStateV1 = {
 const stored = (state: Arc5MissionsStateV1, base: V5Extensions = {}): V5Extensions => applyV5ExtensionWrites(base, [arc5MissionsWriteV1(state)]).extensions;
 /** A record exactly as these bytes would sit in storage: canonical JSON, so only the fault named is at work. */
 const raw = (value: unknown, version = 1): V5Extensions => ({ player: { [ARC5_MISSIONS_NAMESPACE_V1]: { version, json: canonicalJson(value as never) } } });
+/** Bytes no writer here would make, set down as they are. */
+const rawText = (json: string): V5Extensions => ({ player: { [ARC5_MISSIONS_NAMESPACE_V1]: { version: 1, json } } });
 const body = (state: Arc5MissionsStateV1): Record<string, unknown> => ({ schema: ARC5_MISSIONS_SCHEMA_V1, active: state.active, log: state.log });
 const PROTECTED = { kind: 'protected', reason: 'corrupt' };
 
@@ -75,8 +77,11 @@ describe('the mission record', () => {
     expect(readArc5MissionsV1(raw(body({ ...STATE, active: [away(), second] })))).toMatchObject({ kind: 'loaded' });
 
     const faults: Record<string, V5Extensions> = {
-      'bad JSON': { player: { [ARC5_MISSIONS_NAMESPACE_V1]: { version: 1, json: '{"active":[' } } },
-      'bytes that are not the canonical ones': { player: { [ARC5_MISSIONS_NAMESPACE_V1]: { version: 1, json: ` ${canonicalJson(body(STATE) as never)}` } } },
+      'bad JSON': rawText('{"active":['),
+      'bytes that are not the canonical ones': rawText(` ${canonicalJson(body(STATE) as never)}`),
+      // JSON that parses and that no record can hold: a number past what a number is, and lists nested without end.
+      'a number beyond any number': rawText('{"active":[],"log":[],"schema":1e999}'),
+      'lists nested two hundred deep': rawText(`{"active":${'['.repeat(200)}${']'.repeat(200)},"log":[],"schema":"${ARC5_MISSIONS_SCHEMA_V1}"}`),
       'an unknown key in the record': raw({ ...body(STATE), extra: 1 }),
       'an unknown key in a mission': raw(body({ ...STATE, active: [{ ...away(), extra: 1 } as never] })),
       'an unknown key in a sealed result': raw(body({ ...STATE, active: [away({ sealed: { ...away().sealed, extra: 1 } as never })] })),
