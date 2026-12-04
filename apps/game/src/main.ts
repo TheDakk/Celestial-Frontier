@@ -21,14 +21,14 @@ const update = !import.meta.env.PROD ? null : (reload: () => void) => createUpda
   scope,
   reload,
 });
-startShell({ ...browserShellEnv(window, { bus, host, backend: openSaveBackend(), build: `${version} (${import.meta.env.MODE})` }), update }).catch((error: unknown) => {
-  host.textContent = 'Celestial Frontier could not start.';
-  throw error;
-});
-
 // Art packs load beside the game, never ahead of it: stand-ins draw until a pack is verified.
-void loadPacks(parseManifest(manifest), {
+const packs = loadPacks(parseManifest(manifest), {
   cache: cacheStoragePackCache(),
   sources: [localFolderSource(`${import.meta.env.BASE_URL}art-packs`)],
   status: (status) => bus.emit('pack:status', status),
+});
+const partsTexts = packs.then((report) => report.partsTexts, () => []);
+startShell({ ...browserShellEnv(window, { bus, host, backend: openSaveBackend(), build: `${version} (${import.meta.env.MODE})`, partsTexts }), update }).catch((error: unknown) => {
+  host.textContent = 'Celestial Frontier could not start.';
+  throw error;
 });

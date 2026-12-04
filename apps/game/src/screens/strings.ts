@@ -1,6 +1,8 @@
 import { WEATHER_WORD } from '@cf/domain-landing';
 import { RARITY_V17 } from '@cf/domain-speciestraits';
+import { STAT_NAMES } from '@cf/domain-combatcore';
 import { ATLAS_EMPTY, ATLAS_FILTERS, atlasEmptyLens } from '../atlas';
+import { CODEX_KINGDOM_CHIPS_V1, CODEX_RARITY_CHIPS_V1, COMPENDIUM_WORDS } from '../compendium';
 import { NAMEPLATE_WORDS } from '../explorer';
 import { UPDATE_WORDS } from '../offline';
 import { catalog, type StringCatalog } from '../ui';
@@ -92,3 +94,24 @@ export const MISSIONS_CATALOG: StringCatalog = catalog('missions', missionFixedW
 /** Every string of the nameplate and the objective chip that is the interface's own: the plate's words are the
  *  explorer's, the chip's goal and count the game's. */
 export const HUD_CATALOG: StringCatalog = catalog('hud', ['·']);
+
+/** Every string the Compendium shows that is the interface's own. A species' name, its notes, its class, the world
+ *  it came from and the lines composed with a count are the game's generated text: the screen marks them as data. */
+export const COMPENDIUM_CATALOG: StringCatalog = catalog('compendium', [...new Set([
+  COMPENDIUM_WORDS.title, 'Compendium species', 'Compendium filters',
+  COMPENDIUM_WORDS.empty.head, ...COMPENDIUM_WORDS.empty.how, COMPENDIUM_WORDS.empty.after,
+  ...CODEX_KINGDOM_CHIPS_V1.map(([, label]) => label), ...CODEX_RARITY_CHIPS_V1.map(([, label]) => label),
+  COMPENDIUM_WORDS.note, COMPENDIUM_WORDS.rarest, '·', 'hybrid',
+  COMPENDIUM_WORDS.unseen, COMPENDIUM_WORDS.scout, 'Healthy', 'Bruised', 'Injured', 'Critical',
+  ...RARITY_V17.map((rarity) => rarity.name),
+  // The specimen card.
+  ...STAT_NAMES, 'Power',
+  'HP in battle · Condition:', '—', 'wounded (', 'hurt) and fighting below its strength. Feed it flora it', 'loves to mend.',
+  'friendly duels are sport, but conquest leaves scars — a fallen wild champion is lost forever; a bred one crawls home Critical.',
+  '· Level', '· MAX', '— innate arts, always on (', 'of 3 awake)',
+  'XP', '— care and challenge feed it: first tastes, unions and new lineages · duels +8 · conquests +20 · guardians +60',
+  COMPENDIUM_WORDS.notes.key, COMPENDIUM_WORDS.notes.tip, COMPENDIUM_WORDS.extremophile,
+  'Size', 'Diet', 'Behavior', 'Habitat', 'Temperament', 'Senses', 'Reproduction', 'Lifespan', 'Metabolism', 'Glow', 'Generation',
+  // The way back to a species' world, and its notice.
+  COMPENDIUM_WORDS.travel.tip, COMPENDIUM_WORDS.travel.title, COMPENDIUM_WORDS.travel.returning, COMPENDIUM_WORDS.travel.where,
+])]);

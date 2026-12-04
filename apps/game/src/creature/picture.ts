@@ -1,15 +1,20 @@
-import { PIXEL_GLOW, PIXEL_OUTLINE, TIER_SIZE, fallbackKey } from '@cf/art-format';
+import { PIXEL_GLOW, PIXEL_OUTLINE, THEME_COLOURS, TIER_SIZE, colourTable, fallbackKey } from '@cf/art-format';
 import type { Catalogue, SizeTier } from '@cf/art-format';
-import { compose } from '@cf/art-compose';
+import { compose, showColours } from '@cf/art-compose';
 import type { PixelBuffer } from '@cf/art-compose';
-import { recipeFor } from '@cf/art-recipe';
+import { eyeHighlightOf, recipeFor } from '@cf/art-recipe';
 import type { Recipe } from '@cf/art-recipe';
 import type { GameEvents } from '../events';
 import { createByteCache } from './cache';
 
+/** A picture as it is shown: each pixel is a place in `colours` (0xRRGGBB), and 0 is transparent. */
+export interface ShownPicture { readonly w: number; readonly h: number; readonly pixels: Uint16Array; readonly colours: readonly number[] }
 export interface CreaturePicture {
   /** The picture in pixel values, shared with every other asker of it: never written to. */
   readonly buffer: PixelBuffer;
+  /** The same picture in its colours: the recipe's ramps on the catalogue's palette, tinted by the creature's theme
+   *  and lit along its rim where the recipe asks for it. A marked tile is shown in two fixed colours. */
+  readonly shown: ShownPicture;
   readonly gaps: readonly string[];
 }
 export interface CreaturePictures {
@@ -30,6 +35,36 @@ const FAILED = 'compose:failed';
 /** The mark's two solid blocks, one inside the other, about the middle of the canvas: sides in pixels. */
 const MARK_OUTER = 12;
 const MARK_INNER = 8;
+
+/** The two colours of a marked tile: its outer block and its inner one. */
+const MARK_COLOURS = Object.freeze({ outer: 0x4a5a7a, inner: 0xc7d8ff });
+
+/** A picture's pixels as places in the list of the colours it uses. */
+function shownAs(buffer: PixelBuffer, colourOf: (i: number) => number): ShownPicture {
+  const colours = [0];
+  const places = new Map<number, number>();
+  const pixels = new Uint16Array(buffer.pixels.length);
+  for (let i = 0; i < pixels.length; i++) {
+    if ((buffer.pixels[i] ?? 0) === 0) continue;
+    const colour = colourOf(i);
+    let place = places.get(colour);
+    if (place === undefined) {
+      place = colours.length;
+      colours.push(colour);
+      places.set(colour, place);
+    }
+    pixels[i] = place;
+  }
+  return { w: buffer.w, h: buffer.h, pixels, colours: Object.freeze(colours) };
+}
+/** A composed picture in its colours. */
+function shownComposed(buffer: PixelBuffer, recipe: Recipe, catalogue: Catalogue): ShownPicture {
+  const theme = recipe.theme === null ? undefined : THEME_COLOURS[recipe.theme];
+  const { table } = colourTable(catalogue.palette, { ...recipe.ramps, eyeHighlight: eyeHighlightOf(recipe, catalogue) }, theme);
+  const lit = showColours(buffer, table, { colour: theme ?? 0, percent: theme === undefined ? 0 : recipe.rim });
+  return shownAs(buffer, (i) => lit[i] ?? 0);
+}
+const shownMark = (buffer: PixelBuffer): ShownPicture => shownAs(buffer, (i) => (buffer.pixels[i] === PIXEL_GLOW ? MARK_COLOURS.inner : MARK_COLOURS.outer));
 
 /** A plain marked tile of the tier's size: a block of the outline value with a block of the glow value inside it. Not art: it says a picture is missing. */
 function markedTile(tier: SizeTier): PixelBuffer {
@@ -76,7 +111,11 @@ export function createCreaturePictures(
     }
     return picture;
   };
-  const made = (buffer: PixelBuffer, gaps: readonly string[]): CreaturePicture => ({ buffer, gaps: Object.freeze([...gaps]) });
+  const made = (buffer: PixelBuffer, shown: ShownPicture, gaps: readonly string[]): CreaturePicture => ({ buffer, shown, gaps: Object.freeze([...gaps]) });
+  const marked = (tier: SizeTier, gaps: readonly string[]): CreaturePicture => {
+    const tile = markedTile(tier);
+    return made(tile, shownMark(tile), gaps);
+  };
 
   return {
     picture(genome, lineage, pose) {
@@ -84,7 +123,7 @@ export function createCreaturePictures(
       try {
         recipe = recipeFor(genome, lineage, catalogue);
       } catch {
-        return noted(UNREADABLE, made(markedTile('medium'), [UNREADABLE]));
+        return noted(UNREADABLE, marked('medium', [UNREADABLE]));
       }
       // An identity is JSON, or `species:` and a key: neither holds the character that parts it from the pose.
       const cacheKey = `${recipe.identity}\u0000${pose}`;
@@ -93,12 +132,12 @@ export function createCreaturePictures(
       let picture: CreaturePicture;
       try {
         const composed = compose(recipe, pose, catalogue);
-        picture = made(composed.buffer, composed.gaps);
+        picture = made(composed.buffer, shownComposed(composed.buffer, recipe, catalogue), composed.gaps);
       } catch {
         const gap = hasStandIn(recipe, catalogue) ? FAILED : `${NO_STAND_IN}${fallbackKey(recipe.family, recipe.tier)}`;
-        picture = made(markedTile(recipe.tier), [...recipe.gaps, gap]);
+        picture = marked(recipe.tier, [...recipe.gaps, gap]);
       }
-      cache.put(cacheKey, picture, picture.buffer.pixels.byteLength);
+      cache.put(cacheKey, picture, picture.buffer.pixels.byteLength + picture.shown.pixels.byteLength);
       return noted(recipe.identity, picture);
     },
     gaps: () => new Map([...shownBy].map(([gap, creatures]) => [gap, creatures.size])),

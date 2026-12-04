@@ -1,0 +1,98 @@
+/* The specimen card of a Compendium page: its picture at rest, its name, where it comes from, the way back there,
+   its stats, its level and its wound, and its field notes.
+
+   LEGACY celestial-frontier.html, v1.8.9 (`showReveal` 15013-15166), in the card's own order:
+   - the picture, the name in its rarity's colour, and the line under it: the rarity's word, then the realm and the
+     world, or "Hybrid · generation N" (15028, 15040-15052);
+   - the five stat bars and Power (15108-15116), then what it stands with in a battle and its condition (15117-15123),
+     then for a beast its class, level, innate arts awake, the bar of its level and its experience (15126-15137);
+   - the Field notes fold, remembered with the survey card's folds (bit 4), with its digest: the species' notes and
+     the rows of its genome; the extremophile's line never folds (15054-15077, 15171-15179).
+   The way back to the world it was first catalogued on is the legacy list's own control (15258-15260, 15337-15347):
+   on the card here, since a row of this list is one control.
+
+   Not on this card yet, each another task's: the verbs (Breed, Feed, Duel, Scout, Code, Champion, Record) and the
+   rename mark (15040-15048, 15141-15157), the ability and the tastes (15124-15140), a flora's nourishment (15121),
+   the Lineage fold of a bred creature (15079-15094), the voice (15030), and the frame, glow and aura of its rarity
+   (15031-15038, 15095-15101). */
+import type { SaveStateV2 } from '@cf/persistence';
+import { COMPENDIUM_WORDS, cardOrigin, fieldNotes, fieldNotesDigest, statBars, type CompendiumPage, type CreatureProgression, type StatBar } from '../compendium';
+import { icon } from '../ui';
+import { el } from './dom';
+
+/** The bit of the save's folds the Field notes keep (LEGACY 15171). */
+export const FIELD_NOTES_FOLD = 4;
+
+export interface DetailFacts {
+  readonly page: CompendiumPage;
+  /** The creature's progress; null for a species that is no creature, or one with no class. */
+  readonly progression: CreatureProgression | null;
+  /** The wound's word and how much is hurt (0 for a whole one). */
+  readonly condition: Readonly<{ label: string; hurt: number }>;
+  readonly cardExpand: SaveStateV2['cardExpand'];
+  /** Paints the species at rest on a canvas of its own. */
+  readonly picture: () => HTMLCanvasElement;
+  /** The interface's own words in the page's locale, for a line composed with the world's name. */
+  readonly words: (source: string) => string;
+}
+
+const data = (text: string, cls: string | null = null): HTMLElement => el('span', { class: cls, 'data-l10n-skip': true }, text);
+const bar = (stat: StatBar): HTMLElement => {
+  const fill = el('i', {});
+  fill.style.width = `${stat.percent}%`;
+  fill.style.backgroundColor = stat.hue;
+  return el('div', { class: 'codex-stat', 'data-stat': stat.name },
+    el('span', { class: 'codex-stat-name' }, stat.name), el('span', { class: 'codex-bar', role: 'presentation' }, fill), data(String(stat.value), 'codex-stat-value'));
+};
+
+/** The card of one page. */
+export function specimenCard(facts: DetailFacts): HTMLElement {
+  const { page, progression, condition } = facts;
+  const stats = statBars(page);
+  const open = (facts.cardExpand & FIELD_NOTES_FOLD) !== 0;
+  const notes = fieldNotes(page.genome);
+  const name = el('h3', { class: 'codex-name', 'data-sel': 'codex-name', 'data-l10n-skip': true }, page.name);
+  if (page.rarity !== null) name.style.color = page.rarity.hex;
+  const rarity = page.rarity === null ? [] : [el('span', { class: 'codex-rarity' }, page.rarity.name), ' · '];
+  if (page.rarity !== null) (rarity[0] as HTMLElement).style.color = page.rarity.hex;
+
+  const travel = page.where === null || page.hybrid ? [] : [el('button', {
+    type: 'button', class: 'codex-travel', 'data-codex': 'travel', 'data-l10n-skip': true, 'aria-label': `${facts.words(COMPENDIUM_WORDS.travel.tip)} ${page.from}`, title: `${facts.words(COMPENDIUM_WORDS.travel.tip)} ${page.from}`,
+  }, page.from, icon('travel', { decorative: true }))];
+
+  const wounded = condition.hurt > 0;
+  const state = el('p', { class: 'codex-line', 'data-sel': 'codex-condition' },
+    data(String(stats.hp)), ' HP in battle · Condition: ', el('b', { 'data-condition': condition.label }, condition.label), ' — ',
+    ...(wounded
+      ? ['wounded (', data(`${Math.round(condition.hurt * 100)}%`), ' hurt) and fighting below its strength. Feed it flora it ', icon('heart', { decorative: true }), 'loves to mend.']
+      : ['friendly duels are sport, but conquest leaves scars — a fallen wild champion is lost forever; a bred one crawls home Critical.']));
+
+  const level = progression === null || page.kind !== 'Fauna' ? [] : [(() => {
+    const fill = el('i', {});
+    fill.style.width = `${progression.percent}%`;
+    return el('div', { class: 'codex-line codex-level', 'data-sel': 'codex-level' },
+      el('p', {}, data(progression.className, 'codex-class'), ' · Level ', data(String(progression.level)), ...(progression.max ? [' · MAX'] : []),
+        ' — innate arts, always on (', data(String(progression.awake)), ' of 3 awake)'),
+      el('span', { class: 'codex-bar codex-xp', role: 'presentation' }, fill),
+      el('p', { class: 'sub' }, 'XP ', data(String(progression.xp)), ' — care and challenge feed it: first tastes, unions and new lineages · duels +8 · conquests +20 · guardians +60'));
+  })()];
+
+  const fold = page.detail === '' && notes.length === 0 ? [] : [
+    el('button', { type: 'button', class: 'fold-head', 'data-codex': 'notes', 'aria-expanded': String(open), 'aria-controls': 'codex-notes', title: COMPENDIUM_WORDS.notes.tip },
+      icon(open ? 'fold-open' : 'fold-closed', { decorative: true }), el('span', { class: 'fold-key' }, COMPENDIUM_WORDS.notes.key), data(fieldNotesDigest(page), 'fold-digest')),
+    el('div', { class: 'fold-body', id: 'codex-notes', hidden: !open },
+      ...(page.detail === '' ? [] : [el('p', { class: 'codex-notes-text', 'data-l10n-skip': true }, page.detail)]),
+      ...notes.map(([key, value]) => el('div', { class: 'survey-row', 'data-note': key }, el('span', {}, key), ' ', data(value)))),
+  ];
+
+  return el('article', { class: 'codex-card', 'data-sel': 'codex-card', 'data-id': page.id, 'aria-labelledby': 'codex-card-name' },
+    el('div', { class: 'codex-portrait' }, facts.picture()),
+    Object.assign(name, { id: 'codex-card-name' }),
+    el('p', { class: 'codex-origin', 'data-sel': 'codex-origin' }, ...rarity, data(cardOrigin(page))),
+    ...travel,
+    el('div', { class: 'codex-stats', 'data-sel': 'codex-stats' }, ...stats.stats.map(bar), bar(stats.power)),
+    state,
+    ...level,
+    ...(page.genome['x'] ? [el('p', { class: 'codex-line codex-extremophile' }, COMPENDIUM_WORDS.extremophile)] : []),
+    ...fold);
+}

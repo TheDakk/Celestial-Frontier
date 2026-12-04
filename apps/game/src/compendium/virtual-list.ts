@@ -378,6 +378,8 @@ export class CompendiumVirtualList<T> {
       const positionDescription = document.createElement('span');
       positionDescription.id = `${this.positionDescriptionPrefix}-${index + 1}`;
       hideVisually(positionDescription);
+      // A line composed with two counts: data, like every other such line.
+      positionDescription.dataset.l10nSkip = '';
       positionDescription.textContent = `Item ${index + 1} of ${this.rows.length}`;
       element.setAttribute('aria-describedby', positionDescription.id);
       element.style.position = 'absolute';

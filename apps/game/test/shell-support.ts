@@ -56,6 +56,8 @@ export async function bootPage(options: {
   width?: number;
   height?: number;
   update?: (reload: () => void) => UpdateControl;
+  /** The parts packs the page loads its creature pictures from. */
+  parts?: readonly string[];
 } = {}): Promise<Page> {
   document.body.className = '';
   document.body.innerHTML = '<div id="app"></div>';
@@ -97,6 +99,7 @@ export async function bootPage(options: {
     reload: () => { page.reloads += 1; },
     search: options.search ?? '',
     build: 'test-build',
+    partsTexts: Promise.resolve(options.parts ?? []),
     update: options.update ?? null,
   };
   const shell = await startShell(env);

@@ -48,6 +48,14 @@ describe('the shell chrome', () => {
     expect([widths[0]!.className, document.getElementById('app')!.style.getPropertyValue('--dock-w')]).toEqual(['dock', '0px']);
     told[0]!(96);
     expect(document.getElementById('app')!.style.getPropertyValue('--dock-w')).toBe('96px');
+    // A dock along the foot gives its measured height too, however many rows its buttons take; a dock down the side gives none.
+    const dock = document.querySelector<HTMLElement>('.dock')!;
+    Object.defineProperty(dock, 'offsetHeight', { configurable: true, value: 112 });
+    told[0]!(300);
+    expect(document.getElementById('app')!.style.getPropertyValue('--dock-size')).toBe('112px');
+    dock.style.flexDirection = 'column';
+    told[0]!(96);
+    expect(document.getElementById('app')!.style.getPropertyValue('--dock-size')).toBe('');
     // Each panel is laid out by its own width.
     expect(widths.slice(1).map((el) => [el.id, el.dataset.panelW])).toEqual([['panel-settings', 'narrow'], ['panel-guide', 'narrow']]);
     panels.dispose();

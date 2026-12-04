@@ -10,6 +10,7 @@ import { devicePreferences } from './platform/preferences';
 import { UPDATE_WORDS, type UpdateControl } from './offline';
 import { REGISTRY } from './save';
 import { browserShellEnv, startShell } from './screens';
+import placeholderParts from '../../../packages/art-testparts/src/quadruped.txt?raw';
 import './shell.css';
 
 declare global {
@@ -63,7 +64,8 @@ async function show(): Promise<readonly string[]> {
   const bus = createBus<GameEvents>();
   const rows = new Map<string, string>();
   const shell = await startShell({
-    ...browserShellEnv(window, { bus, host, backend: await backendFor(params.get('save')), build: 'layout check' }),
+    // Creatures are drawn from the placeholder parts pack, so a picture has its real size in every state.
+    ...browserShellEnv(window, { bus, host, backend: await backendFor(params.get('save')), build: 'layout check', partsTexts: Promise.resolve([placeholderParts]) }),
     // The same on every run: nothing of the device, no motion, and no reload.
     preferences: devicePreferences({ getItem: (key) => rows.get(key) ?? null, setItem: (key, value) => { rows.set(key, value); } }),
     storage: undefined,

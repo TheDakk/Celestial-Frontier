@@ -2,6 +2,8 @@
    others. Everything of the browser arrives through `ShellEnv`, so the whole app runs the same under a test. */
 import type { SaveStateV2, StorageBackend } from '@cf/persistence';
 import { settleAtlasChangeV1, type AtlasChange } from '../atlas';
+import { CompendiumRevealQueueV1 } from '../compendium';
+import { PICTURE_BUDGET_BYTES, buildCatalogue, createCreaturePictures } from '../creature';
 import { settleExplorerNameV1 } from '../explorer';
 import type { Bus } from '../bus';
 import type { GameEvents, InputMode, PersistState, SizeClass } from '../events';
@@ -24,6 +26,8 @@ import {
   type PanelManager, type Toast,
 } from '../ui';
 import { mountChrome, type Chrome } from './chrome';
+import { compendiumScreen } from './compendium';
+import { REVEALS_A_NEW_PAGE, compendiumPictures, revealBlocked, watchNewPages } from './compendium-ports';
 import { hudScreen } from './hud';
 import { mapScreen } from './map';
 import { NOTICE_WORDS, mountNotices } from './notices';
@@ -67,6 +71,8 @@ export interface ShellEnv {
   /** The page's address query: it may name a locale. */
   search: string;
   build: string;
+  /** The verified text of each parts pack, once the packs have loaded: what creature pictures are drawn from. */
+  partsTexts: Promise<readonly string[]>;
   /** The offline and update control, given the reload it asks for; null where the page has no offline shell. */
   update: ((reload: () => void) => UpdateControl) | null;
 }
@@ -102,6 +108,17 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
   bus.on('creature:gap', ({ gap }) => {
     const kind = gap.split(':', 1)[0]!;
     creatureGaps.set(kind, (creatureGaps.get(kind) ?? new Set()).add(gap));
+  });
+  // Creature pictures: stand-ins until the parts packs have loaded, then drawn from them.
+  const picturesOf = (texts: readonly string[]) => {
+    const { catalogue } = buildCatalogue(texts);
+    return { catalogue, pictures: createCreaturePictures(catalogue, PICTURE_BUDGET_BYTES, (event) => { bus.emit('creature:gap', event); }) };
+  };
+  let creatures = picturesOf([]);
+  void env.partsTexts.then((texts) => {
+    if (texts.length === 0) return;
+    creatures = picturesOf(texts);
+    bus.emit('creature:catalogue', { packs: texts.length });
   });
   let started = false;
   let routeSaveWanted = false;
@@ -231,6 +248,20 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
     now: clocks.monotonicNow,
     close() { panels.close(); },
   }));
+  const compendium = compendiumPictures({
+    pictures: () => creatures.pictures, catalogue: () => creatures.catalogue, reducedMotion: () => motionReduced(live.motionMode, env.reducedMotion.matches()),
+    readOnly, live: () => live, door: loop, settled, wallNow: clocks.wallNow,
+  });
+  registry.registerScreen(compendiumScreen({
+    live: () => live, readOnly, toast, locale, picture: compendium.picture, seen: compendium.seen, sample: compendium.sample,
+    refuseReadOnly() { toast.show(READ_ONLY_WORDS.title, READ_ONLY_WORDS.text, true); },
+    foldsChanged() { bus.emit('settings:changed', { field: 'cardExpand' }); void loop.request('settings'); },
+    travel(place) { nav.travelToPlace(place); },
+    close() { panels.close(); },
+  }));
+  // A newly stored page is revealed as a card only where the switch says so; never over training or another modal.
+  const reveal = new CompendiumRevealQueueV1({ document: doc, blocked: () => revealBlocked(doc, live), art: compendium.art });
+  watchNewPages({ bus, live: () => live, reveal, enabled: REVEALS_A_NEW_PAGE });
   registry.registerScreen(settingsScreen({
     live: () => live,
     readOnly,

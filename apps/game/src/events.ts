@@ -34,6 +34,12 @@ export interface GameEvents {
   'atlas:add': { id: string };
   /** The Star Atlas was opened or closed. The legacy game's `atlas-open`. */
   'atlas:open': { open: boolean };
+  /** The Compendium was opened or closed by its dock button. The legacy game's `codex-open`. */
+  'compendium:open': { open: boolean };
+  /** A page's specimen card was opened: `id` is the page's. The legacy game's `specimen`. */
+  'compendium:specimen': { id: string };
+  /** The creature pictures were made again from the parts packs that loaded: `packs` is how many. */
+  'creature:catalogue': { packs: number };
   /** The objective chip was pressed. `opens` is null while it shows an objective: the chip is then the quest log's
    *  handle. While it shows a suggestion, `opens` names where the suggestion leads. */
   'guidance:quest-log': { opens: 'charters' | 'engineering' | 'atlas' | 'map' | null };

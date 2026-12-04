@@ -242,14 +242,23 @@ describe('Settings', () => {
     const facts = (): Record<string, string> => Object.fromEntries([...page.panel().querySelectorAll('[data-set="status"] .row')]
       .map((row) => [row.querySelector('.row-label')!.textContent!, [...row.querySelectorAll('.row-value')].map((v) => v.textContent).join(' ')]));
     expect(facts()).toMatchObject({ Build: 'test-build', Save: 'Stored on this device', 'Save revision': String(page.runtime.revision), 'Art packs': 'None listed', 'Interface art': 'Stand-in' });
-    // The Star Atlas's place in the dock and the Missions' each ask for an icon the stand-in sheet does not draw yet: Status counts both.
-    expect(facts()['Missing icons']).toBe('2');
+    // The Star Atlas's, the Compendium's and the Missions' places in the dock each ask for an icon the stand-in sheet does not draw yet: Status counts the three.
+    expect([facts()['Missing icons'], [...new Set(interfaceGaps.icons)].sort()]).toEqual(['3', ['atlas', 'compendium', 'missions']]);
     page.env.bus.emit('pack:status', { name: 'interface', state: 'refused', detail: 'wrong-hash' });
     expect(facts()['Art packs']).toBe('interface refused');
     const revision = page.runtime.revision;
     page.control('sound').click();
     await page.loop.flush();
     expect(facts()['Save revision']).toBe(String(revision + 1));
+  });
+
+  it('the page offers Status with ten kinds of missing creature art to the layout check', async () => {
+    const page = await bootPage();
+    const fixture = page.registry.screens().find((screen) => screen.id === 'settings')!.fixtures.find((state) => state.id === 'settings-gaps')!;
+    fixture.setup({ bus: page.env.bus, sizeClass: () => 'compact', inputMode: () => 'touch' });
+    page.openSettings();
+    const kinds = [...page.panel().querySelectorAll<HTMLElement>('[data-gap-kind]')].map((row) => [row.dataset.gapKind, row.textContent]);
+    expect([kinds.length, new Set(kinds.map(([kind]) => kind)).size, kinds.every(([, count]) => count === '1')]).toEqual([10, 10, true]);
   });
 
   it('Status lists the gaps in creature pictures by kind, each with the number of different gaps of that kind', async () => {

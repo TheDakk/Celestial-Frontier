@@ -58,7 +58,8 @@ pose rest
 const placeholder = () => buildCatalogue([testPartsText()]).catalogue;
 const mediumFauna = all.filter((g) => g.kingdom === 'fauna' && bodyOf(g).tier === 'medium' && bodyOf(g).family === 'quadruped');
 const plant = all.find((g) => g.kingdom === 'flora' && bodyOf(g).tier === 'medium')!;
-const MEDIUM_BYTES = TIER_SIZE.medium[0] * TIER_SIZE.medium[1];
+/** What the cache holds of a medium picture: a byte a pixel for its values, and two a pixel for it as it is shown. */
+const MEDIUM_BYTES = TIER_SIZE.medium[0] * TIER_SIZE.medium[1] * 3;
 
 describe('a creature picture', () => {
   it("the Civet's genome with the test species pack loaded composes with no gap; without it, one gap species:civet", () => {
@@ -169,6 +170,21 @@ describe('a creature picture', () => {
     expect(large.pixels.byteLength).toBe(TIER_SIZE.large[0] * TIER_SIZE.large[1]);
     expect(tight.picture(a, [], 'rest').buffer).toBe(heldA);
     expect(tight.bytesHeld()).toBe(MEDIUM_BYTES);
+  });
+
+  it('a picture is given in its colours too: every drawn pixel has one of the palette, a clear pixel none, and a marked tile its two', () => {
+    const pictures = createCreaturePictures(placeholder());
+    const [a] = mediumFauna as [Genome];
+    const { buffer, shown } = pictures.picture(a, [], 'rest');
+    expect([shown.w, shown.h, shown.pixels.length, shown.colours[0]]).toEqual([buffer.w, buffer.h, buffer.pixels.length, 0]);
+    // A pixel is clear in both or in neither; each drawn pixel names a colour of the list, and the list holds no colour twice.
+    expect([...shown.pixels].every((place, i) => (place === 0) === (buffer.pixels[i] === 0) && place < shown.colours.length)).toBe(true);
+    expect([shown.colours.length > 2, new Set(shown.colours).size]).toEqual([true, shown.colours.length]);
+    // The same picture is the same colours every time.
+    expect(createCreaturePictures(placeholder()).picture(a, [], 'rest').shown).toEqual(shown);
+    // With no pack at all a creature is the marked tile, in its two fixed colours.
+    const tile = createCreaturePictures(buildCatalogue([]).catalogue).picture(a, [], 'rest');
+    expect([tile.gaps.length > 0, tile.shown.colours]).toEqual([true, [0, 0x4a5a7a, 0xc7d8ff]]);
   });
 
   it('the same genome gives the same pixels on a second catalogue built from the same texts', () => {

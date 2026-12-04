@@ -1,0 +1,285 @@
+/* The Compendium: every species the expedition has catalogued, on its shelves, sifted by kind and by rarity, and
+   the specimen card of the one pressed.
+
+   LEGACY celestial-frontier.html, v1.8.9:
+   - the dock's button with its count, and `codex-open` said by each press of that button (15354-15359);
+   - an empty Compendium says how it fills (15223-15226);
+   - with a species held, after training: the kingdom chips and the rarity floor (`_codexTabs` 15436-15449), the note
+     with the rarest find (15237-15241), the heading (15242-15244), the words of an empty sifting (15245-15248), then
+     the shelves, each closed until pressed and laid open by a sifting, with its count and its hybrids
+     (15288-15306); the chips, the shelves opened and the sifting are the session's, never the save's (15308, 15323);
+   - a row (`spCard` 15250-15282) opens its card and says `specimen` (15349-15352, 15165); the card's page is then
+     seen (15020);
+   - the world a species came from is a way back to it: the Compendium closes, the ship goes, and the game says so
+     (15337-15347).
+   The legacy card stood over the page as a box of its own. Here it is part of the Compendium's sheet: beside the
+   list where the sheet is broad (a wide view), in place of the list, with a way back, where it is not.
+
+   Ported from the painted port's Compendium wiring in `main.ts` (`fillCodex`), over the list, chips and shelves of
+   `compendium/`. Not carried: its text search and Shelves chip (the legacy game has neither), its fixture rows and
+   its memory budgets. */
+import type { CodexEntry, SaveStateV2 } from '@cf/persistence';
+import { creatureCondition } from '../care';
+import {
+  COMPENDIUM_WORDS, CompendiumVirtualList, DEFAULT_CODEX_LIST_VIEW_V1, ROW_MODIFIERS, codexChipBarV1, codexChipPressV1, codexChipsFilteringV1, codexChipsShownV1,
+  codexEmptyNoteV1, codexEntryMatchesV1, codexHeadingV1, codexShelfLabelV1, codexShelfOfV1, compareCodexEntriesV1, compendiumPage, creatureProgression, rarestPage, rowOrigin,
+  shelveCodexRowsV1, woundOf, type CodexListItemV1, type CodexListViewV1, type CompendiumPage, type CompendiumReturnState,
+} from '../compendium';
+import { capturePanelRefillFocus, icon, localizeElement, mountScrollCue, translate, type LocaleId, type Toast } from '../ui';
+import { FIELD_NOTES_FOLD, specimenCard } from './compendium-detail';
+import { el } from './dom';
+import type { ScreenDef } from './registry';
+import { COMPENDIUM_CATALOG } from './strings';
+
+type CompendiumState = Pick<SaveStateV2, 'codex' | 'seenSp' | 'scoutId' | 'tutDone' | 'cardExpand'>;
+export interface CompendiumPorts {
+  live(): CompendiumState;
+  /** A canvas with the species painted on it at rest: the first frame of its resting loop. */
+  picture(genome: Readonly<Record<string, unknown>>): HTMLCanvasElement;
+  /** True while this page cannot store a change to the expedition. */
+  readOnly(): boolean;
+  refuseReadOnly(): void;
+  /** A page's card was opened: it is seen from now on. */
+  seen(id: string): void;
+  /** The save's fold bits were changed: ask for them to be stored. */
+  foldsChanged(): void;
+  /** Sends the ship to a place; what refuses the journey says so itself. */
+  travel(place: unknown): void;
+  /** Closes the Compendium. */
+  close(): void;
+  /** The rows the layout check draws as a filled Compendium. */
+  sample(): readonly [string, CodexEntry][];
+  toast: Toast;
+  locale: LocaleId;
+}
+
+type Row = Readonly<{ logicalId: string; sourceIndex: number; value: CompendiumPage }>;
+const FOCUS_KEYS = ['data-codex', 'data-ck', 'data-cr'] as const;
+const data = (text: string, cls: string | null = null): HTMLElement => el('span', { class: cls, 'data-l10n-skip': true }, text);
+
+export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
+  // The sifting, the shelves opened and the card shown are the session's (LEGACY 15308, 15323).
+  let view: CodexListViewV1 = DEFAULT_CODEX_LIST_VIEW_V1;
+  const openShelves = new Set<string>();
+  let selected: string | null = null;
+  /** The state a fixture of the layout check shows in place of the expedition's. */
+  let sample: CompendiumState | null = null;
+  const state = (): CompendiumState => sample ?? ports.live();
+  const fixture = (id: string, rows: () => readonly [string, CodexEntry][], pick: string | null): ScreenDef['fixtures'][number] => ({
+    id,
+    setup() {
+      const codex = rows();
+      sample = { codex: [...codex], seenSp: codex.slice(3).map(([key]) => key), scoutId: codex[1]?.[0] ?? null, tutDone: true, cardExpand: FIELD_NOTES_FOLD };
+      view = DEFAULT_CODEX_LIST_VIEW_V1;
+      openShelves.clear();
+      // A filled Compendium is drawn with every shelf open.
+      for (const [, entry] of codex) openShelves.add(codexShelfOfV1(entry));
+      selected = pick === null ? null : codex.find(([, entry]) => entry.name === pick)?.[0] ?? null;
+    },
+  });
+
+  return {
+    id: 'compendium',
+    dock: { icon: 'compendium', label: COMPENDIUM_WORDS.title, count: () => state().codex.length, pressed(open, ctx) { ctx.bus.emit('compendium:open', { open }); } },
+    fixtures: [fixture('compendium-empty', () => [], null), fixture('compendium-nineteen', ports.sample, null), fixture('compendium-detail-civet', ports.sample, 'Civet')],
+    title: () => el('h2', {}, translate(COMPENDIUM_CATALOG, ports.locale, COMPENDIUM_WORDS.title)),
+    mount(root, ctx) {
+      let live = true;
+      const head = el('div', { class: 'codex-head' });
+      const scroller = el('div', { class: 'codex-rows', role: 'group', 'aria-label': translate(COMPENDIUM_CATALOG, ports.locale, 'Compendium species') });
+      const listPane = el('div', { class: 'codex-list' }, head, scroller);
+      const cardPane = el('div', { class: 'codex-detail' });
+      const frame = el('div', { class: 'codex', 'data-view': 'list' }, listPane, cardPane);
+      root.append(frame);
+      // The page says the Compendium is open: on a wide view its sheet is broader than the others.
+      const body = root.ownerDocument.body;
+      body.classList.add('codex-open');
+      let list: CompendiumVirtualList<CompendiumPage | null> | null = null;
+      // The sheet changed its width class, so its panes changed their size with nothing in them changing: the rows
+      // in view and the cues at the panes' feet are judged again.
+      const panes = [scroller, listPane, cardPane];
+      const stopCues = panes.map(mountScrollCue);
+      const win = root.ownerDocument.defaultView!;
+      const resized = new win.MutationObserver(() => {
+        list?.refreshWindow();
+        for (const pane of panes) pane.dispatchEvent(new win.Event('scroll'));
+      });
+      const sheet = root.closest('.panel');
+      if (sheet !== null) resized.observe(sheet, { attributes: true, attributeFilter: ['data-panel-w'] });
+      /** Where the list stood when a card took its place: it stands there again on the way back. */
+      let returnTo: CompendiumReturnState | null = null;
+      const words = (source: string): string => translate(COMPENDIUM_CATALOG, ports.locale, source);
+      const pages = (): CompendiumPage[] => state().codex.map(([, entry]) => compendiumPage(entry));
+
+      const rowOf = (page: CompendiumPage): HTMLButtonElement => {
+        const now = state();
+        const wound = creatureCondition(woundOf(page.genome));
+        const sub = [page.biome, page.role].filter(Boolean).join(' · ');
+        const origin = el('span', { class: 'codex-row-origin' });
+        if (page.rarity !== null) {
+          const rarity = el('span', { class: 'codex-rarity' }, page.rarity.name);
+          rarity.style.color = page.rarity.hex;
+          origin.append(rarity, ' · ');
+        }
+        // A species' kind is the game's own word; the world it came from follows it.
+        origin.append(data(page.hybrid ? rowOrigin(page) : `${rowOrigin(page)} · ${page.from}`));
+        const picture = ports.picture(page.genome);
+        picture.classList.add('codex-thumb');
+        return el('button', { type: 'button', class: 'codex-row', 'data-codex': 'page', 'data-id': page.id, 'aria-current': selected === page.id ? 'true' : null },
+          picture,
+          el('span', { class: 'codex-row-words' },
+            el('span', { class: 'codex-row-name' }, ...(page.icon === null ? [] : [icon(page.icon, { decorative: true })]), data(page.name),
+              ...(now.seenSp.includes(page.id) ? [] : [el('span', { class: 'codex-new', title: COMPENDIUM_WORDS.unseen, role: 'img', 'aria-label': COMPENDIUM_WORDS.unseen })]),
+              ...(now.scoutId === page.id ? [el('span', { class: 'codex-scout' }, COMPENDIUM_WORDS.scout)] : []),
+              ...(wound.h > 0 ? [el('span', { class: 'codex-wound', 'data-condition': wound.label }, wound.label)] : [])),
+            data(page.diet === null ? page.desc : `${page.desc} · ${page.diet}`, 'codex-row-line'),
+            ...(sub === '' ? [] : [data(sub, 'codex-row-sub')]),
+            ...(page.mods.length === 0 ? [] : [el('span', { class: 'codex-mods', 'data-l10n-skip': true }, ...page.mods.slice(0, ROW_MODIFIERS).map((mod) => el('em', {}, mod)))]),
+            origin));
+      };
+      const shelfOf = (header: Extract<CodexListItemV1<Row>, { type: 'shelf' }>['header']): HTMLButtonElement => {
+        const label = codexShelfLabelV1(header.shelf);
+        return el('button', { type: 'button', class: 'codex-shelf', 'data-codex': 'shelf', 'data-shelf': header.shelf, 'aria-expanded': String(header.open) },
+          icon(header.open ? 'fold-open' : 'fold-closed', { decorative: true }),
+          ...(label.icon === null ? [] : [icon(label.icon, { decorative: true })]),
+          data(label.text, 'codex-shelf-name'),
+          el('span', { class: 'codex-shelf-count' }, data(String(header.count)), ...(header.hybrids > 0 ? [' · ', data(String(header.hybrids)), ' hybrid'] : [])));
+      };
+
+      function drawList(keep: CompendiumReturnState | null): void {
+        const now = state();
+        const all = pages();
+        list?.dispose();
+        list = null;
+        if (all.length === 0) {
+          const { head: empty, how, after } = COMPENDIUM_WORDS.empty;
+          head.replaceChildren(el('div', { class: 'codex-empty', 'data-sel': 'codex-empty' },
+            el('p', {}, empty),
+            el('p', {}, `${how[0]} `, icon('paw', { decorative: true }), el('b', {}, how[1]), ` ${how[2]} `, icon('flora', { decorative: true }), el('b', {}, how[3]), ` ${how[4]}`),
+            el('p', {}, after)));
+          scroller.replaceChildren();
+          scroller.hidden = true;
+          localizeElement(head, COMPENDIUM_CATALOG, ports.locale);
+          return;
+        }
+        scroller.hidden = false;
+        const shown = all.filter((page) => codexEntryMatchesV1(page, view)).sort(compareCodexEntriesV1);
+        const rarest = rarestPage(all);
+        const rarestLine = rarest === null || rarest.rarity === null ? [] : [el('span', { class: 'codex-rarest' }, COMPENDIUM_WORDS.rarest, ' ', data(`${rarest.rarity.name} ${rarest.name}`))];
+        if (rarestLine[0] !== undefined && rarest?.rarity != null) rarestLine[0].style.color = rarest.rarity.hex;
+        const none = codexEmptyNoteV1(view, shown.length);
+        head.replaceChildren(
+          ...(codexChipsShownV1({ tutDone: now.tutDone, species: all.length }) ? [codexChipBarV1(view)] : []),
+          el('p', { class: 'sub codex-note' }, COMPENDIUM_WORDS.note, ' ', ...rarestLine),
+          el('p', { class: 'codex-heading', 'data-sel': 'codex-heading', 'data-l10n-skip': true }, codexHeadingV1(view, { shown: shown.length, total: all.length, hybrids: all.filter((page) => page.hybrid).length })),
+          ...(none === null ? [] : [el('p', { class: 'codex-empty', 'data-sel': 'codex-none', 'data-l10n-skip': true }, none)]));
+        localizeElement(head, COMPENDIUM_CATALOG, ports.locale);
+        const items = shelveCodexRowsV1(shown.map((value, sourceIndex): Row => ({ logicalId: value.id, sourceIndex, value })), openShelves, codexChipsFilteringV1(view));
+        list = new CompendiumVirtualList<CompendiumPage | null>({
+          scroller,
+          rows: items.map((item, sourceIndex) => (item.type === 'shelf'
+            ? { logicalId: `shelf:${item.header.shelf}`, sourceIndex, value: null }
+            : { logicalId: item.row.logicalId, sourceIndex, value: item.row.value })),
+          mountRow(row) {
+            const item = items[row.sourceIndex]!;
+            const element = item.type === 'shelf' ? shelfOf(item.header) : rowOf(item.row.value);
+            localizeElement(element, COMPENDIUM_CATALOG, ports.locale);
+            return { element };
+          },
+        });
+        if (keep !== null) list.restoreState(keep);
+      }
+
+      function drawCard(): void {
+        const entry = selected === null ? undefined : state().codex.find(([id]) => id === selected)?.[1];
+        frame.dataset.view = entry === undefined ? 'list' : 'detail';
+        if (entry === undefined) { selected = null; cardPane.replaceChildren(); return; }
+        const page = compendiumPage(entry);
+        const wound = creatureCondition(woundOf(page.genome));
+        const back = el('button', { type: 'button', class: 'codex-back', 'data-codex': 'back' }, icon('back', { decorative: true }), el('span', {}, COMPENDIUM_WORDS.title));
+        cardPane.replaceChildren(back, specimenCard({
+          page, progression: creatureProgression(page.genome), condition: { label: wound.label, hurt: wound.h },
+          cardExpand: state().cardExpand, picture: () => ports.picture(page.genome), words,
+        }));
+        localizeElement(cardPane, COMPENDIUM_CATALOG, ports.locale);
+      }
+      const redraw = (): void => {
+        if (!live) return;
+        const restoreFocus = capturePanelRefillFocus(root, FOCUS_KEYS);
+        drawList(list?.captureState() ?? null);
+        drawCard();
+        restoreFocus();
+      };
+
+      const show = (id: string): void => {
+        returnTo = list?.captureState() ?? null;
+        selected = id;
+        redraw();
+        ctx.bus.emit('compendium:specimen', { id });
+        ports.seen(id);
+        cardPane.querySelector<HTMLElement>('[data-codex="back"]')?.focus();
+      };
+      const backToList = (): void => {
+        const keep = returnTo;
+        selected = null;
+        returnTo = null;
+        drawCard();
+        drawList(keep);
+        if (keep === null || keep.focusedLogicalId === null) list?.focusFirst();
+      };
+      const onClick = (event: Event): void => {
+        const target = event.target instanceof Element ? event.target : null;
+        if (target === null) return;
+        const chip = target.closest<HTMLElement>('[data-ck], [data-cr]');
+        const sifted = chip === null ? null : codexChipPressV1(view, { ck: chip.dataset.ck, cr: chip.dataset.cr });
+        if (sifted !== null) { view = sifted; redraw(); return; }
+        const pressed = target.closest<HTMLElement>('[data-codex]');
+        const act = pressed?.dataset.codex;
+        if (act === 'shelf') {
+          const shelf = pressed!.dataset.shelf!;
+          if (openShelves.has(shelf)) openShelves.delete(shelf); else openShelves.add(shelf);
+          redraw();
+        } else if (act === 'page') show(pressed!.dataset.id!);
+        else if (act === 'back') backToList();
+        else if (act === 'notes') {
+          if (ports.readOnly()) { ports.refuseReadOnly(); return; }
+          ports.live().cardExpand ^= FIELD_NOTES_FOLD;
+          ports.foldsChanged();
+          redraw();
+        } else if (act === 'travel') {
+          const page = selected === null ? undefined : pages().find((one) => one.id === selected);
+          if (page === undefined || page.where === null) return;
+          // The Compendium closes, the ship is sent, and the game says where (LEGACY 15341-15345), in that order.
+          ports.close();
+          ports.travel(page.where);
+          ports.toast.show(words(COMPENDIUM_WORDS.travel.title), `${words(COMPENDIUM_WORDS.travel.returning)} ${page.from} ${words(COMPENDIUM_WORDS.travel.where)} ${page.name}.`);
+        }
+      };
+      // Escape leaves the card first, where the card stands in place of the list; the sheet closes on the next.
+      const onKey = (event: KeyboardEvent): void => {
+        if (event.key !== 'Escape' || selected === null || root.closest('[data-panel-w="narrow"]') === null) return;
+        event.preventDefault();
+        event.stopPropagation();
+        backToList();
+      };
+      root.addEventListener('click', onClick);
+      root.addEventListener('keydown', onKey);
+      drawList(null);
+      drawCard();
+      // The Compendium shows what is stored: a species caught while it is open joins its shelf.
+      const stops = [ctx.bus.on('save:committed', redraw), ctx.bus.on('creature:catalogue', redraw)];
+      return () => {
+        live = false;
+        sample = null;
+        for (const stop of stopCues) stop();
+        resized.disconnect();
+        list?.dispose();
+        for (const stop of stops) stop();
+        root.removeEventListener('click', onClick);
+        root.removeEventListener('keydown', onKey);
+        body.classList.remove('codex-open');
+        frame.remove();
+      };
+    },
+  };
+}

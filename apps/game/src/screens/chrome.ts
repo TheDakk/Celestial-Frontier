@@ -29,8 +29,14 @@ export function mountChrome(root: HTMLElement, deps: {
   const toast = el('div', { class: 'toast' });
   root.replaceChildren(bar, stage, notices, dock, toast);
   const disposers: Array<() => void> = [];
-  // The dock's own width, measured: what stands beside the dock on a wide view starts where the dock ends.
-  const dockWidth = (width: number): void => { root.style.setProperty('--dock-w', `${width}px`); };
+  // The dock's own size, measured: what stands beside the dock on a wide view starts where the dock ends, and what
+  // stands over a dock along the foot starts where it begins, however many rows its buttons take.
+  const dockWidth = (width: number): void => {
+    root.style.setProperty('--dock-w', `${width}px`);
+    const along = root.ownerDocument.defaultView!.getComputedStyle(dock).flexDirection !== 'column';
+    if (along && dock.offsetHeight > 0) root.style.setProperty('--dock-size', `${dock.offsetHeight}px`);
+    else root.style.removeProperty('--dock-size');
+  };
   const dockWatch = deps.panelObserver(dockWidth);
   dockWatch.observe(dock);
   disposers.push(() => dockWatch.disconnect());

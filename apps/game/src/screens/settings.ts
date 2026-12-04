@@ -68,6 +68,8 @@ const BUILD_ID_SHOWN = 8;
 const buildWords = (build: string, id: string | null): string => (id === null ? build : `${build} · ${id.slice(0, BUILD_ID_SHOWN)}`);
 const PACK_WORDS = { ready: 'ready', standin: 'stand-in', refused: 'refused' } as const;
 const FOCUS_KEYS = ['data-set', 'data-value'] as const;
+/** Ten kinds of gap a creature picture can show: what the layout check fills Status with. */
+const GAP_KINDS = ['species', 'fallback', 'missing', 'attach', 'pose', 'scaffold', 'ramp', 'recipe', 'compose', 'frame'] as const;
 
 export function settingsScreen(ports: SettingsPorts): ScreenDef {
   let prepared: 'reset-confirm' | 'restore-confirm' | 'nameplate' | null = null;
@@ -79,6 +81,8 @@ export function settingsScreen(ports: SettingsPorts): ScreenDef {
       { id: 'settings', setup() { prepared = null; } },
       { id: 'settings-reset-confirm', setup() { prepared = 'reset-confirm'; } },
       { id: 'settings-restore-confirm', setup() { prepared = 'restore-confirm'; } },
+      // Status with missing creature art of ten kinds: its rows are laid out filled, not only empty.
+      { id: 'settings-gaps', setup(ctx) { prepared = null; for (const kind of GAP_KINDS) ctx.bus.emit('creature:gap', { key: kind, gap: `${kind}:placeholder` }); } },
       // The Nameplate rows unfolded with the name's editor open, every colour unlocked.
       { id: 'settings-nameplate', setup() { prepared = 'nameplate'; ports.live().stats = { ...ports.live().stats, bestRank: 9 }; } },
     ],
