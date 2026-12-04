@@ -104,6 +104,41 @@ describe('the mission record', () => {
       'a return that neither returned nor was recalled': raw(body({ ...STATE, log: [returned(30, { outcome: 'lost' as never })] })),
     };
     for (const [fault, extensions] of Object.entries(faults)) expect(readArc5MissionsV1(extensions), fault).toEqual(PROTECTED);
+
+    // The reader's upper limits. The control: a record with every value AT its limit loads, and reads back as written.
+    const kinds = (count: number): [string, number][] => Array.from({ length: count }, (_, i): [string, number] => [`ore-${i}`, 1]);
+    const atLimit: Arc5MissionsStateV1 = {
+      active: [away({ creatureId: 'c'.repeat(128), worldKey: 'k'.repeat(2_048), worldName: 'n'.repeat(128),
+        sealed: { materials: [['m'.repeat(64), 1_000], ...kinds(7)], stardust: 1_000, xp: 1_000, hurt: 0, loreIndex: null } })],
+      log: [returned(30, { missionId: 'i'.repeat(32), creatureId: 'c'.repeat(128), worldKey: 'k'.repeat(2_048), worldName: 'n'.repeat(128),
+        materials: kinds(8), memento: 'e'.repeat(2_100) })],
+    };
+    expect(readArc5MissionsV1(raw(body(atLimit)))).toEqual({ kind: 'loaded', state: atLimit });
+    const sealedWith = (over: Partial<CompanionMissionSealedV1>) => raw(body({ ...STATE, active: [away({ sealed: { ...away().sealed, ...over } })] }));
+    const awayWith = (over: Partial<Arc5MissionRecordV1>) => raw(body({ ...STATE, active: [away(over)] }));
+    const returnWith = (over: Partial<Arc5MissionLogRowV1>) => raw(body({ ...STATE, log: [returned(30, over)] }));
+    const over: Record<string, V5Extensions> = {
+      'a material count of 1,001': sealedWith({ materials: [['Fe', 1_001]] }),
+      'nine kinds of material': sealedWith({ materials: kinds(9) }),
+      'nine kinds of material in a return': returnWith({ materials: kinds(9) }),
+      'a material id of 65 characters': sealedWith({ materials: [['m'.repeat(65), 1]] }),
+      'sealed Stardust of 1,001': sealedWith({ stardust: 1_001 }),
+      'sealed experience of 1,001': sealedWith({ xp: 1_001 }),
+      'a control character in a world name': awayWith({ worldName: 'Ea\u0000rth' }),
+      'a control character in a return': returnWith({ worldName: 'Ea\u007frth' }),
+      'a world name of nothing': awayWith({ worldName: '' }),
+      'a world name of 129 characters': awayWith({ worldName: 'n'.repeat(129) }),
+      'a world key of 2,049 characters': awayWith({ worldKey: 'k'.repeat(2_049) }),
+      'a companion id of 129 characters': awayWith({ creatureId: 'c'.repeat(129) }),
+      'a return\'s world name of 129 characters': returnWith({ worldName: 'n'.repeat(129) }),
+      'a return\'s world key of 2,049 characters': returnWith({ worldKey: 'k'.repeat(2_049) }),
+      'a return\'s companion id of 129 characters': returnWith({ creatureId: 'c'.repeat(129) }),
+      'a return\'s mission id of 33 characters': returnWith({ missionId: 'i'.repeat(33) }),
+      'a memento of 2,101 characters': returnWith({ memento: 'e'.repeat(2_101) }),
+      // A list holding a mission id would pass for the id wherever it is only matched as text.
+      'a mission id that is a list': awayWith({ missionId: ['mission:41'] as never }),
+    };
+    for (const [fault, extensions] of Object.entries(over)) expect(readArc5MissionsV1(extensions), fault).toEqual(PROTECTED);
     expect(readArc5MissionsV1(null)).toEqual(PROTECTED);
     // The Chronicle's own limit is not the fault: 24 returns load.
     expect(readArc5MissionsV1(raw(body({ ...STATE, log: Array.from({ length: 24 }, (_, i) => returned(i + 1)) })))).toMatchObject({ kind: 'loaded' });
@@ -336,6 +371,8 @@ describe('the worlds a mission may go to', () => {
     expect(send({ type: 'forage' })).toBe('input-invalid');
     expect(send({ length: 'endless' })).toBe('input-invalid');
     expect(send({ activePlayMs: 1.5 })).toBe('input-invalid');
+    // A world key that is no text is a fault of the asking, not a world not yet landed on.
+    expect(send({ worldKey: 7 })).toBe('input-invalid');
     expect(send({ extensions: { ...worlds, player: { ...worlds.player, ...raw({ ...body(STATE), extra: 1 }).player } } })).toBe('missions-protected');
     expect(send({ extensions: stored({ active: [one, two], log: [] }, worlds) })).toBe('slots-full');
     expect(send({ creature: null })).toBe('creature-not-found');
