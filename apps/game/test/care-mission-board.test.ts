@@ -67,7 +67,7 @@ const ALL_OFFERS = ['prospect:short', 'prospect:standard', 'prospect:long', 'sur
 const each = (refusal: string | null): Record<string, string | null> => Object.fromEntries(ALL_OFFERS.map((offer) => [offer, refusal]));
 
 describe('the mission board, read from the stored save', () => {
-  it('the board of a new expedition: no slot in use, no world; each offer is refused with "Land on a world first — missions go only where you have been.", and Send says "Choose a companion, a mission and a world."', async () => {
+  it('the board of a new expedition: no slot in use, no world; each offer is refused with "Land on a world first — missions go only where you have been.", and Send says the same with a companion to send; with nobody to send it says "Choose a companion, a mission and a world."', async () => {
     // Nothing held, nothing landed on: an empty board, and nothing to choose.
     const empty = await carePage({ held: [] });
     const nothing = loaded(boardOf(empty, empty.runtime.extensions, 0));
@@ -81,9 +81,16 @@ describe('the mission board, read from the stored save', () => {
     expect(refusals(board, PLATYPUS)).toEqual(each('world-not-landed'));
     expect(board.send.offer).toMatchObject({ type: 'prospect', length: 'short', refusal: 'world-not-landed' });
     expect(missionSendReason(board.send.offer!.refusal!)).toBe('Land on a world first — missions go only where you have been.');
-    // What the painted port's screen said beside Send while a picker stood empty (its line 121).
-    expect(board.send.refusal).toBe('input-invalid');
-    expect(missionSendReason(board.send.refusal!)).toBe('Choose a companion, a mission and a world.');
+    // Beside Send it says the same (a named improvement, Dakk, 2026-12-04: the painted port's screen said "Choose a
+    // companion, a mission and a world." there, its line 121, with no world to choose).
+    expect(board.send.refusal).toBe('world-not-landed');
+    expect(missionSendReason(board.send.refusal!)).toBe('Land on a world first — missions go only where you have been.');
+    // With nobody to send, the painted port's line stays, world or no world.
+    expect(missionSendReason(nothing.send.refusal!)).toBe('Choose a companion, a mission and a world.');
+    const nobody = loaded(boardOf(empty, landedOn(empty.runtime.extensions, [[EARTH, 'Earth']]), 0));
+    expect([nobody.worlds.length, nobody.companions.length, nobody.send.refusal]).toEqual([1, 0, 'input-invalid']);
+    // With a world landed on, what is refused beside Send is the offer's own reason, as before: here, nothing.
+    expect(loaded(boardOf(page, landedOn(page.runtime.extensions, [[EARTH, 'Earth']]), 0)).send.refusal).toBeNull();
   });
 
   it('a companion, a world landed on and room in the slots: Send is offered, and the first of each is chosen', async () => {

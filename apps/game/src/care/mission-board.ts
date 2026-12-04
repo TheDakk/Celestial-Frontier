@@ -180,7 +180,10 @@ export function missionBoardV1(input: MissionBoardInput): MissionBoard | null {
 
   const companion = companions.find((row) => row.creatureId === pick.creatureId) ?? companions[0] ?? null;
   const offer = companion?.offers.find((row) => row.type === pick.type && row.length === pick.length) ?? null;
-  const refusal: Arc5MissionDispatchRefusalV1 | null = companion === null || world === null ? 'input-invalid'
+  // NAMED IMPROVEMENT (Dakk, 2026-12-04): with a companion to send and no world landed on, Send says to land on
+  // one; the painted port's screen said "Choose a companion, a mission and a world." with no world to choose.
+  const refusal: Arc5MissionDispatchRefusalV1 | null = companion === null ? 'input-invalid'
+    : world === null ? 'world-not-landed'
     : pick.type === 'prospect' && !world.hasDeposits ? 'world-has-no-deposits'
       : offer === null ? 'input-invalid' : offer.refusal;
 

@@ -381,9 +381,17 @@ describe('the Missions screen', () => {
     expect([page.slots(), page.options('companion'), page.options('world'), page.options('mission'), page.options('length')])
       .toEqual(['Field slots: 0 of 2 in use', [], [], ['Prospect', 'Survey'], ['Short', 'Standard', 'Long']]);
     expect([page.disclosure(), page.send().disabled, page.sendWhy(), page.chronicle()]).toEqual([null, true, 'Choose a companion, a mission and a world.', []]);
-    // A companion and no world: the disclosure names no world, and Send still asks for one.
+    // A companion and no world landed on: Send says to land on one (a named improvement; the painted port said "Choose…").
     const held = await missionsPage({ landed: [] });
-    expect([held.options('companion'), held.options('world'), held.send().disabled, held.sendWhy()]).toEqual([['Civet', 'Platypus'], [], true, 'Choose a companion, a mission and a world.']);
+    expect([held.options('companion'), held.options('world'), held.send().disabled, held.sendWhy(), held.send().title])
+      .toEqual([['Civet', 'Platypus'], [], true, 'Land on a world first — missions go only where you have been.', 'Land on a world first — missions go only where you have been.']);
     expect(held.disclosure()).toBe(SHORT_PROSPECT.replace('Earth’s', 'this world’s'));
+    const before = await held.receipts();
+    held.send().click();
+    await settled();
+    expect([await held.receipts(), held.rows()]).toEqual([before, []]);
+    // Nobody to send and a world landed on: the painted port's line, as before.
+    const nobody = await missionsPage({ held: [] });
+    expect([nobody.options('world'), nobody.send().disabled, nobody.sendWhy()]).toEqual([['Earth'], true, 'Choose a companion, a mission and a world.']);
   });
 });
