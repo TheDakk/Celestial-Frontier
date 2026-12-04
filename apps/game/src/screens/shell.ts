@@ -27,7 +27,7 @@ import {
 } from '../ui';
 import { mountChrome, type Chrome } from './chrome';
 import { compendiumScreen } from './compendium';
-import { REVEALS_A_NEW_PAGE, compendiumPictures, revealBlocked, watchNewPages } from './compendium-ports';
+import { REVEALS_A_NEW_PAGE, compendiumPictures, flashOnCatch, revealBlocked, watchNewPages } from './compendium-ports';
 import { hudScreen } from './hud';
 import { mapScreen } from './map';
 import { NOTICE_WORDS, mountNotices } from './notices';
@@ -262,6 +262,7 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
   // A newly stored page is revealed as a card only where the switch says so; never over training or another modal.
   const reveal = new CompendiumRevealQueueV1({ document: doc, blocked: () => revealBlocked(doc, live), art: compendium.art });
   watchNewPages({ bus, live: () => live, reveal, enabled: REVEALS_A_NEW_PAGE });
+  flashOnCatch({ bus, live: () => live, button: () => env.host.querySelector<HTMLElement>('.dock [data-screen="compendium"]'), later: (run, ms) => { view.setTimeout(run, ms); } });
   registry.registerScreen(settingsScreen({
     live: () => live,
     readOnly,

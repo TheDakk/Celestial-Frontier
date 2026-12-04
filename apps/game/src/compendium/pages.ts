@@ -10,8 +10,7 @@
    - the card's line under the name (15050-15052): the rarity's word, then "Hybrid · generation N" or the realm
      and the world;
    - the field notes (`speciesDetails` 14947-14966): nine rows for a beast, its size alone for anything else, then
-     its glow and its generation when it has them; the fold's digest is the size and the habitat, else the start
-     of the notes (15066-15070);
+     its glow and its generation when it has them; the fold's digest is the size and the habitat (15066-15069);
    - the five stats and Power (15108-15116): each bar is the stat against 110, Power the total against 420;
    - what an empty Compendium says (15223-15226) and the note above the list with the rarest find (15237-15241).
    Where the legacy game drew an emoji the page names an icon. No clock and no random value. */
@@ -52,6 +51,8 @@ export interface CompendiumPage {
 const KIND_ICON: Readonly<Record<string, IconName>> = Object.freeze({ Flora: 'flora', Fungi: 'fungi', Microbe: 'microbe', Fauna: 'paw' });
 /** How many modifiers a row shows (LEGACY 15265). */
 export const ROW_MODIFIERS = 4;
+/** The modifiers a row shows: the first four. */
+export const rowModifiers = (page: Pick<CompendiumPage, 'mods'>): readonly string[] => page.mods.slice(0, ROW_MODIFIERS);
 
 /** The page of a stored row. */
 export function compendiumPage(entry: CodexEntry): CompendiumPage {
@@ -92,12 +93,17 @@ export function fieldNotes(genome: Readonly<Record<string, unknown>>): readonly 
   if (g.gen) rows.push(['Generation', `Gen ${g.gen}${g.parents ? ' hybrid' : ''}`]);
   return Object.freeze(rows.filter((row): row is readonly [string, string] => Boolean(row[1])));
 }
-/** What a folded Field notes says of itself: the size and the habitat, else the first words of the notes, 60 at most. */
+/** What a folded Field notes says of itself: the size, and the habitat of a beast. The legacy game falls back to the
+ *  first 60 characters of the notes when it has neither (15070); every genome has a size, so that never runs and is
+ *  not carried. */
 export function fieldNotesDigest(page: CompendiumPage): string {
   const notes = fieldNotes(page.genome);
   const of = (key: string): string | undefined => notes.find((row) => row[0] === key)?.[1];
-  return [of('Size'), of('Habitat')].filter(Boolean).join(' · ') || (page.detail.split(/[.—]/)[0] ?? '').slice(0, 60);
+  return [of('Size'), of('Habitat')].filter(Boolean).join(' · ');
 }
+
+/** The colour of each condition's word (LEGACY 18888-18891). */
+export const CONDITION_HUES: Readonly<Record<string, string>> = Object.freeze({ Healthy: '#7fe6a0', Bruised: '#ffd96a', Injured: '#ff8a72', Critical: '#ff5a4a' });
 
 export interface StatBar { readonly name: string; readonly value: number; /** The width of its bar. */ readonly percent: number; readonly hue: string }
 const STAT_FULL = 110;
@@ -128,6 +134,8 @@ export const COMPENDIUM_WORDS = Object.freeze({
   rarest: 'Rarest:',
   unseen: 'Not yet viewed',
   scout: 'SCOUT',
+  specimen: 'Compendium specimen',
+  hybridSpecimen: 'Hybrid specimen',
   notes: Object.freeze({ key: 'Field notes', tip: 'The full field notes — anatomy, behavior, habitat and lineage' }),
   extremophile: '⟁ Extremophile — alive where nothing should survive',
   travel: Object.freeze({ tip: 'Travel to', title: 'Course Plotted', returning: 'Returning to', where: '— where you first catalogued' }),

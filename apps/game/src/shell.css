@@ -236,6 +236,8 @@ button.primary { border-color: var(--cf-color-accent-gold); color: var(--cf-colo
 [data-size-class="wide"] body.panel-open .stage[data-pair][data-card="open"] .search { right: calc(var(--safe-right) + 820px + var(--cf-space-3)); }
 
 /* The Star Atlas: its count in the dock, its views and lenses, its rows and its chart. */
+/* Lit for a moment when a catch stores a page. */
+.dock-button[data-flash="true"] { border-color: #7fe6a0; }
 .dock-count { padding: 0 var(--cf-space-1); border: 1px solid var(--cf-color-border); border-radius: var(--cf-radius-pill); font-size: var(--cf-type-caption); }
 .atlas-views, .atlas-filters, .atlas-head, .atlas-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cf-space-2); }
 .atlas-head { justify-content: space-between; margin: var(--cf-space-2) 0; }
@@ -338,7 +340,9 @@ select {
 .plates { display: inline-flex; flex-wrap: wrap; gap: var(--cf-space-1); justify-content: flex-end; }
 .plate { padding: 0; }
 .plate[aria-pressed="true"] { outline: 2px solid var(--cf-color-text); outline-offset: 1px; }
+/* A locked colour wears a lock, so it is told from an unlocked one without its shade. */
 .plate:disabled { opacity: 0.35; }
+.plate .icon { vertical-align: middle; }
 
 /* The Compendium. Its sheet does not scroll: the rows do, in a window of their own, and so does the card. On a wide
    view the sheet is broad enough for the list and the card side by side, and leaves the map the room the card and the
@@ -381,7 +385,9 @@ select {
 }
 .codex-row[aria-current="true"] { border-color: var(--cf-color-accent-teal); }
 .creature { display: block; flex: none; image-rendering: pixelated; }
-.codex-thumb { max-width: 64px; height: auto !important; aspect-ratio: auto; }
+/* Every row's picture stands in a column of one width, so the names begin on one line down the list. */
+.codex-thumb { width: 64px !important; height: 64px !important; object-fit: contain; }
+.codex-title { margin: 0 0 var(--cf-space-2); color: var(--cf-color-faint); font-size: var(--cf-type-caption); text-transform: uppercase; letter-spacing: 0.08em; }
 .codex-row-words { display: grid; gap: 2px; min-width: 0; flex: 1 1 auto; }
 .codex-row-name { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--cf-space-2); font-weight: 600; overflow-wrap: anywhere; }
 .codex-row-line, .codex-row-sub { color: var(--cf-color-muted); font-size: var(--cf-type-small); overflow-wrap: anywhere; }

@@ -23,7 +23,7 @@ export { CompendiumVirtualList } from './virtual-list';
 export type { CompendiumMountedRow, CompendiumReturnState, CompendiumVirtualListOptions, CompendiumVirtualRow, CompendiumWindowSnapshot } from './virtual-list';
 export { CompendiumRevealQueueV1, anotherModalOpen } from './reveal-queue';
 export type { CompendiumRevealOptionsV1, CompendiumRevealStateV1, RevealArtPortV1, RevealEntryV1, RevealPortraitRequestV1 } from './reveal-queue';
-export { COMPENDIUM_WORDS, ROW_MODIFIERS, cardOrigin, compendiumPage, fieldNotes, fieldNotesDigest, rarestPage, rowOrigin, statBars } from './pages';
+export { COMPENDIUM_WORDS, CONDITION_HUES, cardOrigin, compendiumPage, fieldNotes, fieldNotesDigest, rarestPage, rowModifiers, rowOrigin, statBars } from './pages';
 export type { CompendiumPage, StatBar } from './pages';
 export { creatureProgression, woundOf } from './progression';
 export type { CreatureProgression } from './progression';

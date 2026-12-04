@@ -21,8 +21,8 @@
 import type { CodexEntry, SaveStateV2 } from '@cf/persistence';
 import { creatureCondition } from '../care';
 import {
-  COMPENDIUM_WORDS, CompendiumVirtualList, DEFAULT_CODEX_LIST_VIEW_V1, ROW_MODIFIERS, codexChipBarV1, codexChipPressV1, codexChipsFilteringV1, codexChipsShownV1,
-  codexEmptyNoteV1, codexEntryMatchesV1, codexHeadingV1, codexShelfLabelV1, codexShelfOfV1, compareCodexEntriesV1, compendiumPage, creatureProgression, rarestPage, rowOrigin,
+  COMPENDIUM_WORDS, CONDITION_HUES, CompendiumVirtualList, DEFAULT_CODEX_LIST_VIEW_V1, codexChipBarV1, codexChipPressV1, codexChipsFilteringV1, codexChipsShownV1,
+  codexEmptyNoteV1, codexEntryMatchesV1, codexHeadingV1, codexShelfLabelV1, codexShelfOfV1, compareCodexEntriesV1, compendiumPage, creatureProgression, rarestPage, rowModifiers, rowOrigin,
   shelveCodexRowsV1, woundOf, type CodexListItemV1, type CodexListViewV1, type CompendiumPage, type CompendiumReturnState,
 } from '../compendium';
 import { capturePanelRefillFocus, icon, localizeElement, mountScrollCue, translate, type LocaleId, type Toast } from '../ui';
@@ -121,8 +121,9 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
           rarity.style.color = page.rarity.hex;
           origin.append(rarity, ' · ');
         }
-        // A species' kind is the game's own word; the world it came from follows it.
-        origin.append(data(page.hybrid ? rowOrigin(page) : `${rowOrigin(page)} · ${page.from}`));
+        // A species' kind is one of four fixed words; the world it came from is the game's own text.
+        if (page.hybrid) origin.append(data(rowOrigin(page)));
+        else origin.append(el('span', { class: 'codex-kind' }, rowOrigin(page)), ' · ', data(page.from));
         const picture = ports.picture(page.genome);
         picture.classList.add('codex-thumb');
         return el('button', { type: 'button', class: 'codex-row', 'data-codex': 'page', 'data-id': page.id, 'aria-current': selected === page.id ? 'true' : null },
@@ -131,18 +132,23 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
             el('span', { class: 'codex-row-name' }, ...(page.icon === null ? [] : [icon(page.icon, { decorative: true })]), data(page.name),
               ...(now.seenSp.includes(page.id) ? [] : [el('span', { class: 'codex-new', title: COMPENDIUM_WORDS.unseen, role: 'img', 'aria-label': COMPENDIUM_WORDS.unseen })]),
               ...(now.scoutId === page.id ? [el('span', { class: 'codex-scout' }, COMPENDIUM_WORDS.scout)] : []),
-              ...(wound.h > 0 ? [el('span', { class: 'codex-wound', 'data-condition': wound.label }, wound.label)] : [])),
+              ...(wound.h > 0 ? [woundWord(wound.label)] : [])),
             data(page.diet === null ? page.desc : `${page.desc} · ${page.diet}`, 'codex-row-line'),
             ...(sub === '' ? [] : [data(sub, 'codex-row-sub')]),
-            ...(page.mods.length === 0 ? [] : [el('span', { class: 'codex-mods', 'data-l10n-skip': true }, ...page.mods.slice(0, ROW_MODIFIERS).map((mod) => el('em', {}, mod)))]),
+            ...(page.mods.length === 0 ? [] : [el('span', { class: 'codex-mods', 'data-l10n-skip': true }, ...rowModifiers(page).map((mod) => el('em', {}, mod)))]),
             origin));
+      };
+      const woundWord = (label: string): HTMLElement => {
+        const word = el('span', { class: 'codex-wound', 'data-condition': label }, label);
+        word.style.color = CONDITION_HUES[label] ?? '';
+        return word;
       };
       const shelfOf = (header: Extract<CodexListItemV1<Row>, { type: 'shelf' }>['header']): HTMLButtonElement => {
         const label = codexShelfLabelV1(header.shelf);
         return el('button', { type: 'button', class: 'codex-shelf', 'data-codex': 'shelf', 'data-shelf': header.shelf, 'aria-expanded': String(header.open) },
           icon(header.open ? 'fold-open' : 'fold-closed', { decorative: true }),
           ...(label.icon === null ? [] : [icon(label.icon, { decorative: true })]),
-          data(label.text, 'codex-shelf-name'),
+          el('span', { class: 'codex-shelf-name' }, label.text),
           el('span', { class: 'codex-shelf-count' }, data(String(header.count)), ...(header.hybrids > 0 ? [' · ', data(String(header.hybrids)), ' hybrid'] : [])));
       };
 
@@ -249,7 +255,7 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
         } else if (act === 'travel') {
           const page = selected === null ? undefined : pages().find((one) => one.id === selected);
           if (page === undefined || page.where === null) return;
-          // The Compendium closes, the ship is sent, and the game says where (LEGACY 15341-15345), in that order.
+          // The Compendium closes, the ship is sent, and the game says where (LEGACY 15341-15345).
           ports.close();
           ports.travel(page.where);
           ports.toast.show(words(COMPENDIUM_WORDS.travel.title), `${words(COMPENDIUM_WORDS.travel.returning)} ${page.from} ${words(COMPENDIUM_WORDS.travel.where)} ${page.name}.`);

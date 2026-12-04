@@ -11,7 +11,8 @@
    - the plan of this milestone, written from the painted port (`compendiumRevealPages` of its `main.ts`), reveals
      every newly stored page after its commit. That is built here behind one switch, `REVEALS_A_NEW_PAGE`, which
      stands as the legacy game has it: off.
-   A reveal never stands over training or another modal (`revealBlocked`). */
+   A reveal never stands over training or another modal (`revealBlocked`). What a catch does show of the Compendium
+   is the dock button's flash (`flashOnCatch`). */
 import type { Catalogue } from '@cf/art-format';
 import { classifyRealm, describeSpecies, sapienceTier, type Genome } from '@cf/domain-genome';
 import { HOME_GAL_SEED, HOME_POS, SOL_POS, SOL_SEED } from '@cf/domain-worldconfig';
@@ -32,6 +33,44 @@ export const REVEALS_A_NEW_PAGE = false;
 /** Earth's seed (LEGACY 133) and the tier the cradle's species are held to (the Cradle Law, 14697-14699). */
 const EARTH_SEED = 133;
 const CRADLE_TIER = 2;
+
+/** How long the dock's button stays lit after a catch (LEGACY 15219). */
+export const DOCK_FLASH_MS = 450;
+
+/** The dock's Compendium button is lit for a moment when a catch stores a page (LEGACY `flashCodex` 15216-15220,
+ *  called by `discoverSpecies` 14928). A page stored any other way lights nothing: a Paragon's, stored by the survey
+ *  of its home world, has its own announcement (14904-14917). Returns the function that stops it. */
+export function flashOnCatch(deps: {
+  bus: Bus<GameEvents>;
+  live(): Pick<SaveStateV2, 'codex'>;
+  /** The dock's button, where the page has one. */
+  button(): HTMLElement | null;
+  /** Calls `run` once, `ms` from now. */
+  later(run: () => void, ms: number): void;
+}): () => void {
+  let pages = deps.live().codex.length;
+  /** The stored change now being told of added a page. */
+  let grew = false;
+  let lit = 0;
+  const stops = [
+    deps.bus.on('save:committed', () => {
+      const now = deps.live().codex.length;
+      grew = now > pages;
+      pages = now;
+    }),
+    deps.bus.on('outcome:committed', ({ kind }) => {
+      if (!grew || !kind.startsWith('capture.')) return;
+      grew = false;
+      const button = deps.button();
+      if (button === null) return;
+      const mine = ++lit;
+      button.dataset.flash = 'true';
+      // A second catch inside the moment keeps the light for its own moment.
+      deps.later(() => { if (mine === lit) delete button.dataset.flash; }, DOCK_FLASH_MS);
+    }),
+  ];
+  return () => { for (const stop of stops) stop(); };
+}
 
 /** A reveal waits while training runs or another modal owns the screen. */
 export function revealBlocked(doc: Document, state: Pick<SaveStateV2, 'tutDone'>): boolean {

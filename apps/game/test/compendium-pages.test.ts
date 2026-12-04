@@ -6,8 +6,9 @@ import { testPartsText } from '@cf/art-testparts';
 import { battleStats } from '@cf/domain-combatcore';
 import { describeSpecies, makeGenome, type Genome } from '@cf/domain-genome';
 import { idlePeriodMs } from '@cf/motion';
+import { FA_BEHAVIOR, FA_DIET, FA_HABITAT, FA_LIFE, FA_METAB, FA_REPRO, FA_SENSE, FA_SIZE, FA_TEMPER } from '@cf/domain-speciestraits';
 import {
-  COMPENDIUM_SEEN_RECEIPT_KIND_V1, cardOrigin, commitCompendiumSeenV1, compendiumPage, creatureProgression, fieldNotes, fieldNotesDigest, rarestPage, restingPreview, rowOrigin,
+  COMPENDIUM_SEEN_RECEIPT_KIND_V1, cardOrigin, commitCompendiumSeenV1, compendiumPage, creatureProgression, fieldNotes, fieldNotesDigest, rarestPage, restingPreview, rowModifiers, rowOrigin,
   settleCompendiumSeenV1, stageCompendiumSeenV1, statBars, woundOf,
 } from '../src/compendium';
 import { buildCatalogue } from '../src/creature';
@@ -53,7 +54,13 @@ describe('a Compendium page', () => {
     // A gene past the end of its table wraps, and one below it wraps from the end (the legacy `pick`).
     expect(fieldNotes({ ...beast, size: 6 })[0]).toEqual(fieldNotes({ ...beast, size: 0 })[0]);
     expect(fieldNotes({ ...beast, size: -1 })[0]).toEqual(fieldNotes({ ...beast, size: 5 })[0]);
-    // The fold says the size and the habitat; with neither, the first words of the notes, 60 at most (LEGACY 15066-15070).
+    // Each row reads its own gene from its own table: nine genes, nine different places.
+    const genes = { size: 1, diet: 2, behavior: 3, habitat: 4, temper: 5, sense: 6, repro: 7, life: 1, metab: 2 };
+    expect(fieldNotes({ ...beast, ...genes }).map(([, words]) => words)).toEqual([
+      FA_SIZE[1], FA_DIET[2], FA_BEHAVIOR[3], FA_HABITAT[4], FA_TEMPER[5], FA_SENSE[6], FA_REPRO[7], FA_LIFE[1], FA_METAB[2],
+    ]);
+    expect(FA_LIFE[1]).not.toBe(FA_METAB[1]);
+    // The fold says the size and the habitat of a beast, the size of anything else (LEGACY 15066-15069).
     const page = compendiumPage(civet());
     expect(fieldNotes(page.genome)[9]).toEqual(['Glow', 'Bioluminescent — it lights its own way']);
     expect(fieldNotesDigest(page)).toBe(`${fieldNotes(beast)[0]![1]} · ${fieldNotes(beast)[3]![1]}`);
@@ -69,6 +76,11 @@ describe('a Compendium page', () => {
     expect(bars.stats.map((stat) => stat.hue)).toEqual(['#7fe6a0', '#ff8a72', '#8fb4ff', '#ffd96a', '#c79fff']);
     expect([bars.power.name, bars.power.value, bars.power.percent, bars.power.hue, bars.hp]).toEqual(['Power', rolled.total, Math.min(100, Math.round(rolled.total / 420 * 100)), page.rarity!.hex, rolled.vit * 3]);
     expect(statBars(compendiumPage({ ...civet(), tier: null })).power.hue).toBe('#9fb6d6');
+    // A stat past 110 fills its bar and no more (LEGACY 15110: `Math.min(100, …)`): this far beast's Ferocity at the last level.
+    const strong = statBars(compendiumPage({ ...civet(), g: { ...makeGenome(45, 'fauna', 1), xp: 486 } as unknown as Record<string, unknown> }));
+    expect([strong.stats[1]!.value > 110, strong.stats[1]!.percent]).toEqual([true, 100]);
+    // A row shows four modifiers at most (LEGACY 15265).
+    expect([rowModifiers({ mods: ['a', 'b', 'c', 'd', 'e', 'f'] }), rowModifiers({ mods: ['a'] })]).toEqual([['a', 'b', 'c', 'd'], ['a']]);
   });
 
   it('the rarest find is the first page of the highest tier; none while nothing is graded above the lowest (LEGACY 15234)', () => {
@@ -148,5 +160,16 @@ describe('a page seen', () => {
       },
     }) as typeof at.runtime;
     expect(await commitCompendiumSeenV1({ runtime, state: at.durable(), id: page[0], codecNow: NOW })).toMatchObject({ kind: 'committed-convergence', mismatch: ['receipt-witness'] });
+    // And a state handed back that is not the state storage holds.
+    const other = await actionPage({ change: (state) => { state.codex = [page]; } });
+    const drifted = Object.create(other.runtime, {
+      commitAction: {
+        value: async (input: Parameters<typeof other.runtime.commitAction>[0]) => {
+          const answer = await other.runtime.commitAction(input);
+          return answer.kind === 'committed' ? { ...answer, state: { ...answer.state, essence: answer.state.essence + 1 } } : answer;
+        },
+      },
+    }) as typeof other.runtime;
+    expect(await commitCompendiumSeenV1({ runtime: drifted, state: other.durable(), id: page[0], codecNow: NOW })).toMatchObject({ kind: 'committed-convergence', mismatch: ['state-not-stored'] });
   });
 });

@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { battleStats } from '@cf/domain-combatcore';
 import { COMPENDIUM_CATALOG } from '../src/screens/strings';
 import { pseudoLocalize } from '../src/ui';
-import { EARTH_PLACE, READ_ONLY, held, paintedHash, shownStrings, withCompendium } from './screen-compendium-support';
+import { EARTH_PLACE, READ_ONLY, farBeast, held, paintedHash, shownStrings, withCompendium } from './screen-compendium-support';
 import { answerAnotherWitness, pretendLayout, pretendSize, settled } from './shell-support';
 import { paintedBy, recordCanvasPainting } from './support/fake-canvas';
 
@@ -66,6 +66,50 @@ describe('the specimen card', () => {
     expect(text(card, '[data-sel="codex-level"] p')).toBe(`${stats.cls} · Level 0 — innate arts, always on (1 of 3 awake)`);
     expect([card.querySelector<HTMLElement>('.codex-xp i')!.style.width, text(card, '[data-sel="codex-level"] .sub')])
       .toEqual(['2%', 'XP 0 — care and challenge feed it: first tastes, unions and new lineages · duels +8 · conquests +20 · guardians +60']);
+  });
+
+  it('the card is titled as the legacy card: "Compendium specimen", or "Hybrid specimen" for a bred creature (LEGACY 15021); Power and the condition wear their colours', async () => {
+    const hybrid = held('Platypus', { parents: [1, 2], gen: 2, hurt: 0.4 }, { where: { ...EARTH_PLACE } });
+    const page = await withCard('Civet', { codex: [civet(), hybrid] });
+    expect([text(page.card(), '[data-sel="codex-title"]'), page.card()!.firstElementChild!.getAttribute('data-sel')]).toEqual(['Compendium specimen', 'codex-title']);
+    // Power's word in the rarity's colour (LEGACY 15114); Healthy green, Injured orange (18888-18890).
+    expect([page.card()!.querySelector<HTMLElement>('[data-stat="Power"] .codex-stat-name')!.style.color, page.card()!.querySelector<HTMLElement>('[data-condition]')!.style.color]).toEqual(['rgb(53, 201, 181)', 'rgb(127, 230, 160)']);
+    page.q('[data-codex="back"]').click();
+    page.row('Platypus').click();
+    expect([text(page.card(), '[data-sel="codex-title"]'), text(page.card(), '[data-sel="codex-origin"]'), page.card()!.querySelector<HTMLElement>('[data-condition]')!.style.color]).toEqual(['Hybrid specimen', 'Uncommon · Hybrid · generation 2', 'rgb(255, 138, 114)']);
+    // A hybrid has no way back, though its page holds a world (LEGACY 15255-15260).
+    await settled();
+    expect([(await page.stored()).codex[1]![1].where !== null, page.body().querySelector('[data-codex="travel"]')]).toEqual([true, null]);
+  });
+
+  it('an extremophile says so on a line that never folds, after the Field notes (LEGACY 15074-15077, 2436-2451)', async () => {
+    const beast = farBeast(11);
+    const page = await withCard(beast[1].name, { codex: [[beast[0], { ...beast[1], g: { ...beast[1].g, x: 1 } }], civet()] });
+    const line = page.card()!.querySelector<HTMLElement>('[data-sel="codex-extremophile"]')!;
+    expect([line.textContent, page.q<HTMLElement>('#codex-notes').hidden, line.previousElementSibling === page.q<HTMLElement>('#codex-notes')]).toEqual(['⟁ Extremophile — alive where nothing should survive', true, true]);
+    page.q('[data-codex="back"]').click();
+    page.row('Civet').click();
+    expect(page.card()!.querySelector('[data-sel="codex-extremophile"]')).toBeNull();
+  });
+
+  it('where the list stands beside the card, on a wide view, Escape closes the Compendium at once', async () => {
+    pretendSize(900, 4000);
+    try {
+      const page = await withCard('Civet', { codex: [civet(), held('Frog')], width: 1280 });
+      expect(document.getElementById('panel-compendium')!.dataset.panelW).toBe('broad');
+      const escape = key(page.q('[data-codex="notes"]'), 'Escape');
+      expect([escape.defaultPrevented, page.panels.openId()]).toEqual([false, null]);
+    } finally { pretendSize(400, 4000); }
+  });
+
+  it('back to the list from a card opened with no row in hand, the first of the list has the focus', async () => {
+    const page = await withCompendium({ codex: [civet(), held('Frog')] });
+    page.q('[data-ck="Fauna"]').click();
+    (document.activeElement as HTMLElement).blur();
+    page.row('Civet').click();
+    await settled();
+    page.q('[data-codex="back"]').click();
+    expect(document.activeElement).toBe(page.q('.codex-rows button'));
   });
 
   it('a wounded beast says how badly, and a levelled one its level: level and wounds are the creature\'s own', async () => {

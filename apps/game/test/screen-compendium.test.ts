@@ -7,7 +7,9 @@ import { captureCardModel, captureGateV1, captureSnapshotV1, settleCaptureV1 } f
 import { bioscanFenceV1, settleBioscanV1 } from '../src/care';
 import { CODEX_SHELF_ORDER_V1, CompendiumRevealQueueV1 } from '../src/compendium';
 import { stageStarterCharterEventV1 } from '../src/guidance';
-import { REVEALS_A_NEW_PAGE, revealBlocked, watchNewPages } from '../src/screens/compendium-ports';
+import { DOCK_FLASH_MS, REVEALS_A_NEW_PAGE, flashOnCatch, revealBlocked, watchNewPages } from '../src/screens/compendium-ports';
+import { describeSpecies, ecologyRole, realmBiome, realmModifiers, type Genome } from '@cf/domain-genome';
+import { testPartsText } from '@cf/art-testparts';
 import { COMPENDIUM_CATALOG } from '../src/screens/strings';
 import { pseudoLocalize } from '../src/ui';
 import { EARTH, captureSession, rosterFor } from './capture-support';
@@ -17,7 +19,7 @@ import { NOW } from './save-support';
 import { key } from './screen-map-support';
 import { EARTH_PLACE, earthIndex, farBeast, held, shownStrings, withCompendium } from './screen-compendium-support';
 import { pretendLayout, pretendSize, settled } from './shell-support';
-import { recordCanvasPainting } from './support/fake-canvas';
+import { paintedBy, recordCanvasPainting } from './support/fake-canvas';
 
 recordCanvasPainting();
 pretendLayout();
@@ -59,6 +61,10 @@ describe('what enters the Compendium', () => {
     expect([page.button.textContent, page.shelves(), page.rows(), reveal()]).toEqual(['Compendium1', ['Cave Fauna 1'], [], null]);
     page.shelf('Cave Fauna').click();
     expect([page.shelves(), page.rows(), page.row('Civet').querySelector('.codex-new') !== null]).toEqual([['Cave Fauna+ 1'], ['Civet'], true]);
+    // The dock's button is lit for the catch, and for 450 ms (LEGACY `flashCodex` 15216-15220).
+    expect([page.button.dataset.flash, DOCK_FLASH_MS]).toEqual(['true', 450]);
+    await new Promise((resolve) => { setTimeout(resolve, DOCK_FLASH_MS + 30); });
+    expect(page.button.dataset.flash).toBeUndefined();
 
     // As the plan has it, behind its one switch: the new page is revealed once, after it is stored.
     const other = await withCompendium({ sessionSeed: civetSession(), closed: true });
@@ -101,6 +107,15 @@ describe('what enters the Compendium', () => {
     expect([reveal()!.hidden, reveal()!.querySelector('[data-sel="reveal-name"]')!.textContent]).toEqual([false, 'Civet']);
     stop();
     queue.dispose();
+    // A bred page waiting its turn is revealed as the hybrid it is.
+    const bred = new CompendiumRevealQueueV1({ document, blocked: () => false });
+    const watch = watchNewPages({ bus: page.env.bus, live: () => page.live, reveal: bred, enabled: true });
+    page.live.codex = [...page.live.codex, [`s9`, { ...held('Platypus')[1], id: 's9', hybrid: true, g: { ...held('Platypus')[1].g, gen: 3 } }]];
+    page.env.bus.emit('save:committed', { revision: 11 });
+    expect([reveal()!.querySelector('[data-sel="reveal-title"]')!.textContent, reveal()!.querySelector('.reveal-kind')!.textContent]).toEqual(['Hybrid specimen', 'Hybrid · generation 3']);
+    watch();
+    bred.dispose();
+    document.getElementById('reveal')?.remove();
     // Switched off, as the game ships, a stored page reveals nothing.
     const quiet = new CompendiumRevealQueueV1({ document, blocked: () => false });
     const off = watchNewPages({ bus: page.env.bus, live: () => page.live, reveal: quiet, enabled: false });
@@ -109,6 +124,33 @@ describe('what enters the Compendium', () => {
     expect(quiet.state()).toEqual({ showing: null, queued: [] });
     off();
     quiet.dispose();
+  });
+
+  it('the dock\'s light is for a catch that stored a page: a miss lights nothing, and a second catch keeps the light its own moment', async () => {
+    const page = await withCompendium({ closed: true });
+    const button = document.createElement('button');
+    const waiting: Array<() => void> = [];
+    const stop = flashOnCatch({ bus: page.env.bus, live: () => page.live, button: () => button, later: (run) => { waiting.push(run); } });
+    const stored = (pages: number, kind: string): void => {
+      page.live.codex = [held('Civet'), held('Frog'), held('Platypus')].slice(0, pages);
+      page.env.bus.emit('save:committed', { revision: 20 + pages });
+      page.env.bus.emit('outcome:committed', { kind, receiptOrdinal: pages });
+    };
+    // A press that missed stores no page; a page stored by anything but a catch is not lit.
+    stored(0, 'capture.tame');
+    stored(1, 'bioscan');
+    expect([button.dataset.flash, waiting.length]).toEqual([undefined, 0]);
+    stored(2, 'capture.tame');
+    stored(3, 'capture.scavenge');
+    expect([button.dataset.flash, waiting.length]).toEqual(['true', 2]);
+    waiting[0]!();
+    expect(button.dataset.flash).toBe('true');
+    waiting[1]!();
+    expect(button.dataset.flash).toBeUndefined();
+    stop();
+    stored(2, 'capture.tame');
+    stored(3, 'capture.tame');
+    expect(button.dataset.flash).toBeUndefined();
   });
 
   it('a survey alone adds nothing: a card opened, a landing made and a biosphere scanned leave the Compendium empty', async () => {
@@ -130,6 +172,8 @@ describe('what enters the Compendium', () => {
     page.button.click();
     const [entry] = (await page.stored()).codex.map(([, one]) => one);
     expect([page.button.textContent, entry!.from, entry!.kind]).toEqual(['Compendium1', 'Paragon site #1', 'Fauna']);
+    // A Paragon's page is no catch: the dock's button is not lit for it (LEGACY 14904-14917 calls no `flashCodex`).
+    expect(page.button.dataset.flash).toBeUndefined();
     page.q('.codex-shelf').click();
     expect(page.rows()).toEqual([entry!.name]);
   });
@@ -205,6 +249,47 @@ describe('the list', () => {
     expect(page.q<HTMLElement>('[data-sel="codex-heading"]').textContent).toBe('3 species · 1 hybrid bred');
   });
 
+  it('a shelf reads rarest first, then by name, whatever order the pages were stored in (LEGACY 15232)', async () => {
+    // Earth's six flora as the roster holds them: tiers 0, 0, 1, 2, 2, 0.
+    const stored = ['Persimmon', 'Devil\'s Club', 'Cranberry', 'Rambutan', 'Wild Guava', 'Barrel Cactus Fruit'];
+    const page = await withCompendium({ codex: stored.map((name) => held(name)) });
+    expect((await page.stored()).codex.map(([, entry]) => [entry.name, entry.tier])).toEqual(stored.map((name, i) => [name, [0, 0, 1, 2, 2, 0][i]]));
+    page.shelf('Flora').click();
+    expect(page.rows()).toEqual(['Rambutan', 'Wild Guava', 'Cranberry', 'Barrel Cactus Fruit', 'Devil\'s Club', 'Persimmon']);
+  });
+
+  it('a row\'s lines are the species\' own: its line and diet, its biome and role, and the rarest find wears its rarity\'s colour', async () => {
+    const civet = held('Civet', { hurt: 0.7 });
+    const genome = civet[1].g as unknown as Genome;
+    const said = describeSpecies(genome);
+    const page = await withCompendium({ codex: [civet, held('Halophile')] });
+    page.q('[data-ck="all"]').click();
+    page.shelf('Cave Fauna').click();
+    const row = page.row('Civet');
+    expect([said.diet !== undefined && said.diet !== '', realmBiome(genome) !== '', ecologyRole(genome) !== '']).toEqual([true, true, true]);
+    expect([row.querySelector('.codex-row-line')!.textContent, row.querySelector('.codex-row-sub')!.textContent]).toEqual([`${said.desc} · ${said.diet}`, `${realmBiome(genome)} · ${ecologyRole(genome)}`]);
+    expect([...row.querySelectorAll('.codex-mods em')].map((mod) => mod.textContent)).toEqual(realmModifiers(genome).slice(0, 4));
+    // A microbe has no diet: its line is the species' line alone.
+    page.q('[data-ck="Microbe"]').click();
+    const microbe = describeSpecies(held('Halophile')[1].g as unknown as Genome);
+    expect([microbe.diet ?? null, page.row('Halophile').querySelector('.codex-row-line')!.textContent]).toEqual([null, microbe.desc]);
+    // The wound's word and the rarest find's line wear their colours (LEGACY 18891, 15236): Critical red, Notable teal.
+    page.q('[data-ck="Fauna"]').click();
+    expect([page.row('Civet').querySelector<HTMLElement>('.codex-wound')!.style.color, page.q<HTMLElement>('.codex-rarest').style.color]).toEqual(['rgb(255, 90, 74)', 'rgb(53, 201, 181)']);
+  });
+
+  it('the pictures are drawn again when the parts packs arrive while the Compendium is open', async () => {
+    let arrive: (texts: readonly string[]) => void = () => {};
+    const page = await withCompendium({ codex: [held('Frog')], parts: new Promise((resolve) => { arrive = resolve; }) });
+    page.q('[data-ck="Fauna"]').click();
+    const colours = (): number => new Set(paintedBy(page.row('Frog').querySelector<HTMLCanvasElement>('canvas')!)).size;
+    // No pack yet: the marked tile, two colours and the clear.
+    expect(colours()).toBe(3);
+    arrive([testPartsText()]);
+    await settled();
+    expect(colours()).toBeGreaterThan(3);
+  });
+
   it('follows what is stored: a species stored while the Compendium is open joins its shelf and the dock\'s count', async () => {
     const page = await withCompendium({ sessionSeed: civetSession() });
     expect((await tame(page)).kind).toBe('committed');
@@ -225,6 +310,8 @@ describe('the list', () => {
     pseudo.q('[data-ck="Fauna"]').click();
     expect([...shownStrings(document.querySelector('#panel-compendium .panel-body')!)].filter((words) => COMPENDIUM_CATALOG.strings.includes(words))).toEqual([]);
     expect([document.querySelector('#panel-compendium .sheet-title')!.textContent, pseudo.q<HTMLElement>('.codex-rows').getAttribute('aria-label')]).toEqual([pseudoLocalize('Compendium'), pseudoLocalize('Compendium species')]);
+    // A shelf's name and a row's kind are the game's fixed words: the same word reads one way on the chip, the shelf and the row.
+    expect([pseudo.q<HTMLElement>('.codex-shelf-name').textContent !== null && [...pseudo.body().querySelectorAll('.codex-shelf-name')].map((name) => name.textContent).includes(pseudoLocalize('Cave Fauna')), pseudo.row('Civet').querySelector('.codex-kind')!.textContent]).toEqual([true, pseudoLocalize('Fauna')]);
     expect([pseudo.q('[data-cr="3"]').textContent, pseudo.row('Civet').querySelector('.codex-scout')!.textContent, pseudo.row('Civet').querySelector('.codex-wound')!.textContent, [...pseudo.rows()].sort()])
       .toEqual([pseudoLocalize('Rare+'), pseudoLocalize('SCOUT'), pseudoLocalize('Injured'), ['Civet', 'Frog', 'Platypus']]);
     key(document, 'Escape');

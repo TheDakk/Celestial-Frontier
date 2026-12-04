@@ -57,7 +57,7 @@ export async function bootPage(options: {
   height?: number;
   update?: (reload: () => void) => UpdateControl;
   /** The parts packs the page loads its creature pictures from. */
-  parts?: readonly string[];
+  parts?: readonly string[] | Promise<readonly string[]>;
 } = {}): Promise<Page> {
   document.body.className = '';
   document.body.innerHTML = '<div id="app"></div>';

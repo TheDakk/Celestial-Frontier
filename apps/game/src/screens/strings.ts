@@ -2,7 +2,7 @@ import { WEATHER_WORD } from '@cf/domain-landing';
 import { RARITY_V17 } from '@cf/domain-speciestraits';
 import { STAT_NAMES } from '@cf/domain-combatcore';
 import { ATLAS_EMPTY, ATLAS_FILTERS, atlasEmptyLens } from '../atlas';
-import { CODEX_KINGDOM_CHIPS_V1, CODEX_RARITY_CHIPS_V1, COMPENDIUM_WORDS } from '../compendium';
+import { CODEX_KINGDOM_CHIPS_V1, CODEX_RARITY_CHIPS_V1, CODEX_SHELF_ORDER_V1, COMPENDIUM_WORDS, codexShelfLabelV1 } from '../compendium';
 import { NAMEPLATE_WORDS } from '../explorer';
 import { UPDATE_WORDS } from '../offline';
 import { catalog, type StringCatalog } from '../ui';
@@ -102,10 +102,12 @@ export const COMPENDIUM_CATALOG: StringCatalog = catalog('compendium', [...new S
   COMPENDIUM_WORDS.empty.head, ...COMPENDIUM_WORDS.empty.how, COMPENDIUM_WORDS.empty.after,
   ...CODEX_KINGDOM_CHIPS_V1.map(([, label]) => label), ...CODEX_RARITY_CHIPS_V1.map(([, label]) => label),
   COMPENDIUM_WORDS.note, COMPENDIUM_WORDS.rarest, '·', 'hybrid',
+  // The shelves' names and the four kinds: fixed words of the game.
+  ...CODEX_SHELF_ORDER_V1.map((shelf) => codexShelfLabelV1(shelf).text), 'Fauna', 'Flora', 'Fungi', 'Microbe',
   COMPENDIUM_WORDS.unseen, COMPENDIUM_WORDS.scout, 'Healthy', 'Bruised', 'Injured', 'Critical',
   ...RARITY_V17.map((rarity) => rarity.name),
   // The specimen card.
-  ...STAT_NAMES, 'Power',
+  COMPENDIUM_WORDS.specimen, COMPENDIUM_WORDS.hybridSpecimen, ...STAT_NAMES, 'Power',
   'HP in battle · Condition:', '—', 'wounded (', 'hurt) and fighting below its strength. Feed it flora it', 'loves to mend.',
   'friendly duels are sport, but conquest leaves scars — a fallen wild champion is lost forever; a bred one crawls home Critical.',
   '· Level', '· MAX', '— innate arts, always on (', 'of 3 awake)',
