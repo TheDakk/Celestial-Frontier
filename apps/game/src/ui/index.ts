@@ -7,6 +7,7 @@ export { CAPTION_EDGE, edged } from './caption';
 export { icon } from './icon';
 export type { IconName, IconUse } from './icon';
 export { hideVisually } from './hidden';
+export { compareNames } from './order';
 export { TOOLTIP_HOVER_MS, TOOLTIP_PRESS_MS, TooltipOwner } from './tooltips';
 export type { TooltipOwnerOptions } from './tooltips';
 export { PANEL_LAYOUT_EVENT, createPanelManager } from './panels';

@@ -7,7 +7,7 @@
  *   a fold that is closed until opened (nothing opens itself), and a kingdom or rarity filter lays every shelf open.
  * Filters and shelf state are view state, never saved. No clock. */
 import { REALM_ORDER } from '@cf/domain-genome';
-import { icon, type IconName } from '../ui';
+import { compareNames, icon, type IconName } from '../ui';
 import { projectDisplayRarity } from './rarity';
 
 export type CodexKingdomV1 = 'all' | 'Fauna' | 'Flora' | 'Fungi' | 'Microbe';
@@ -42,9 +42,10 @@ export function codexEntryMatchesV1(entry: CodexEntryLikeV1, view: CodexListView
   return true;
 }
 
-/** The order of the list: rarest first by raw tier (an unrated species counts as 0), then hybrids, then kind, then name. */
+/** The order of the list: rarest first by raw tier (an unrated species counts as 0), then hybrids, then kind, then name.
+ *  Kinds and names are ordered the same on every device (`compareNames`): the legacy game asked the device's language. */
 export const compareCodexEntriesV1 = (a: CodexEntryLikeV1, b: CodexEntryLikeV1): number =>
-  ((b.tier ?? 0) - (a.tier ?? 0)) || (Number(b.hybrid) - Number(a.hybrid)) || a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name);
+  ((b.tier ?? 0) - (a.tier ?? 0)) || (Number(b.hybrid) - Number(a.hybrid)) || compareNames(a.kind, b.kind) || compareNames(a.name, b.name);
 
 const kingdomWord = (kingdom: CodexKingdomV1): string => kingdom === 'all' ? 'species' : kingdom.toLowerCase();
 /** The line above the list: every species and the hybrids bred, or what the filters show. */
