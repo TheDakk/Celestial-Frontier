@@ -4,6 +4,7 @@
 // Everything here is read from a stored save and a point of active play handed in; nothing is written.
 import { describe, expect, it, vi } from 'vitest';
 import { SCENE_OWNERSHIP_ADDRESS_RESOLVER, createLegacyProtectedOwnershipStateV1 } from '@cf/domain-acquisition';
+import { createSessionRNG } from '@cf/domain-sessionrng';
 import { withCompanionBondMemoriesV1 } from '@cf/domain-acquisition/companion-care';
 import { sealCompanionMissionV1, type CompanionMissionSealedV1 } from '@cf/domain-acquisition/missions-internal';
 import {
@@ -17,7 +18,7 @@ import {
   type MissionBoard, type MissionPick,
 } from '../src/care';
 import { EARTH } from './capture-support';
-import { CIVILIZED, carePage, earthId, heldPage, type CarePage } from './care-support';
+import { CIVILIZED, FAR, carePage, earthId, heldPage, missionPage, worldDeposits, type CarePage } from './care-support';
 
 const MINUTE = 60_000;
 const PLATYPUS = earthId(11);
@@ -267,6 +268,55 @@ describe('the mission board, read from the stored save', () => {
     // The words (not the painted port's, where such a mission could never come home: provisional, Dakk's to approve).
     expect(MISSION_NEW_WORDS).toEqual({ companionGone: 'This companion is gone. Recall the mission to free its slot.' });
     expect(missionClaimReason(claim(away(page, { creatureId: 'creature:gone' })).claimRefusal!)).toBe('This companion is gone. Recall the mission to free its slot.');
+  });
+
+  it('end to end: a companion lost while away leaves a mission the board offers to Recall alone, and the claim itself refuses for the board\'s reason', async () => {
+    // Away on a mission the scout still stands at its post (the painted port's rule): two strikes cost it its life.
+    const strikes = (): number => {
+      for (let seed = 1; seed < 5000; seed++) {
+        const rng = createSessionRNG(seed);
+        if (rng.at('survey.hazard', 0) < 0.2 && rng.at('survey.hazard', 1) < 0.2) return seed;
+      }
+      throw new Error('no session seed strikes twice');
+    };
+    const far = FAR();
+    const page = await missionPage({
+      activePlayMs: MINUTE, sessionSeed: strikes(), held: [heldPage(11, { hurt: 0.29 }), heldPage(12)], scout: PLATYPUS,
+      change: (state) => { state.landed = [far.planet.seed]; },
+    });
+    const read = (): MissionBoard => loaded(missionBoardV1({
+      extensions: page.runtime.extensions, state: page.durable(), activePlayMs: page.runtime.activePlayMs(), depositsOf: worldDeposits, pick: MISSION_FIRST_PICK }));
+    const lost = await page.send(PLATYPUS, 'prospect', 'short');
+    const kept = await page.send(CIVET, 'survey', 'short');
+    if (lost.kind !== 'committed' || kept.kind !== 'committed') throw new Error('a send was refused');
+    // Both away, both held: each claim waits only for its time.
+    expect(read().active.map((row) => [row.missionId, row.companion, row.status, row.claimRefusal])).toEqual([
+      [lost.facts.missionId, 'Platypus', 'away', 'mission-not-ready'], [kept.facts.missionId, 'Civet', 'away', 'mission-not-ready'],
+    ]);
+    expect((await page.scan(far)).kind).toBe('committed');
+    expect((await page.scan(EARTH)).kind).toBe('committed');
+    expect(page.creature(PLATYPUS)).toBeNull();
+    page.playTo(Math.max(lost.facts.readyAtActivePlayMs, kept.facts.readyAtActivePlayMs));
+    // Ready, both. The lost companion's row says its claim is refused and why; the other's claim would pay.
+    const board = read();
+    expect(board.active).toMatchObject([
+      { missionId: lost.facts.missionId, companion: 'Companion', speciesId: null, status: 'ready', remainingMinutes: 0, claimRefusal: 'creature-not-found' },
+      { missionId: kept.facts.missionId, companion: 'Civet', speciesId: CIVET, status: 'ready', remainingMinutes: 0, claimRefusal: null },
+    ]);
+    expect(missionClaimReason(board.active[0]!.claimRefusal!)).toBe('This companion is gone. Recall the mission to free its slot.');
+    // The press agrees with the board, row for row: the one refused for the reason shown, the other paid.
+    const refused = await page.claim(lost.facts.missionId);
+    expect(refused).toMatchObject({ kind: 'refused', detail: board.active[0]!.claimRefusal });
+    expect(read()).toEqual(board);
+    expect((await page.claim(kept.facts.missionId)).kind).toBe('committed');
+    expect(read().active.map((row) => [row.missionId, row.claimRefusal])).toEqual([[lost.facts.missionId, 'creature-not-found']]);
+    // Recall is what is left, and it frees the slot; the Chronicle tells both returns, the lost one under the painted port's word.
+    expect((await page.recall(lost.facts.missionId)).kind).toBe('committed');
+    const after = read();
+    expect(after).toMatchObject({ slotsUsed: 0, active: [] });
+    expect(after.chronicle.map((row) => [row.missionId, row.companion, row.outcome])).toEqual([
+      [lost.facts.missionId, 'Companion', 'recalled'], [kept.facts.missionId, 'Civet', 'returned'],
+    ]);
   });
 
   it('the Chronicle shows the latest five, newest first', async () => {
