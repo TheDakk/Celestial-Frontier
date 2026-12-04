@@ -124,3 +124,17 @@ export function runFrames(page: Pick<Page, 'frames' | 'time'>, count = 1): void 
 export async function settled(): Promise<void> {
   for (let i = 0; i < 20; i++) await new Promise((resolve) => setTimeout(resolve, 0));
 }
+
+/** From here on, storage answers each receipt of an action with a witness that is not the action's own: what was
+ *  stored is then not what the action staged. The runtime is wrapped where the save loop hands it to an action. */
+export function answerAnotherWitness(page: Pick<Page, 'loop'>): void {
+  const settle = page.loop.settle.bind(page.loop);
+  page.loop.settle = ((kind, commit) => settle(kind, (runtime, durable) => commit(Object.create(runtime, {
+    commitAction: {
+      value: async (input: Parameters<typeof runtime.commitAction>[0]) => {
+        const answer = await runtime.commitAction(input);
+        return answer.kind === 'committed' ? { ...answer, receipt: { ...answer.receipt, witness: 'another witness' } } : answer;
+      },
+    },
+  }) as typeof runtime, durable))) as typeof page.loop.settle;
+}

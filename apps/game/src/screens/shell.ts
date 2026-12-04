@@ -194,13 +194,19 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
 
   const locale = localeFromSearch(env.search);
   const readOnly = (): boolean => !loop.mayWrite();
-  const atlasChange = (change: AtlasChange) => settleAtlasChangeV1({ door: loop, bus, live: () => live, codecNow: clocks.wallNow }, change);
+  /** Every action a screen settles passes its answer here: one stored otherwise than it was staged stops the page. */
+  const settled = <O extends { readonly kind: string }>(action: string, outcome: O): O => {
+    if (outcome.kind === 'committed-convergence') loop.diverged(action);
+    return outcome;
+  };
+  const atlasChange = (change: AtlasChange) =>
+    settleAtlasChangeV1({ door: loop, bus, live: () => live, codecNow: clocks.wallNow }, change).then((outcome) => settled('atlas', outcome));
   registry.registerScreen(mapScreen({
     nav, sound, toast, panels,
     card: surveyCardPorts({
       live: () => live, extensions: () => runtime.extensions, activePlayMs: () => runtime.activePlayMs(), epoch: () => loop.publishedEpoch(),
       systemInView: () => (nav.nav.mode === 'system' ? nav.nav.star.seed : null),
-      door: loop, readOnly, atlas: atlasChange, bus, wallNow: clocks.wallNow, toast, locale,
+      door: loop, readOnly, atlas: atlasChange, settled, bus, wallNow: clocks.wallNow, toast, locale,
       foldsChanged() { bus.emit('settings:changed', { field: 'cardExpand' }); void loop.request('settings'); },
     }),
     live: () => live,

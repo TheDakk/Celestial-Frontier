@@ -38,6 +38,9 @@ export interface SurveyJoin {
   readOnly(): boolean;
   /** A change to the Atlas, settled. */
   atlas(change: AtlasChange): Promise<AtlasActionOutcomeV1>;
+  /** Given the answer of every action settled here, under the action's name: it stops the page on an action that
+   *  was stored otherwise than it was staged, and hands the answer back. */
+  settled<O extends { readonly kind: string }>(action: string, outcome: O): O;
   /** The save's fold bits were changed: ask for them to be stored. */
   foldsChanged(): void;
   bus: Bus<GameEvents>;
@@ -90,10 +93,10 @@ export function surveyCardPorts(join: SurveyJoin): CardPorts & { /** A card was 
     });
     if (step === 'notice') { join.toast.show(LAND_BUTTON.awayTitle, LAND_BUTTON.awayText, true); return; }
     // The landing itself reads whether this descent is rolled, from the save it is stored on.
-    const outcome = await settleLandingV1(
+    const outcome = join.settled('landing', await settleLandingV1(
       { door: join.door, bus: join.bus, views, charters: stageStarterCharterEventV1, rules: worldRulesAt },
       { address, worldName: d.title, codecNow: join.wallNow() },
-    );
+    ));
     if (outcome.kind !== 'committed') return;
     const { descent, landed } = outcome.facts;
     if (descent.kind === 'wave-off') { say(waveOffNotice(descent.damage, descent.nextSuccessPercent ?? descent.successPercent)); return; }
@@ -135,7 +138,9 @@ export function surveyCardPorts(join: SurveyJoin): CardPorts & { /** A card was 
     },
     surveyed(d) {
       const address = worldOf(d) ?? starOf(d);
-      if (address !== null) void settleSurveyV1({ door: join.door, bus: join.bus, live: join.live }, { address, codecNow: join.wallNow() });
+      if (address !== null) {
+        void settleSurveyV1({ door: join.door, bus: join.bus, live: join.live }, { address, codecNow: join.wallNow() }).then((outcome) => join.settled('survey', outcome));
+      }
     },
   };
 }

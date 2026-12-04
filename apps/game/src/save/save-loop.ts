@@ -49,6 +49,9 @@ export interface SaveLoop {
   /** Holds the page for good (until a reload): the save holds something this build must not change. Gives the
    *  lease up and says so (`save:held`). */
   protect(detail: string): void;
+  /** An action answered that it was stored, but not as it staged it (`committed-convergence`): this page no longer
+   *  knows what the save holds. It writes no more and asks, once, for a reload. */
+  diverged(kind: string): void;
   /** Settles one product action. `commit` is given the runtime and the last stored state, and commits through one
    *  of the runtime's receipt-bearing paths. It is not called when the page is held, owes a reload, has another
    *  action in flight or does not hold the lease: the answer is then `refused`. A committed outcome is written
@@ -362,6 +365,7 @@ export function createSaveLoop(deps: {
       bus.emit('save:held', { detail });
       announce();
     },
+    diverged(kind) { requireReload(`outcome ${kind} was stored otherwise than staged`); },
     settle,
     get actionInFlight() { return actions.operation; },
   };

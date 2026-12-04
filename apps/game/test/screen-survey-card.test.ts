@@ -13,7 +13,7 @@ import { LOCALIZED_ATTRIBUTES, pseudoLocalize } from '../src/ui';
 import { SOL, solWorld, waveOffSession, worldFacts } from './landing-support';
 import { NOW, SOL_ROUTE, dump, namedState } from './save-support';
 import { canvas, card, cardTitle, key, rest, type Page } from './screen-map-support';
-import { bootPage, pretendLayout, pretendSize, runFrames, settled } from './shell-support';
+import { answerAnotherWitness, bootPage, pretendLayout, pretendSize, runFrames, settled } from './shell-support';
 import { recordCanvasPainting } from './support/fake-canvas';
 
 recordCanvasPainting();
@@ -278,6 +278,46 @@ describe('the survey card of a world read from orbit', () => {
     expect(RARITY_V17.map((rarity) => `Rarity${rarity.name}`)).toContain(row('Rarity'));
     expect([card().querySelector('[data-fold="1"]') !== null, card().querySelector('.survey-tag')!.textContent, control('del').textContent])
       .toEqual([true, 'Ground-surveyed', '✓ In Star Atlas']);
+  });
+});
+
+describe('an action stored otherwise than it was staged', () => {
+  // The ledger of milestone 4 (tasks 18 and 19, owed to the first screen task): the page stops on a
+  // `committed-convergence` answer. Storage here answers each receipt with a witness that is not the action's.
+  const RELOAD = 'Reload requiredAnother save authority won. This page is now read-only so no progress can be overwritten.';
+  const storeAnother = (page: Page): void => { answerAnotherWitness(page); };
+  const stopped = async (page: Page): Promise<void> => {
+    await settled();
+    expect([page.loop.status, page.loop.mayWrite(), page.reloads, page.chrome.toast.textContent]).toEqual(['reload-required', false, 1, RELOAD]);
+  };
+
+  it('a survey: the page stops writing, says so and reloads', async () => {
+    const page = await bootPage({ width: 800, height: 600 });
+    rest(page);
+    storeAnother(page);
+    canvas().focus();
+    key(canvas(), 'Enter');
+    expect(cardTitle()).toBe('Earth');
+    await stopped(page);
+  });
+
+  it('a change to the Atlas: the same, and the press is not shown as charted twice', async () => {
+    const page = await withCard('Earth');
+    storeAnother(page);
+    control('add').click();
+    await stopped(page);
+    // The page is read-only from here: a further press is refused in the read-only words.
+    page.chrome.toast.replaceChildren();
+    control('fav').click();
+    await settled();
+    expect(page.chrome.toast.textContent).toBe(READ_ONLY);
+  });
+
+  it('a landing: the same', async () => {
+    const page = await withCard('Earth');
+    storeAnother(page);
+    control('land').click();
+    await stopped(page);
   });
 });
 

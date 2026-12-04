@@ -10,7 +10,7 @@ import { ATLAS_CATALOG } from '../src/screens/strings';
 import { LOCALIZED_ATTRIBUTES, interfaceGaps, pseudoLocalize } from '../src/ui';
 import { HOME as HOME_GALAXY, SOL as SOL_STAR } from './nav-support';
 import { NOW, SOL_ROUTE, dump, namedState } from './save-support';
-import { bootPage, pretendLayout, pretendSize, settled } from './shell-support';
+import { answerAnotherWitness, bootPage, pretendLayout, pretendSize, settled } from './shell-support';
 import { paintedBy, recordCanvasPainting } from './support/fake-canvas';
 
 recordCanvasPainting();
@@ -189,6 +189,15 @@ describe('the Star Atlas', () => {
     late.click();
     await settled();
     expect([marks(await page.stored()), page.body().querySelector('[data-atlas="undo"]')]).toEqual([[`g${gal.seed}`, 'p133^'], null]);
+  });
+
+  it('a press stored otherwise than it was staged stops the page: it writes no more, says so and reloads', async () => {
+    const page = await withAtlas([EARTH, SUN, MILKY]);
+    answerAnotherWitness(page);
+    page.q('[data-fav="p133"]').click();
+    await settled();
+    expect([page.loop.status, page.loop.mayWrite(), page.reloads]).toEqual(['reload-required', false, 1]);
+    expect(page.chrome.toast.textContent).toBe('Reload requiredAnother save authority won. This page is now read-only so no progress can be overwritten.');
   });
 
   it('the chart paints every place of the lens and a press on a light travels there', async () => {
