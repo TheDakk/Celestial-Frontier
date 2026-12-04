@@ -42,6 +42,9 @@ export function mountChrome(root: HTMLElement, deps: {
     const button = el('button', { type: 'button', class: 'dock-button', 'data-screen': screen.id },
       icon(screen.dock.icon, { decorative: true }), el('span', {}, screen.dock.label), counted);
     if (counted !== null) disposers.push(deps.ctx.bus.on('save:committed', showCount));
+    // Heard before the panel manager toggles: the press opens the screen when its panel is not the one open.
+    const { pressed } = screen.dock;
+    if (pressed !== undefined) button.addEventListener('click', () => { pressed(deps.panels.openId() !== screen.id, deps.ctx); });
     dock.append(button);
     // The header holds the panel's title and its close control on a solid bar: the rows scroll under it.
     const title = el('div', { class: 'sheet-title' });

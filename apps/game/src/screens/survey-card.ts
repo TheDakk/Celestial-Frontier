@@ -143,7 +143,8 @@ export function drawSurveyCard(d: Descriptor, travel: CardAction | null, facts: 
     const body = life.shown.map((row) => el('div', { class: 'survey-row', 'data-row': 'species', 'data-sp': row.speciesId, 'data-tier': row.tier === null ? null : String(row.tier), 'data-l10n-skip': true },
       el('span', {}, row.kind), el('br'), row.text));
     if (life.more > 0) body.push(el('div', { class: 'survey-row', 'data-row': 'more' }, el('span', {}, data(`+${life.more}`)), el('br'), SURVEY_WORDS.more));
-    const digest = el('span', {}, data(facts.rosterLine ?? `${life.catalogued} / ${life.total}`), ...(life.more > 0 ? [SURVEY_WORDS.top] : []));
+    // The line is the capture card's, whole (LEGACY 13984-13988); where that cannot be said the head shows none.
+    const digest = facts.rosterLine === null ? '' : el('span', {}, data(facts.rosterLine), ...(life.more > 0 ? [SURVEY_WORDS.top] : []));
     out.push(fold('life', 'Life forms', digest, 'bio', facts.lifeOpen, SURVEY_WORDS.lifeTip, body, false));
   }
   for (const one of card.below) out.push(...item(one));

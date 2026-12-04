@@ -2,7 +2,8 @@
    travels, stars, marks home or removes.
 
    LEGACY celestial-frontier.html, v1.8.9:
-   - the dock's button with its count (2382), and `atlas-open` said each time it opens or closes (14644-14649);
+   - the dock's button with its count (2382), and `atlas-open` said by each press of that button, with whether the
+     press opened the Atlas (14644-14649); an Atlas closed any other way says nothing;
    - the two views and the five lenses, both the session's own and not the save's (14373, 14426, 14540-14551);
    - a row: its name, with the home mark before it; its line; its badge unless it is home; the star, the home mark
      and the cross (14562-14582); the hint under the rows (14584) and under the chart (14554);
@@ -11,10 +12,13 @@
    - the home mark says what it did (14613-14615); the cross offers its undo in the list for 8 seconds
      (14518-14519, 14620-14636) and the undo says the row is back (15835).
 
+   - the removal's notice can itself be pressed to undo (14633-14634, 15841);
+   - a row that was removed took the focus with it: the first row has it next (14630).
+
    The legacy game drew a small picture before each view's name, on two lenses and on three notices; here each is
-   an icon by name, or left out of a notice, whose carrier shows words alone. Its removal notice could itself be
-   pressed to undo; this game's notices take no press, so the notice says the removal and the list holds the undo.
-   The legacy rows also showed a small picture of the place: the art of a later task.
+   an icon by name, or left out of a notice, whose carrier shows words alone. The legacy rows also showed a small
+   picture of the place: the art of a later task. Where the last row is removed the focus goes to the undo, since
+   the legacy game left it nowhere.
 
    Ported from the painted port's `star-atlas-panel.ts` (its renderer). Not carried: its Travel button beside
    each row and its grouping of nearby lights into a second list (the legacy row is itself the press, and the
@@ -77,7 +81,7 @@ export function atlasScreen(ports: AtlasPorts): ScreenDef {
 
   return {
     id: 'atlas',
-    dock: { icon: 'atlas', label: 'Star Atlas', count: () => state().logMap.length },
+    dock: { icon: 'atlas', label: 'Star Atlas', count: () => state().logMap.length, pressed(open, ctx) { ctx.bus.emit('atlas:open', { open }); } },
     fixtures: [
       { id: 'atlas-empty', setup() { sample = { ...SAMPLE, logMap: [], homeId: null }; view = 'list'; filter = 'all'; } },
       { id: 'atlas-three', setup() { sample = SAMPLE; view = 'list'; filter = 'all'; } },
@@ -95,12 +99,26 @@ export function atlasScreen(ports: AtlasPorts): ScreenDef {
         draw();
         restoreFocus();
         // A row that was removed took the focus with it: the first row has it next (LEGACY 14630).
-        if (root.ownerDocument.activeElement === root.ownerDocument.body) root.querySelector<HTMLElement>('[data-travel], [data-atlas="undo"]')?.focus();
+        if (root.ownerDocument.activeElement === root.ownerDocument.body) (root.querySelector<HTMLElement>('[data-travel]') ?? root.querySelector<HTMLElement>('[data-atlas="undo"]'))?.focus();
       };
       const undoStands = (): boolean => removed !== null && ports.now() - removed.at < ATLAS_UNDO_MS;
+      /** The interface's own words in the page's locale, for a line composed with a place's name. */
+      const words = (source: string): string => translate(ATLAS_CATALOG, ports.locale, source);
+      const titleOf = (entry: Record<string, unknown>): string => (typeof entry['title'] === 'string' && entry['title'] !== '' ? entry['title'] : words('Entry'));
+      /** Puts the removed row back, if its 8 seconds are not over: the press of the undo row and of the notice. */
+      const undo = (): void => {
+        const back = removed;
+        if (back === null || !undoStands()) { removed = null; redraw(); return; }
+        void store({ kind: 'restore', entry: back.entry, wasHome: back.wasHome }).then((outcome) => {
+          if (outcome === null) return;
+          removed = null;
+          ports.toast.show(words('Re-charted'), `${titleOf(back.entry)} ${words('is back in your Star Atlas.')}`, true);
+          redraw();
+        });
+      };
 
       const item = (row: AtlasRow): HTMLElement => el('div', { class: row.home ? 'atlas-item is-home' : 'atlas-item', 'data-id': row.id },
-        el('button', { type: 'button', class: 'atlas-travel', 'data-travel': row.id, 'aria-label': `Travel to ${row.title}`, 'data-l10n-skip': true },
+        el('button', { type: 'button', class: 'atlas-travel', 'data-travel': row.id, 'aria-label': `${words('Travel to')} ${row.title}`, 'data-l10n-skip': true },
           el('span', { class: 'atlas-name' }, ...(row.home ? [el('span', { class: 'atlas-home-mark' }, '⌂')] : []), row.title),
           el('span', { class: 'atlas-sub' }, row.sub)),
         ...(row.home || row.badge === '' ? [] : [data(row.badge, 'atlas-badge')]),
@@ -113,7 +131,7 @@ export function atlasScreen(ports: AtlasPorts): ScreenDef {
         chart = null;
         const list = atlasList(state(), filter);
         const undo = undoStands()
-          ? [el('button', { type: 'button', class: 'atlas-undo', 'data-atlas': 'undo' }, icon('trash', { decorative: true }), data(String(removed!.entry['title'] ?? 'Entry')), ' removed — tap to undo')]
+          ? [el('button', { type: 'button', class: 'atlas-undo', 'data-atlas': 'undo' }, icon('trash', { decorative: true }), data(titleOf(removed!.entry)), ' removed — tap to undo')]
           : [];
         if (list.total === 0) {
           root.replaceChildren(...undo, el('div', { class: 'atlas-empty' },
@@ -180,32 +198,22 @@ export function atlasScreen(ports: AtlasPorts): ScreenDef {
         }
         const action = pressed('atlas');
         if (action === 'go-home') { go(atlasList(state(), 'all').home); return; }
-        if (action === 'undo') {
-          const back = removed;
-          if (back === null || !undoStands()) { removed = null; redraw(); return; }
-          void store({ kind: 'restore', entry: back.entry, wasHome: back.wasHome }).then((outcome) => {
-            if (outcome === null) return;
-            removed = null;
-            ports.toast.show('Re-charted', `${String(back.entry['title'] ?? 'Entry')} is back in your Star Atlas.`, true);
-            redraw();
-          });
-          return;
-        }
+        if (action === 'undo') { undo(); return; }
         const [fav, home, del, travel] = [pressed('fav'), pressed('home'), pressed('del'), pressed('travel')];
         if (fav !== undefined) void store({ kind: 'favorite', id: fav, entry: null });
         else if (home !== undefined) {
-          const title = rowOf(home)?.title ?? 'This place';
+          const title = rowOf(home)?.title ?? words('This place');
           void store({ kind: 'home', id: home, entry: null }).then((outcome) => {
             if (outcome === null || outcome.kind !== 'committed') return;
-            if (outcome.facts.homeId === home) ports.toast.show('⌂ Home set', `“${title}” is now your home — jump to it anytime from the Star Atlas.`, true);
-            else ports.toast.show('Home cleared', 'You can set a new home anytime from the Star Atlas.', true);
+            if (outcome.facts.homeId === home) ports.toast.show(words('⌂ Home set'), `“${title}” ${words('is now your home — jump to it anytime from the Star Atlas.')}`, true);
+            else ports.toast.show(words('Home cleared'), words('You can set a new home anytime from the Star Atlas.'), true);
           });
         } else if (del !== undefined) {
           void store({ kind: 'remove', id: del }).then((outcome) => {
             const gone = outcome?.kind === 'committed' ? outcome.facts.removed : null;
             if (gone === null) return;
             removed = { ...gone, at: ports.now() };
-            ports.toast.show('Removed from Atlas', `${String(gone.entry['title'] ?? 'Entry')} un-charted.`, true);
+            ports.toast.show(words('Removed from Atlas'), `${titleOf(gone.entry)} ${words('un-charted. Tap to undo.')}`, true, undo);
             redraw();
           });
         } else if (travel !== undefined) go(rowOf(travel));
@@ -215,7 +223,6 @@ export function atlasScreen(ports: AtlasPorts): ScreenDef {
       const onLayout = (): void => { if (view === 'chart' && root.clientWidth !== drawnWidth) redraw(); };
       root.ownerDocument.addEventListener(PANEL_LAYOUT_EVENT, onLayout);
       draw();
-      ctx.bus.emit('atlas:open', { open: true });
       // The Atlas shows what is stored: a place charted from the card while it is open joins the list.
       const stop = ctx.bus.on('save:committed', redraw);
       return () => {
@@ -224,7 +231,6 @@ export function atlasScreen(ports: AtlasPorts): ScreenDef {
         stop();
         root.removeEventListener('click', onClick);
         root.ownerDocument.removeEventListener(PANEL_LAYOUT_EVENT, onLayout);
-        ctx.bus.emit('atlas:open', { open: false });
       };
     },
   };

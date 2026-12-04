@@ -19,10 +19,11 @@ import { bioscanDangerV1, discoverLifeRow } from '../care';
 import type { GameEvents } from '../events';
 import { stageStarterCharterEventV1 } from '../guidance';
 import { createLandingViews, settleLandingV1, throughTheFireNotice, waveOffNotice, type LandingDoorV1 } from '../landing';
-import type { LocaleId, Toast } from '../ui';
+import { translate, type LocaleId, type Toast } from '../ui';
 import { LAND_BUTTON, canonicalWorldRoster, landButtonStep, settleSurveyV1, surveyWorld, worldRulesAt, type SurveyDoorV1, type SurveyRow, type SurveyWorld } from '../world';
 import { READ_ONLY_WORDS } from './read-only';
 import type { CardPorts, CardPress } from './selection-card';
+import { SURVEY_CATALOG } from './strings';
 
 export interface SurveyJoin {
   live(): SaveStateV2;
@@ -80,8 +81,10 @@ export function surveyCardPorts(join: SurveyJoin): CardPorts & { /** A card was 
     join.toast.show(READ_ONLY_WORDS.title, READ_ONLY_WORDS.text, true);
     return true;
   };
+  const words = (source: string): string => translate(SURVEY_CATALOG, join.locale, source);
+  /** A notice's title is the interface's; its message is composed with the world's name and numbers. */
   const say = (notice: Readonly<{ title: string; message: ReadonlyArray<string | Readonly<{ icon: string }>> }>): void => {
-    join.toast.show(notice.title, notice.message.filter((part): part is string => typeof part === 'string').join(''), true);
+    join.toast.show(words(notice.title), notice.message.filter((part): part is string => typeof part === 'string').join(''), true);
   };
 
   async function land(d: Descriptor): Promise<void> {
@@ -91,7 +94,7 @@ export function surveyCardPorts(join: SurveyJoin): CardPorts & { /** A card was 
       inView: join.systemInView() === address.star.seed, tutDone: join.live().tutDone, earth: d.planetSeed === 133,
       landed: world(d, address)?.landed === true, cleared: false,
     });
-    if (step === 'notice') { join.toast.show(LAND_BUTTON.awayTitle, LAND_BUTTON.awayText, true); return; }
+    if (step === 'notice') { join.toast.show(words(LAND_BUTTON.awayTitle), words(LAND_BUTTON.awayText), true); return; }
     // The landing itself reads whether this descent is rolled, from the save it is stored on.
     const outcome = join.settled('landing', await settleLandingV1(
       { door: join.door, bus: join.bus, views, charters: stageStarterCharterEventV1, rules: worldRulesAt },

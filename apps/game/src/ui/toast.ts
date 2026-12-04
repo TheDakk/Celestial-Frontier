@@ -3,8 +3,9 @@ export const TOAST_DEDUP_MS = 1800;
 export const TOAST_SHOW_MS = 3600;
 
 export interface Toast {
-  /** Shows a short message with a title. `force` shows it even right after another, and announces it at once. */
-  show(title: string, message: string, force?: boolean): void;
+  /** Shows a short message with a title. `force` shows it even right after another, and announces it at once.
+   *  `press`: what a press on the message does, once, while it shows (the legacy game's "tap to undo"). */
+  show(title: string, message: string, force?: boolean, press?: () => void): void;
 }
 
 /** The one short-message carrier. Its text is always announced to a reader; it is painted only while pop-ups
@@ -17,8 +18,24 @@ export function createToast(deps: { el: HTMLElement; now(): number; popUps(): bo
   el.style.opacity = '0';
   let last = -Infinity;
   let hide = 0;
+  let pressed: (() => void) | null = null;
+  /** The message takes a press only while it shows and has one to take. */
+  const arm = (press: (() => void) | null): void => {
+    pressed = press;
+    el.dataset.press = String(press !== null);
+    el.style.pointerEvents = press === null ? 'none' : 'auto';
+  };
+  arm(null);
+  el.addEventListener('click', () => {
+    const press = pressed;
+    if (press === null) return;
+    view.clearTimeout(hide);
+    el.style.opacity = '0';
+    arm(null);
+    press();
+  });
   return {
-    show(title, message, force = false) {
+    show(title, message, force = false, press) {
       const now = deps.now();
       if (!force && now - last < TOAST_DEDUP_MS) return;
       last = now;
@@ -31,8 +48,9 @@ export function createToast(deps: { el: HTMLElement; now(): number; popUps(): bo
       const painted = deps.popUps();
       el.style.opacity = painted ? '1' : '0';
       el.dataset.quiet = String(!painted);
+      arm(press ?? null);
       view.clearTimeout(hide);
-      hide = view.setTimeout(() => { el.style.opacity = '0'; }, TOAST_SHOW_MS);
+      hide = view.setTimeout(() => { el.style.opacity = '0'; arm(null); }, TOAST_SHOW_MS);
     },
   };
 }

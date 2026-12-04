@@ -3,8 +3,8 @@
    press that changes what it shows, and the focus stays on the control pressed.
 
    A press goes to the join through `CardPorts`: the Atlas row, Land and the two folds the save remembers. The
-   fold of the roster is the card's own, for this place only, and is forgotten when the card closes (LEGACY
-   celestial-frontier.html `_lifeExpanded`, 14281-14288). */
+   fold of the roster is the session's: open for one place at a time, by the card's id, and not stored (LEGACY
+   celestial-frontier.html `_lifeExpanded` 13115, 14281-14288). */
 import type { Descriptor } from '@cf/domain-descriptors';
 import { capturePanelRefillFocus, icon, localizeElement, mountScrollCue, type LocaleId } from '../ui';
 import { el } from './dom';
@@ -52,10 +52,11 @@ export function createSelectionCard(host: HTMLElement, onChange: () => void = ()
   mountScrollCue(card);
   let opener: HTMLElement | null = null;
   let shown: { d: Descriptor; action: CardAction | null } | null = null;
-  let lifeOpen = false;
+  /** The id of the one card whose roster stands unfolded. */
+  let lifeExpanded: string | null = null;
   /** What the join knew when the card was last drawn, as text. */
   let drawn = '';
-  const factsOf = (d: Descriptor): SurveyCardFacts => ({ ...ports.facts(d), lifeOpen });
+  const factsOf = (d: Descriptor): SurveyCardFacts => ({ ...ports.facts(d), lifeOpen: typeof d.logId === 'string' && lifeExpanded === d.logId });
 
   const draw = (): void => {
     if (shown === null) return;
@@ -87,7 +88,6 @@ export function createSelectionCard(host: HTMLElement, onChange: () => void = ()
     card.setAttribute('aria-hidden', 'true');
     card.replaceChildren();
     shown = null;
-    lifeOpen = false;
     const back = opener;
     opener = null;
     if (restoreFocus && back?.isConnected) back.focus();
@@ -99,7 +99,7 @@ export function createSelectionCard(host: HTMLElement, onChange: () => void = ()
     if (target === null || current === null) return;
     if (target.closest('[data-survey-close]')) { hide(true); return; }
     const fold = target.closest<HTMLElement>('[data-fold]')?.dataset['fold'];
-    if (fold === 'life') { lifeOpen = !lifeOpen; redraw(); return; }
+    if (fold === 'life') { lifeExpanded = lifeExpanded === current.d.logId ? null : current.d.logId ?? null; redraw(); return; }
     if (fold === '1' || fold === '2') { ports.fold(fold === '1' ? 1 : 2); redraw(); return; }
     const act = target.closest<HTMLElement>('[data-act]')?.dataset['act'];
     if (act === 'travel') current.action?.run();
@@ -114,7 +114,6 @@ export function createSelectionCard(host: HTMLElement, onChange: () => void = ()
     get open() { return !card.hidden; },
     get shown() { return shown?.d ?? null; },
     show(d, travel, from) {
-      if (shown?.d.logId !== d.logId) lifeOpen = false;
       shown = { d, action: travel };
       opener = from;
       draw();

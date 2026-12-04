@@ -139,6 +139,7 @@ input[type="range"] { min-height: var(--target-min, 44px); flex: 1 1 120px; max-
   background: var(--cf-color-elevated); border: 1px solid var(--cf-color-border); border-radius: var(--cf-radius-small);
   transition: opacity 0.25s;
 }
+.toast[data-press="true"] { min-height: var(--target-min, 44px); align-content: center; cursor: pointer; }
 [data-motion="reduced"] * { transition: none !important; animation: none !important; }
 
 /* The map: its picture, the mark of the body the keyboard holds, the search field and the survey card. */

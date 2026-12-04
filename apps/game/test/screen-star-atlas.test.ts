@@ -74,6 +74,18 @@ describe('the Star Atlas', () => {
     expect(page.opened).toEqual([{ open: true }]);
     page.button.click();
     expect([page.panels.openId(), page.opened]).toEqual([null, [{ open: true }, { open: false }]]);
+    // Only a press of the dock's button says it (LEGACY 14644-14649): the Atlas closed by its own close control,
+    // by Escape, by another board or by travelling (`goTo` 15554) says nothing.
+    page.opened.length = 0;
+    page.button.click();
+    document.querySelector<HTMLElement>('#panel-atlas [data-pnx]')!.click();
+    page.button.click();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    page.button.click();
+    document.querySelector<HTMLElement>('.dock [data-screen="settings"]')!.click();
+    page.button.click();
+    page.q('[data-travel="p133"]').click();
+    expect([page.panels.openId(), page.opened]).toEqual([null, Array(4).fill({ open: true })]);
   });
 
   it('the dock wears the count from the start, before the Atlas is ever opened', async () => {
@@ -179,10 +191,13 @@ describe('the Star Atlas', () => {
 
   it('the cross removes the row and its home mark, and offers its undo in the list for 8 seconds; the undo puts both back', async () => {
     const page = await withAtlas([EARTH, SUN, MILKY], { homeId: 'p133' });
+    page.q('[data-del="p133"]').focus();
     page.q('[data-del="p133"]').click();
     await settled();
     expect([marks(await page.stored()), page.items(), page.button.textContent]).toEqual([[`g${gal.seed}`, `s${sol.seed}*`], [`s${sol.seed}`, `g${gal.seed}`], 'Star Atlas2']);
-    expect(page.chrome.toast.textContent).toBe('Removed from AtlasEarth un-charted.');
+    expect(page.chrome.toast.textContent).toBe('Removed from AtlasEarth un-charted. Tap to undo.');
+    // The row took the focus with it: the first row has it next (LEGACY 14630), not the undo above the rows.
+    expect(document.activeElement).toBe(page.q(`[data-travel="s${sol.seed}"]`));
     const undo = page.q('[data-atlas="undo"]');
     expect(undo.textContent).toBe('Earth removed — tap to undo');
     page.time.advance(5000);
@@ -208,6 +223,49 @@ describe('the Star Atlas', () => {
     await settled();
     expect([page.loop.status, page.loop.mayWrite(), page.reloads]).toEqual(['reload-required', false, 1]);
     expect(page.chrome.toast.textContent).toBe('Reload requiredAnother save authority won. This page is now read-only so no progress can be overwritten.');
+  });
+
+  it('the removal\'s notice can itself be pressed to undo, within the same 8 seconds (LEGACY 14633-14634, 15841)', async () => {
+    const page = await withAtlas([EARTH, SUN], { homeId: 'p133' });
+    page.q('[data-del="p133"]').click();
+    await settled();
+    page.time.advance(3000);
+    page.chrome.toast.click();
+    await settled();
+    expect([marks(await page.stored()), page.chrome.toast.textContent, page.body().querySelector('[data-atlas="undo"]')])
+      .toEqual([['p133^', `s${sol.seed}*`], 'Re-chartedEarth is back in your Star Atlas.', null]);
+    // Too late, the notice's press puts nothing back.
+    page.q(`[data-del="s${sol.seed}"]`).click();
+    await settled();
+    page.time.advance(8000);
+    page.chrome.toast.click();
+    await settled();
+    expect(marks(await page.stored())).toEqual(['p133^']);
+    // The last row removed leaves no row to take the focus: the undo has it (the legacy game left it nowhere).
+    page.time.advance(1);
+    page.q('[data-del="p133"]').focus();
+    page.q('[data-del="p133"]').click();
+    await settled();
+    expect([page.items(), document.activeElement === page.q('[data-atlas="undo"]')]).toEqual([[], true]);
+  });
+
+  it('the Atlas\'s notices are in its catalogue and another locale rewrites their words, not the place\'s name', async () => {
+    const page = await withAtlas([EARTH, SUN], { search: '?locale=qps-ploc' });
+    const said = (): string[] => [...page.chrome.toast.children].map((part) => part.textContent!);
+    page.q('[data-home="p133"]').click();
+    await settled();
+    expect(said()).toEqual([pseudoLocalize('⌂ Home set'), `“Earth” ${pseudoLocalize('is now your home — jump to it anytime from the Star Atlas.')}`]);
+    page.q('[data-home="p133"]').click();
+    await settled();
+    expect(said()).toEqual([pseudoLocalize('Home cleared'), pseudoLocalize('You can set a new home anytime from the Star Atlas.')]);
+    page.q('[data-del="p133"]').click();
+    await settled();
+    expect(said()).toEqual([pseudoLocalize('Removed from Atlas'), `Earth ${pseudoLocalize('un-charted. Tap to undo.')}`]);
+    page.q('[data-atlas="undo"]').click();
+    await settled();
+    expect(said()).toEqual([pseudoLocalize('Re-charted'), `Earth ${pseudoLocalize('is back in your Star Atlas.')}`]);
+    expect(page.q('[data-travel="p133"]').getAttribute('aria-label')).toBe(`${pseudoLocalize('Travel to')} Earth`);
+    for (const words of ['⌂ Home set', 'Home cleared', 'Removed from Atlas', 'Re-charted', 'Travel to', 'un-charted. Tap to undo.']) expect(ATLAS_CATALOG.strings, words).toContain(words);
   });
 
   it('the chart paints every place of the lens and a press on a light travels there', async () => {

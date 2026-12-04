@@ -12,8 +12,9 @@ export interface ScreenContext {
 export interface ScreenDef {
   readonly id: string;
   /** Listed in the dock when present, and shown as a panel. A screen without one is drawn on the stage. */
-  /** `count`: a number the dock's button wears after its name, read again whenever the save is stored. */
-  readonly dock?: { icon: IconName; label: string; count?(): number };
+  /** `count`: a number the dock's button wears after its name, read again whenever the save is stored.
+   *  `pressed`: told of each press of the dock's button, with whether that press opens the screen. */
+  readonly dock?: { icon: IconName; label: string; count?(): number; pressed?(open: boolean, ctx: ScreenContext): void };
   /** The heading of a docked screen, drawn in the header of its panel, which stays while the panel scrolls. */
   title?(): HTMLElement;
   /** Draws the screen into `root`; returns the function that takes it away. */

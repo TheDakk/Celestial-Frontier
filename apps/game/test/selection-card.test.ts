@@ -113,6 +113,43 @@ describe('the survey card of a world, from what the join knows of it', () => {
     expect(text('Tech era')).toBe('Tech eraBronze age');
   });
 
+  it('the roster\'s line has one wording, the capture card\'s; where that cannot be said the fold shows none; "top 8 shown" only when more are counted', () => {
+    const row = (id: string) => ({ speciesId: id, kind: 'Fauna', text: `Beast ${id}`, tier: null });
+    const roster = (more: number): SurveyWorld => world({ grounded: true, life: { kind: 'roster', total: 2 + more, catalogued: 1, shown: [row('1'), row('2')], more } });
+    const head = (known: SurveyWorld, rosterLine: string | null): string => {
+      const { card } = cardOf(known, { facts: () => ({ atlas: null, world: known, discover: null, rosterLine, cardExpand: 0 }) });
+      const text = card.el.querySelector('[data-fold="life"]')!.textContent!;
+      card.hide();
+      return text;
+    };
+    const line = '1 / 2 in your Compendium — tame and scavenge the rest · 3 attempts left';
+    expect(head(roster(0), line)).toBe(`Life forms${line}`);
+    expect(head(roster(4), line)).toBe(`Life forms${line} · top 8 shown`);
+    expect(head(roster(0), null)).toBe('Life forms');
+    expect(head(roster(4), null)).toBe('Life forms');
+  });
+
+  it('the roster\'s fold is open for one place at a time, by the card\'s id, for the session (LEGACY 13115, 14285)', () => {
+    const known = world({ grounded: true, life: { kind: 'roster', total: 1, catalogued: 0, shown: [{ speciesId: '1', kind: 'Fauna', text: 'Grazers', tier: null }], more: 0 } });
+    const { card } = cardOf(known);
+    const open = (): string | null => card.el.querySelector('[data-fold="life"]')!.getAttribute('aria-expanded');
+    card.el.querySelector<HTMLElement>('[data-fold="life"]')!.click();
+    expect(open()).toBe('true');
+    const OSUM = { ...WORLD, title: 'Osum', logId: 'p78', planetSeed: 78 };
+    // Another place's roster is folded; the first place's is still open when its card comes back, closed or not between.
+    card.show(OSUM, null, null);
+    expect(open()).toBe('false');
+    card.hide();
+    card.show(WORLD, null, null);
+    expect(open()).toBe('true');
+    // Opening the other place's fold takes the one open place: the first is folded again.
+    card.show(OSUM, null, null);
+    card.el.querySelector<HTMLElement>('[data-fold="life"]')!.click();
+    expect(open()).toBe('true');
+    card.show(WORLD, null, null);
+    expect(open()).toBe('false');
+  });
+
   it('every word of those states that is the interface\'s own is in the catalogue', () => {
     for (const known of [world(), world({ grounded: true, landed: true, known: true }), world({ now: { weather: null, season: 'high summer', time: 'night' } })]) {
       const { card } = cardOf(known);

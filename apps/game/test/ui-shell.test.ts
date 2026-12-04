@@ -30,6 +30,26 @@ describe('toast', () => {
     expect(el.style.opacity).toBe('0');
   });
 
+  it('a toast given a press takes it once while it shows, and none after it fades or is replaced', () => {
+    const { el, toast } = make();
+    const press = vi.fn();
+    toast.show('Removed', 'Tap to undo.', true, press);
+    expect([el.dataset.press, el.style.pointerEvents]).toEqual(['true', 'auto']);
+    el.click();
+    el.click();
+    expect([press.mock.calls.length, el.style.opacity, el.style.pointerEvents, el.dataset.press]).toEqual([1, '0', 'none', 'false']);
+    // Faded: no press.
+    toast.show('Removed', 'Tap to undo.', true, press);
+    vi.advanceTimersByTime(TOAST_SHOW_MS);
+    el.click();
+    expect([press.mock.calls.length, el.style.pointerEvents]).toEqual([1, 'none']);
+    // Replaced by a toast with no press: the old press is gone, and a plain toast takes no press at all.
+    toast.show('Removed', 'Tap to undo.', true, press);
+    toast.show('Home set', 'Jump to it anytime.', true);
+    el.click();
+    expect([press.mock.calls.length, el.style.pointerEvents, el.dataset.press]).toEqual([1, 'none', 'false']);
+  });
+
   it('drops a second toast that follows at once, unless it is forced', () => {
     const { el, toast, advance } = make();
     toast.show('First', 'one');

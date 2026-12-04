@@ -55,6 +55,8 @@ export const SURVEY_CATALOG: StringCatalog = catalog('survey', [...new Set([
   'Life forms', 'This world’s living roster — tame beasts and scavenge growths to fill your Compendium',
   'more species — open the Compendium to see them all', '· top 8 shown',
   'Ground-surveyed', 'Procedural survey',
+  // Its notices: Land on a world not in view, and the titles of the descent's two.
+  LAND_BUTTON.awayTitle, LAND_BUTTON.awayText, 'Wave-off', 'Through the Fire',
 ])]);
 
 /** Every string the Star Atlas shows that is the interface's own; a row's name, line and badge are the place's. */
@@ -69,4 +71,8 @@ export const ATLAS_CATALOG: StringCatalog = catalog('atlas', [...new Set([
   'Star chart of your charted places — use the List view for full keyboard access',
   'your reach across the universe · tap a light to travel · brighter = more charted there',
   'removed — tap to undo',
+  // Its notices, and the fixed words of a line composed with a place's name.
+  'Travel to', 'Entry', 'This place',
+  '⌂ Home set', 'is now your home — jump to it anytime from the Star Atlas.', 'Home cleared', 'You can set a new home anytime from the Star Atlas.',
+  'Removed from Atlas', 'un-charted. Tap to undo.', 'Re-charted', 'is back in your Star Atlas.',
 ])]);

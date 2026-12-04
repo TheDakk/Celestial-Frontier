@@ -166,7 +166,7 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
   const registry = createScreenRegistry();
   const panels = createPanelManager(doc, { fallbackFocus: () => env.host.querySelector<HTMLElement>('.stage canvas') });
   // The toast and the notices are drawn in the chrome, which needs the screens, which need both.
-  const toast: Toast = { show: (title, message, force) => shown.show(title, message, force) };
+  const toast: Toast = { show: (title, message, force, press) => shown.show(title, message, force, press) };
   const refreshNotices = (): void => notices.refresh();
   const replacement = { runtime, gate, settle: () => loop.flush(), reload: env.reload };
   let replacing = 0;
