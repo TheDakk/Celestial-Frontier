@@ -1,8 +1,9 @@
-/* How the game names a place: the one function every name shown passes through. The map's card of a galaxy, a
-   star or a world (and so the map's label, the Land press, the journal and a place charted from its card), the
-   Star Atlas entry planetfall makes, and a mission's lines all read `title` of what `describePlace` gives: the
-   explorer's own name for the place where there is one, else the name the game gives it. A Star Atlas row and a
-   journal row keep the title as text from the day they were written. */
+/* How the game names a place. The map's card of a galaxy, a star or a world (and so the caption of the map's
+   keyboard ring, the Land press, the journal and a place charted from its card), the Star Atlas entry planetfall
+   makes, and a mission's lines all read `title` of what `describePlace` gives: the explorer's own name for the place
+   where there is one, else the name the game gives it. Two things do not pass through it: the lettering the map
+   draws under a body, which is the game's own name for it as in the legacy game (celestial-frontier.html 6208,
+   7792); and a Star Atlas row or a journal row, which keep the title as text from the day they were written. */
 import { describePickWithState, type Descriptor } from '@cf/domain-descriptors';
 import { systemFor } from '@cf/domain-worldgen';
 import type { CanonicalCF1WorldAddress } from '@cf/scene';

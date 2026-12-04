@@ -191,9 +191,11 @@ export function mapScreen(ports: MapPorts): ScreenDef {
         const at = toScreen(cam, view(), body.wx, body.wy);
         return {
           body, key: body.key, x: at.x, y: at.y, priority: body.priority,
-          // A catalogued body is announced by its name; the rest by the title of their card.
+          // A catalogued body is announced by its name, the explorer's own for it where there is one; the rest by the title of their card.
           get label(): string {
-            return body.kind === 'galaxy' || body.kind === 'star' || body.kind === 'planet' ? body.label : cardOf(body).descriptor?.title ?? body.label;
+            const card = cardOf(body).descriptor;
+            const catalogued = body.kind === 'galaxy' || body.kind === 'star' || body.kind === 'planet';
+            return catalogued && card?._origTitle === undefined ? body.label : card?.title ?? body.label;
           },
         };
       };
@@ -259,7 +261,7 @@ export function mapScreen(ports: MapPorts): ScreenDef {
       });
       const stopGestures = mountGestures(canvas, root.ownerDocument, onGesture);
       openWorld = (name) => {
-        const found = targets().find((target) => target.body.kind === 'planet' && target.label === name);
+        const found = targets().find((target) => target.body.kind === 'planet' && target.body.label === name);
         if (found !== undefined) select(found.body, null);
       };
       const search = createSearchBox(root, (text) => nav.travelToCode(text).ok);
