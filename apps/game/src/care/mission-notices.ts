@@ -12,7 +12,7 @@
    painted port's own word "Stardust" for a reader that cannot see it.
 
    One sentence is NOT the painted port's (`MISSION_NEW_WORDS`): there a mission whose companion was gone could
-   never be claimed and nothing said so. The words are provisional until Dakk approves them. */
+   never be claimed and nothing said so. Dakk approved the sentence on 2026-12-04. */
 import { COMPANION_INJURED_HURT_V1 } from '@cf/domain-acquisition/companion-care';
 import {
   COMPANION_MISSION_LORE_V1, type CompanionMissionLengthV1, type CompanionMissionOfferV1, type CompanionMissionTypeV1,
@@ -23,7 +23,7 @@ import type { Arc5MissionClaimRefusalV1, Arc5MissionDispatchRefusalV1, Arc5Missi
 export type MissionCopyPart = string | Readonly<{ icon: string; label: string }>;
 const STARDUST: MissionCopyPart = Object.freeze({ icon: 'stardust', label: 'Stardust' });
 
-/** The words the painted port did not have. PROVISIONAL: Dakk's to approve. Kept here and nowhere else. */
+/** The words the painted port did not have, approved by Dakk (2026-12-04). Kept here and nowhere else. */
 export const MISSION_NEW_WORDS = Object.freeze({
   /** Why Claim is refused on a mission whose companion the Compendium no longer holds. */
   companionGone: 'This companion is gone. Recall the mission to free its slot.',

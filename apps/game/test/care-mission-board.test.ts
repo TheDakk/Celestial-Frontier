@@ -265,7 +265,7 @@ describe('the mission board, read from the stored save', () => {
     expect(claim(away(page, { creatureId: creatureId(page, THIRD) }))).toMatchObject({ status: 'ready', claimRefusal: 'creature-not-found' });
     // The record's own reasons come first: a mission still away says so, whoever is gone.
     expect(claim(away(page, { creatureId: 'creature:gone' }), READY - 1)).toMatchObject({ status: 'away', claimRefusal: 'mission-not-ready' });
-    // The words (not the painted port's, where such a mission could never come home: provisional, Dakk's to approve).
+    // The words (not the painted port's, where such a mission could never come home; approved by Dakk, 2026-12-04).
     expect(MISSION_NEW_WORDS).toEqual({ companionGone: 'This companion is gone. Recall the mission to free its slot.' });
     expect(missionClaimReason(claim(away(page, { creatureId: 'creature:gone' })).claimRefusal!)).toBe('This companion is gone. Recall the mission to free its slot.');
   });

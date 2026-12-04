@@ -7,7 +7,7 @@ import { COMPANION_MISSION_LORE_V1 } from '@cf/domain-acquisition/missions-inter
 import type { Arc5MissionLogRowV1 } from '@cf/persistence';
 import * as notices from '../src/care/mission-notices';
 import {
-  MISSION_LENGTH_NAMES, MISSION_TYPE_NAMES, MISSION_WORDS, missionAwayBadge, missionClaimReason, missionDisclosure, missionRefusedLine,
+  MISSION_LENGTH_NAMES, MISSION_NEW_WORDS, MISSION_TYPE_NAMES, MISSION_WORDS, missionAwayBadge, missionClaimReason, missionDisclosure, missionRefusedLine,
   missionReturnLine, missionRowLine, missionSendReason, missionSetOutLine, missionSlotsLine, type CareCopyPart,
 } from '../src/care';
 
@@ -148,7 +148,10 @@ describe('the words of the mission board', () => {
     expect(missionRefusedLine('claim', 'cargo-full')).toBe('The hold is full — make room, then claim. Nothing is lost.');
     expect(missionRefusedLine('claim', 'mission-not-ready')).toBe('Still away.');
     expect(missionRefusedLine('claim', 'mission-not-active')).toBe('Already claimed. Nothing changed.');
-    // A claim whose companion is gone says the new sentence, not the send's "Choose one of your companions."
+    // A claim whose companion is gone says the sentence Dakk approved (2026-12-04), not the send's "Choose one of
+    // your companions."; the sentence is the one new word of the missions, held in one place.
+    expect(Object.values(MISSION_NEW_WORDS)).toEqual(['This companion is gone. Recall the mission to free its slot.']);
+    expect(missionClaimReason('creature-not-found')).toBe(MISSION_NEW_WORDS.companionGone);
     expect(missionRefusedLine('claim', 'creature-not-found')).toBe('This companion is gone. Recall the mission to free its slot.');
     // The save's own refusals, in the painted port's words (`main.ts`, 9876, 9879, 9927).
     for (const press of ['send', 'claim', 'recall'] as const) {
