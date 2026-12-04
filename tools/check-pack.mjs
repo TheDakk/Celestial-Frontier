@@ -504,21 +504,28 @@ function labelCatalogue(catalogue) {
   return { ...catalogue, parts };
 }
 
+/** detachedSlots' two lists, a number for each pixel, kept from call to call: it is read for every picture. */
+let REGION = new Int32Array(0);
+let SPREAD = new Int32Array(0);
 /**
  * 4-connected regions of the pixels that are neither transparent (0) nor outline (16), in a picture drawn from
  * labelCatalogue (pixel value = slot label). Returns the slots found outside the main region (the one holding the
  * most torso pixels, else the largest), or null when the picture is one region.
  */
 export function detachedSlots(buffer) {
-  const { w, h, pixels } = buffer;
-  const region = new Int32Array(w * h).fill(-1);
-  const stack = new Int32Array(w * h);
+  const { w, pixels } = buffer;
+  const n = pixels.length;
+  if (REGION.length < n) { REGION = new Int32Array(n); SPREAD = new Int32Array(n); }
+  /** The region of each pixel, counted from 1; 0 for a pixel in none yet. */
+  const region = REGION.fill(0, 0, n);
+  const stack = SPREAD;
   const sizes = [];
   const torso = [];
-  for (let start = 0; start < pixels.length; start++) {
+  const torsoLabel = SLOT_LABEL.torso;
+  for (let start = 0; start < n; start++) {
     const v = pixels[start];
-    if (v === 0 || v === 16 || region[start] !== -1) continue;
-    const id = sizes.length;
+    if (v === 0 || v === 16 || region[start] !== 0) continue;
+    const id = sizes.length + 1;
     let size = 0;
     let torsoCount = 0;
     let top = 0;
@@ -527,11 +534,12 @@ export function detachedSlots(buffer) {
     while (top > 0) {
       const i = stack[--top];
       size++;
-      if (pixels[i] === SLOT_LABEL.torso) torsoCount++;
+      if (pixels[i] === torsoLabel) torsoCount++;
       const x = i % w;
-      const next = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w];
-      for (const j of next) {
-        if (j < 0 || j >= pixels.length || region[j] !== -1) continue;
+      // the four pixels side by side with it, in the order left, right, up, down
+      for (let side = 0; side < 4; side++) {
+        const j = side === 0 ? (x > 0 ? i - 1 : -1) : side === 1 ? (x < w - 1 ? i + 1 : -1) : side === 2 ? i - w : i + w;
+        if (j < 0 || j >= n || region[j] !== 0) continue;
         const u = pixels[j];
         if (u === 0 || u === 16) continue;
         region[j] = id;
@@ -547,7 +555,7 @@ export function detachedSlots(buffer) {
     if (torso[r] > torso[main] || (torso[r] === torso[main] && sizes[r] > sizes[main])) main = r;
   }
   const off = new Set();
-  for (let i = 0; i < pixels.length; i++) if (region[i] !== -1 && region[i] !== main) off.add(LABEL_SLOT[pixels[i]] ?? String(pixels[i]));
+  for (let i = 0; i < n; i++) if (region[i] !== 0 && region[i] !== main + 1) off.add(LABEL_SLOT[pixels[i]] ?? String(pixels[i]));
   return Object.keys(SLOT_LABEL).filter((slot) => off.has(slot));
 }
 
