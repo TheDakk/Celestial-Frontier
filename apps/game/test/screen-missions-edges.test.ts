@@ -10,8 +10,8 @@ import { pseudoLocalize } from '../src/ui';
 import { EARTH } from './capture-support';
 import { CIVILIZED, bondWith, earthId, heldPage, missionSession, plant, worldDeposits } from './care-support';
 import { NOW, dump } from './save-support';
-import { MINUTE, READ_ONLY, missionsPage, shownStrings, type MissionsPage } from './screen-missions-support';
-import { answerAnotherWitness, pretendLayout, settled } from './shell-support';
+import { MINUTE, READ_ONLY, answerAnotherWitnessAlways, missionsPage, shownStrings, type MissionsPage } from './screen-missions-support';
+import { pretendLayout, settled } from './shell-support';
 import { recordCanvasPainting } from './support/fake-canvas';
 
 recordCanvasPainting();
@@ -269,17 +269,88 @@ describe('the Missions screen refuses', () => {
     expect((await page.stored()).missions.active).toEqual([]);
   });
 
-  it('an action stored otherwise than it was staged stops the page, as every screen\'s does', async () => {
-    const page = await missionsPage();
+  it('the word for a companion that is gone is the interface\'s own: a locale rewrites it in the row, the line and the Chronicle', async () => {
+    const page = await missionsPage({ search: '?locale=qps-ploc' });
     await sendCivet(page);
-    const reloads: string[] = [];
-    page.env.bus.on('save:reload-required', ({ reason }) => { reloads.push(reason); });
-    answerAnotherWitness(page);
+    const sent = (await page.stored()).missions;
+    await page.behind([arc5MissionsWriteV1({ active: [{ ...sent.active[0]!, creatureId: 'creature:gone' }], log: [] })]);
+    page.reopen();
+    const word = pseudoLocalize('Companion');
+    expect(page.rows()[0]!.startsWith(`${word} `)).toBe(true);
     page.recall().click();
     page.recall().click();
     await settled();
-    expect([reloads.length, page.reloads, page.loop.status]).toEqual([1, 1, 'reload-required']);
+    expect([page.message()!.startsWith(`${word} `), page.chronicle()[0]!.startsWith(`${word} `)]).toEqual([true, true]);
+    // A companion that is there keeps its own name in the same places.
+    page.choose('companion', 'Platypus');
+    page.send().click();
+    await settled();
+    expect([page.rows()[0]!.startsWith('Platypus '), page.message()!.startsWith('Platypus ')]).toEqual([true, true]);
+  });
+
+  it('an action stored otherwise than it was staged stops the page, as every screen\'s does: a send, a claim and a recall alike', async () => {
+    const presses: Record<string, (page: MissionsPage) => void> = {
+      send: (page) => { page.choose('companion', 'Platypus'); page.send().click(); },
+      claim: (page) => { page.claim().click(); },
+      recall: (page) => { page.recall().click(); page.recall().click(); },
+    };
+    for (const [name, press] of Object.entries(presses)) {
+      const page = await missionsPage();
+      await sendCivet(page);
+      page.play(10 * MINUTE);
+      page.reopen();
+      // The instrument: before storage lies, the page is whole and the press is there to take.
+      expect([page.loop.status === 'reload-required', page.reloads, page.claim().disabled], name).toEqual([false, 0, false]);
+      const reloads: string[] = [];
+      page.env.bus.on('save:reload-required', ({ reason }) => { reloads.push(reason); });
+      answerAnotherWitnessAlways(page);
+      press(page);
+      await settled();
+      expect([reloads.length, page.reloads, page.loop.status], name).toEqual([1, 1, 'reload-required']);
+      expect(page.message(), name).toBeNull();
+    }
+  });
+
+  it('a press that fails outright says that nothing changed', async () => {
+    const page = await missionsPage();
+    await sendCivet(page);
+    const before = await page.receipts();
+    page.loop.settle = (() => Promise.reject(new Error('the door fell off'))) as typeof page.loop.settle;
+    page.recall().click();
+    page.recall().click();
+    await settled();
+    expect([page.message(), await page.receipts(), page.rows().length]).toEqual(['Mission unavailable. Nothing changed.', before, 1]);
+    // The board takes a press again.
+    page.recall().click();
+    expect(page.recall().textContent).toBe('Recall — it comes home with nothing');
+  });
+
+  it('the last line is cleared when a press is taken, and a press that settles after the panel was closed and opened again still says its line', async () => {
+    const page = await missionsPage();
+    await sendCivet(page);
+    expect(page.message()).toBe('Civet set out. It returns after 10 min of play.');
+    // A first press of Recall takes nothing: the line stands.
+    page.recall().click();
+    expect(page.message()).toBe('Civet set out. It returns after 10 min of play.');
+    // The second is taken: the line goes at once, before the save has answered.
+    page.recall().click();
+    expect([page.message(), page.rows().length]).toEqual([null, 1]);
+    // The panel is closed and opened while the press settles: the board now shown says the line.
+    page.reopen();
     expect(page.message()).toBeNull();
+    await settled();
+    expect([page.message(), page.rows()]).toEqual(['Civet was recalled from Earth (Prospect, Short) and came home with nothing.', []]);
+  });
+
+  it('a stale page is told the save changed hands, in the painted port\'s words', async () => {
+    const page = await missionsPage();
+    // Another page of the expedition has written since this one last looked: the commit meets a revision that is not its own.
+    await page.backend.apply([{ store: 'meta', key: 'f3:revision', value: '99' }]);
+    const before = await page.receipts();
+    page.send().click();
+    await settled();
+    expect([page.message(), await page.receipts(), page.loop.status]).toEqual(['Missions unavailable. Nothing changed.', before, 'reload-required']);
+    expect(page.rows()).toEqual([]);
   });
 });
 

@@ -7,7 +7,7 @@
      companion with no name (60); the heading and the slots (81-82); the badge and the row (86-87); Claim, Recall
      and its second press (89, 92), Recall's tip (95); the four pickers' names (113-116); the disclosure before a
      send (124-125); Send (128); the Chronicle's heading (140);
-   - its `main.ts`: what a refused press says (9876, 9879, 9895-9896, 9927) and what a send says (9920).
+   - its `main.ts`: what a refused press says (9876, 9879, 9885, 9895-9896, 9927) and what a send says (9920).
    The painted port drew the Stardust mark in the return line; here it is the icon `stardust`, which carries the
    painted port's own word "Stardust" for a reader that cannot see it.
 
@@ -46,13 +46,18 @@ export const MISSION_WORDS = Object.freeze({
   chronicle: 'Mission Chronicle',
   companion: 'Companion',
   pickers: Object.freeze({ companion: 'companion', mission: 'mission', length: 'length', world: 'world' }),
-  /** A press refused by the save and not by a rule of the missions (the painted port's `main.ts` 9876, 9879, 9927). */
+  /** A press refused by the save and not by a rule of the missions (the painted port's `main.ts` 9876, 9879, 9885, 9927). */
   saveBusy: 'Missions unavailable. Finish the current save, then try again. Nothing changed.',
   settling: 'Missions unavailable — another action is still settling.',
+  changedHands: 'Missions unavailable. Nothing changed.',
   unavailable: 'Mission unavailable. Nothing changed.',
 });
-/** What the save's door answers when this page may not write just now. */
-const SAVE_NOT_WRITABLE: readonly string[] = Object.freeze(['held', 'lease-unavailable', 'reload-required', 'stale', 'lost']);
+/** What the save's door answers when this page may not write as the press is taken (the painted port's check before
+    it claimed the action, 9874-9876). */
+const SAVE_NOT_WRITABLE: readonly string[] = Object.freeze(['held', 'lease-unavailable', 'reload-required']);
+/** What storage answers when the save changed hands between the press and the commit (the painted port's second
+    check, after its heartbeat settled, 9884-9885). */
+const SAVE_CHANGED_HANDS: readonly string[] = Object.freeze(['stale', 'lost']);
 
 export const missionSlotsLine = (used: number, slots: number): string => `Field slots: ${used} of ${slots} in use`;
 /** The badge of a mission still away, with its minutes of play left. */
@@ -128,7 +133,8 @@ export function missionReturnLine(row: Arc5MissionLogRowV1, companion: string): 
     claim its reason of the five (the painted port's `main.ts` 9895-9896 words a claim already made "Already
     claimed. Nothing changed."), or that its companion is gone. Anything else is the save's own business, said as the
     painted port said it: another action is still settling (`busy`; `main.ts` 9879), the save is not this page's to
-    write just now (9876), or, for everything else, that nothing changed (9927). The painted port printed its own
+    write just now (9876), the save changed hands between the press and the commit (9885), or, for everything else,
+    that nothing changed (9927). The painted port printed its own
     code after "Nothing changed" for the rest; a player is never shown one here. */
 export function missionRefusedLine(press: 'send' | 'claim' | 'recall', reason: string): string {
   if (press === 'claim' && reason === 'mission-not-active') return 'Already claimed. Nothing changed.';
@@ -136,5 +142,6 @@ export function missionRefusedLine(press: 'send' | 'claim' | 'recall', reason: s
   if (press === 'send' && Object.hasOwn(SEND_WHY, reason)) return SEND_WHY[reason as Arc5MissionDispatchRefusalV1];
   if (reason === 'busy') return MISSION_WORDS.settling;
   if (SAVE_NOT_WRITABLE.includes(reason)) return MISSION_WORDS.saveBusy;
+  if (SAVE_CHANGED_HANDS.includes(reason)) return MISSION_WORDS.changedHands;
   return MISSION_WORDS.unavailable;
 }

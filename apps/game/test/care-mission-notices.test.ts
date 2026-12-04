@@ -34,6 +34,7 @@ describe('the words of the mission board', () => {
       pickers: { companion: 'companion', mission: 'mission', length: 'length', world: 'world' },
       saveBusy: 'Missions unavailable. Finish the current save, then try again. Nothing changed.',
       settling: 'Missions unavailable — another action is still settling.',
+      changedHands: 'Missions unavailable. Nothing changed.',
       unavailable: 'Mission unavailable. Nothing changed.',
     });
     expect(MISSION_TYPE_NAMES).toEqual({ prospect: 'Prospect', survey: 'Survey' });
@@ -153,12 +154,14 @@ describe('the words of the mission board', () => {
     expect(Object.values(MISSION_NEW_WORDS)).toEqual(['This companion is gone. Recall the mission to free its slot.']);
     expect(missionClaimReason('creature-not-found')).toBe(MISSION_NEW_WORDS.companionGone);
     expect(missionRefusedLine('claim', 'creature-not-found')).toBe('This companion is gone. Recall the mission to free its slot.');
-    // The save's own refusals, in the painted port's words (`main.ts`, 9876, 9879, 9927).
+    // The save's own refusals, in the painted port's words (`main.ts`, 9876, 9879, 9885, 9927).
     for (const press of ['send', 'claim', 'recall'] as const) {
       expect(missionRefusedLine(press, 'busy')).toBe('Missions unavailable — another action is still settling.');
-      for (const reason of ['held', 'lease-unavailable', 'reload-required', 'stale', 'lost']) {
+      for (const reason of ['held', 'lease-unavailable', 'reload-required']) {
         expect(missionRefusedLine(press, reason), reason).toBe('Missions unavailable. Finish the current save, then try again. Nothing changed.');
       }
+      // The save changed hands between the press and the commit (`main.ts`, 9885): "Missions", where a fault says "Mission".
+      for (const reason of ['stale', 'lost']) expect(missionRefusedLine(press, reason), reason).toBe('Missions unavailable. Nothing changed.');
       for (const reason of ['ownership:protected', 'staging:fault', 'pre-draw-refused', 'toString', 'constructor', '']) {
         expect(missionRefusedLine(press, reason), reason).toBe('Mission unavailable. Nothing changed.');
       }

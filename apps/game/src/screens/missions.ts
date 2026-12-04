@@ -16,7 +16,7 @@
    - why a claim is refused is written under the row for every reason but "Still away." (the badge says that);
      the painted port wrote only the full hold and kept the rest for a tip, and had no word for a companion gone;
    - while a press settles the buttons keep their look and take no second press; the painted port greyed them
-     for that moment. So the focus stays where it was;
+     for that moment. So the focus stays where it was. The last line is cleared when the press is taken, as there;
    - a board that cannot be read says so in the painted port's own sentence, where it drew nothing;
    - NAMED IMPROVEMENT (Dakk, 2026-12-04): a world is named as its survey card names it, resolved from the
      mission's world key when shown; the painted port showed the text the send stored ("World 133" for Earth);
@@ -65,6 +65,8 @@ export function missionsScreen(ports: MissionsPorts): ScreenDef {
   let pending = false;
   /** The state a fixture of the layout check shows in place of the expedition's. */
   let sample: MissionsSample | null = null;
+  /** Draws the board that is shown now, if one is: a press may settle after its own panel was closed and opened again. */
+  let redrawShown: () => void = () => undefined;
 
   return {
     id: 'missions',
@@ -152,18 +154,19 @@ export function missionsScreen(ports: MissionsPorts): ScreenDef {
       const act = async <Facts>(press: 'send' | 'claim' | 'recall', run: () => Promise<CareOutcome<Facts>>, said: (facts: Facts) => readonly Piece[]): Promise<void> => {
         if (pending) return;
         if (ports.readOnly()) { ports.refuseReadOnly(); return; }
+        // The last line goes when a press is taken, as the painted port cleared it (its `mission-board.ts`, 89, 94, 130).
         pending = true;
-        root.setAttribute('aria-busy', 'true');
+        message = null;
+        redraw();
         let outcome: CareOutcome<Facts> | null = null;
         try { outcome = await run(); } catch { /* said below, as the painted port said a fault */ }
         pending = false;
         armed = null;
-        root.removeAttribute('aria-busy');
         // An action stored otherwise than it was staged has stopped the page: it says so itself.
         message = outcome === null ? plain(MISSION_WORDS.unavailable)
           : outcome.kind === 'committed' ? said(outcome.facts)
             : outcome.kind === 'refused' ? plain(missionRefusedLine(press, outcome.detail)) : null;
-        redraw();
+        redrawShown();
       };
 
       const onClick = (event: Event): void => {
@@ -195,6 +198,7 @@ export function missionsScreen(ports: MissionsPorts): ScreenDef {
       root.addEventListener('click', onClick);
       root.addEventListener('change', onChange);
       draw();
+      redrawShown = redraw;
       // The board shows what is stored: a mission that became ready, or one sent or claimed elsewhere, shows at the next save.
       const stop = ctx.bus.on('save:committed', redraw);
       return () => {
@@ -202,7 +206,7 @@ export function missionsScreen(ports: MissionsPorts): ScreenDef {
         stop();
         root.removeEventListener('click', onClick);
         root.removeEventListener('change', onChange);
-        root.removeAttribute('aria-busy');
+        if (redrawShown === redraw) redrawShown = () => undefined;
         if (sample !== null) { sample = null; message = null; armed = null; pick = MISSION_FIRST_PICK; }
       };
     },
