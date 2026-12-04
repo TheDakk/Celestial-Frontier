@@ -113,6 +113,24 @@ describe('the Missions screen', () => {
     expect(renamed.message()).toBe('Civet was recalled from An Old Name (Prospect, Short) and came home with nothing.');
   });
 
+  it('the parts of the board stand in the painted port\'s order: slots, missions away, the pickers, what is told, Send, the last line, the Chronicle', async () => {
+    const page = await missionsPage();
+    await sendCivet(page);
+    page.recall().click();
+    page.recall().click();
+    await settled();
+    await sendCivet(page);
+    const PARTS = ['mission-slots', 'mission-row', 'mission-pickers', 'mission-disclosure', 'primary', 'mission-message', 'mission-chronicle'];
+    const found = [...page.body().querySelectorAll('.mission-slots, .mission-row, .mission-pickers, .mission-disclosure, [data-send], [data-mission-message], .mission-chronicle')];
+    expect(found.map((one) => one.className)).toEqual(PARTS);
+    // In the document's own order, each part comes after the one before it (what a reader and a phone's one column follow).
+    for (let index = 1; index < found.length; index++) expect(found[index - 1]!.compareDocumentPosition(found[index]!) & Node.DOCUMENT_POSITION_FOLLOWING, PARTS[index]).toBeTruthy();
+    // Within a row: its line with the badge, then Claim, then Recall; within the form: the four pickers in their order.
+    expect([...page.body().querySelectorAll('.mission-row > *')].map((one) => one.className)).toEqual(['mission-line', 'mission-acts']);
+    expect([...page.body().querySelectorAll('.mission-acts button')].map((one) => one.textContent)).toEqual(['Claim', 'Recall']);
+    expect([...page.body().querySelectorAll<HTMLElement>('.mission-pickers select')].map((one) => one.dataset['pick'])).toEqual(['companion', 'mission', 'length', 'world']);
+  });
+
   it('Send with a companion, Prospect, Short and Earth chosen shows the companion Away with 10 min of play left, and the stored save holds the mission', async () => {
     const page = await missionsPage();
     const before = await page.receipts();
