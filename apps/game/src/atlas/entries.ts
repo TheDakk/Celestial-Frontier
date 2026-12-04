@@ -8,8 +8,8 @@
      (`renderLog` 14525-14530);
    - home first, then favourites, then the newest (14531-14535);
    - the count on the favourites lens counts favourites only, though the lens also shows home (14536, 14545);
-   - the words of an empty Atlas and of an empty lens (14521, 14560): the lens of worlds stood on has no words of
-     its own and says the favourites' line.
+   - the words of an empty Atlas and of an empty lens (14521, 14560): there the lens of worlds stood on has no words
+     of its own and says the favourites' line; here it has its own (`atlasEmptyLens`).
 
    Ported from the painted port's `star-atlas-panel.ts` (its projection) and `star-atlas-state.ts`. Not carried:
    its seals and detached copies of the state (the save's own reader has already cleaned every row), its route
@@ -136,11 +136,13 @@ export const ATLAS_EMPTY = Object.freeze({
   button: '+ Add to Star Atlas',
   last: 'Star your favorites and set a home, then jump between them from here.',
 });
-/** What a lens with nothing in it says. */
+/** What a lens with nothing in it says. The line of the worlds stood on is a named improvement (Dakk, 2026-12-04):
+ *  the legacy game said the favourites' line there (14560). Its words are new, and are kept here alone. */
 export function atlasEmptyLens(filter: AtlasFilter): string {
   return filter === 'won' ? 'No settled worlds bookmarked yet — conquer one and add it here.'
     : filter === 'life' ? 'No living or civilized finds bookmarked yet.'
-      : 'No favorites yet — tap ☆ on any entry to star it.';
+      : filter === 'visited' ? 'No worlds stood on yet — land on a world and it is listed here.'
+        : 'No favorites yet — tap ☆ on any entry to star it.';
 }
 
 /** What of a survey card an entry is made from. */

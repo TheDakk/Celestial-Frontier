@@ -146,6 +146,15 @@ describe('the Star Atlas', () => {
     expect(page.q('[data-filter="won"]').getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('the lens of worlds stood on, with none, says its own line, in the page\'s language', async () => {
+    const page = await withAtlas([SUN, MILKY]);
+    page.q('[data-filter="visited"]').click();
+    expect([page.items(), page.q<HTMLElement>('.atlas-empty').textContent]).toEqual([[], 'No worlds stood on yet — land on a world and it is listed here.']);
+    const pseudo = await withAtlas([SUN, MILKY], { search: '?locale=qps-ploc' });
+    pseudo.q('[data-filter="visited"]').click();
+    expect(pseudo.q<HTMLElement>('.atlas-empty').textContent).toBe(pseudoLocalize('No worlds stood on yet — land on a world and it is listed here.'));
+  });
+
   it('a press on a row travels there and closes the Atlas; Travel Home goes home', async () => {
     const page = await withAtlas([EARTH, SUN, MILKY], { homeId: 'p133' });
     page.nav.ascend();

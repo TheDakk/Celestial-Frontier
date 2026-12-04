@@ -76,8 +76,9 @@ describe('the Atlas through its lenses', () => {
     });
     expect(atlasEmptyLens('won')).toBe('No settled worlds bookmarked yet — conquer one and add it here.');
     expect(atlasEmptyLens('life')).toBe('No living or civilized finds bookmarked yet.');
-    // The lens of worlds stood on has no words of its own in the legacy game (14560).
-    expect([atlasEmptyLens('fav'), atlasEmptyLens('visited')]).toEqual(Array(2).fill('No favorites yet — tap ☆ on any entry to star it.'));
+    expect([atlasEmptyLens('fav'), atlasEmptyLens('all')]).toEqual(Array(2).fill('No favorites yet — tap ☆ on any entry to star it.'));
+    // The lens of worlds stood on has words of its own: a named improvement (the legacy game says the favourites' line there, 14560).
+    expect(atlasEmptyLens('visited')).toBe('No worlds stood on yet — land on a world and it is listed here.');
   });
 });
 
