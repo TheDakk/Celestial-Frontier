@@ -39,26 +39,24 @@ export function chassisStageFor(authoritySave: NavAuthoritySave, shipLiverySeed:
   }).chassisStage;
 }
 
-/** Whether travel to a charted place (a row of the Atlas, Travel Home, a light of the chart) is held to the Prime
- *  reach as well as to the ship's charter. The legacy game holds it to the charter alone (`travelTo` 15608 asks
- *  `ascAllows` 25272-25282, which lets every galaxy through), so a charted galaxy beyond the reach can be entered
- *  from its row. This is the one place to change if that is ever closed. */
-export const PLACE_TRAVEL_CHECKS_REACH = false;
+/** What the ship's charter refuses of a journey, and nothing else. Travel to a charted place (a row of the Atlas,
+ *  Travel Home, a light of the chart, the world a species came from) is held to this alone, as the legacy game holds
+ *  it: `travelTo` 15608 asks `ascAllows` 25272-25282, which lets every galaxy through, so a charted galaxy beyond the
+ *  Prime reach can be entered from its row (Dakk, 2026-12-04: the legacy check stays). */
+export function charterFailureFor(authoritySave: NavAuthoritySave, target: NavState, shipLiverySeed: number): 'charter-reach' | null {
+  return (target.mode === 'system' || target.mode === 'surface')
+    && !ascAllowsCanonicalStar(chassisStageFor(authoritySave, shipLiverySeed), target.gal, target.star) ? 'charter-reach' : null;
+}
 
-/** `checks.reach`: false leaves the Prime reach out, for a way of travelling the legacy game does not hold to it. */
+/** What refuses a journey by a pasted code, a dive or a stored route: the Prime reach, then the ship's charter. */
 export function navigationAuthorityFailureFor(
   authoritySave: NavAuthoritySave,
   target: NavState,
   shipLiverySeed: number,
-  checks: Readonly<{ reach: boolean }> = { reach: true },
 ): NavigationAuthorityFailure | null {
   if (target.mode === 'universe') return null;
-  const candidatePrimeCount = Object.keys(authoritySave.primeFill || {}).length;
-  const candidateStage = chassisStageFor(authoritySave, shipLiverySeed);
-  if (checks.reach && !withinReachOf(candidatePrimeCount, target.gal.x, target.gal.y)) return 'prime-reach';
-  if ((target.mode === 'system' || target.mode === 'surface')
-    && !ascAllowsCanonicalStar(candidateStage, target.gal, target.star)) return 'charter-reach';
-  return null;
+  if (!withinReachOf(Object.keys(authoritySave.primeFill || {}).length, target.gal.x, target.gal.y)) return 'prime-reach';
+  return charterFailureFor(authoritySave, target, shipLiverySeed);
 }
 
 /** The map a proven place is shown on: a world is reached through its system. */

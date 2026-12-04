@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { ascHintFor } from '@cf/scene';
 import { createNavController } from '../src/nav';
-import { PLACE_TRAVEL_CHECKS_REACH, navigationAuthorityFailureFor, provenNavForPlace } from '../src/nav/search-travel';
+import { charterFailureFor, navigationAuthorityFailureFor, provenNavForPlace } from '../src/nav/search-travel';
 import { HOME, NEW_GAME, SOL, ownerOf, portsFor } from './nav-support';
 import reach from '../../../fixtures/current/reach.json' with { type: 'json' };
 
@@ -44,14 +44,11 @@ describe('travel to a charted place', () => {
     expect(harness.changed.map((event) => event.to)).toEqual(['galaxy']);
   });
 
-  it('the rule is one switch: with the reach checked, the same place is refused in the reach\'s words', () => {
-    expect(PLACE_TRAVEL_CHECKS_REACH).toBe(false);
+  it('the reach binds a code and a dive, never a charted place; the charter binds both (Dakk, 2026-12-04: the legacy check stays)', () => {
     const beyond = provenNavForPlace({ type: 'galaxy', gal: OUTSIDE })!;
     const far = provenNavForPlace({ type: 'star', gal: HOME, star: FAR_STAR })!;
-    expect([navigationAuthorityFailureFor(NEW_GAME, beyond, 0, { reach: false }), navigationAuthorityFailureFor(NEW_GAME, beyond, 0, { reach: true }), navigationAuthorityFailureFor(NEW_GAME, beyond, 0)])
-      .toEqual([null, 'prime-reach', 'prime-reach']);
-    // The charter binds either way.
-    expect([navigationAuthorityFailureFor(NEW_GAME, far, 0, { reach: false }), navigationAuthorityFailureFor(NEW_GAME, far, 0, { reach: true })]).toEqual(['charter-reach', 'charter-reach']);
+    expect([charterFailureFor(NEW_GAME, beyond, 0), navigationAuthorityFailureFor(NEW_GAME, beyond, 0)]).toEqual([null, 'prime-reach']);
+    expect([charterFailureFor(NEW_GAME, far, 0), navigationAuthorityFailureFor(NEW_GAME, far, 0)]).toEqual(['charter-reach', 'charter-reach']);
   });
 
   it('a place that is no real place, or no place at all, is refused without words', () => {
