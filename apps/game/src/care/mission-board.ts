@@ -17,19 +17,21 @@
    choice the board no longer holds falls back to the first before the offers are made, not after; and a mission
    whose companion the Compendium no longer holds (or holds on another errand) says its claim is refused, where
    the painted port offered a claim that could only fail: such a mission can be recalled, and that frees its
-   slot (`mission-return-action.ts` refuses the claim the same way). */
+   slot. Why a claim is refused is asked of the claim's own gate (`missionClaimRefusalV1`), so the board and a
+   press cannot disagree. */
 import { SCENE_OWNERSHIP_ADDRESS_RESOLVER, type CreatureInstanceV1 } from '@cf/domain-acquisition';
 import {
   MISSION_RATES_V1, companionMissionOffersV1,
   type CompanionMissionLengthV1, type CompanionMissionOfferV1, type CompanionMissionTypeV1,
 } from '@cf/domain-acquisition/missions-internal';
 import {
-  arc5MissionClaimRefusalV1, arc5MissionDispatchRefusalV1, arc5MissionWorldsV1, readArc4Ownership, readArc5MissionsV1,
-  type Arc5MissionClaimRefusalV1, type Arc5MissionDepositsOfV1, type Arc5MissionDispatchRefusalV1, type Arc5MissionLogRowV1,
+  arc5MissionDispatchRefusalV1, arc5MissionWorldsV1, readArc4Ownership, readArc5MissionsV1,
+  type Arc5MissionDepositsOfV1, type Arc5MissionDispatchRefusalV1, type Arc5MissionLogRowV1,
   type SaveStateV2, type V5Extensions,
 } from '@cf/persistence';
 import { MISSION_WORDS } from './mission-notices';
-import { compendiumId, ownershipOf } from './ownership';
+import { missionClaimRefusalV1, type MissionClaimRefusalV1 } from './mission-return-action';
+import { compendiumId } from './ownership';
 
 /** The returns the Chronicle shows: the latest five of the 24 the record keeps. */
 export const MISSION_CHRONICLE_SHOWN = 5;
@@ -44,23 +46,6 @@ export interface MissionPick {
 /** The choice of a board just opened: a Short Prospect, the first companion, the first world. */
 export const MISSION_FIRST_PICK: MissionPick = Object.freeze({ creatureId: null, type: 'prospect', length: 'short', worldKey: null });
 
-/** Why a claim is refused: the record's own reasons, and that the companion is gone (it can only be recalled). */
-export type MissionClaimRefusal = Arc5MissionClaimRefusalV1 | 'creature-not-found';
-/* STAND-IN, to be removed: the claim's own gate is `missionClaimRefusalV1` of `mission-return-action.ts`, which is
-   not on this branch yet. This has its signature and its rule (the record's reasons first; then a companion the
-   Compendium no longer holds, or holds on another errand, or holds on no page). When the claim action is here, this
-   function goes and the board imports that one, so the board and a press can never disagree. */
-function missionClaimRefusalV1(input: Readonly<{ extensions: V5Extensions; state: Pick<SaveStateV2, 'cargo' | 'essence' | 'stats'>; missionId: string; activePlayMs: number }>): MissionClaimRefusal | null {
-  const refusal = arc5MissionClaimRefusalV1(input);
-  if (refusal !== null) return refusal;
-  const read = readArc5MissionsV1(input.extensions);
-  const mission = read.kind === 'loaded' ? read.state.active.find((row) => row.missionId === input.missionId) : undefined;
-  const ownership = ownershipOf(input.extensions);
-  const creature = ownership.creatures.find((row) => row.creatureId === mission?.creatureId);
-  const held = creature !== undefined && creature.assignment?.kind === 'mission' && creature.assignment.missionId === input.missionId
-    && ownership.catalogSpecies.some((row) => row.firstObservationId === creature.acquisitionRecordId);
-  return held ? null : 'creature-not-found';
-}
 export interface MissionAway {
   readonly missionId: string;
   readonly creatureId: string;
@@ -74,7 +59,7 @@ export interface MissionAway {
   /** Minutes of play until it is ready, rounded up; 0 when it is. */
   readonly remainingMinutes: number;
   /** Why a claim pressed now would be refused; null when it would pay. */
-  readonly claimRefusal: MissionClaimRefusal | null;
+  readonly claimRefusal: MissionClaimRefusalV1 | null;
 }
 /** One of a companion's six offers: its minutes, the wound chance told before the send, and why a send to the
     world chosen would be refused now (null when it would go). */
@@ -129,6 +114,7 @@ export function missionBoardV1(input: MissionBoardInput): MissionBoard | null {
   const missions = readArc5MissionsV1(extensions);
   const owned = readArc4Ownership(extensions, SCENE_OWNERSHIP_ADDRESS_RESOLVER);
   if (missions.kind !== 'loaded' || owned.kind !== 'loaded' || owned.state.mode !== 'current') return null;
+  // From here the ownership is read and current, so the claim's own gate (which raises when it is not) answers.
   const ownership = owned.state;
 
   // A world's deposit list is asked once, however many offers are weighed against it.
