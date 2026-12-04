@@ -20,6 +20,9 @@ describe('the layout check', () => {
     expect(check([box({ id: 'list', hasText: true, overflowY: 400, allow: ['scroll'] })])).toEqual([]);
     // A line cut with an ellipsis by design may run past its width, and still not past its height.
     expect(check([box({ id: 'plate', hasText: true, overflowX: 90, allow: ['ellipsis'] })])).toEqual([]);
+    // And only while enough of the line stays in sight: cut to under 96 px, the cut hides the line itself.
+    expect(check([box({ id: 'plate', hasText: true, w: 96, overflowX: 90, allow: ['ellipsis'] }), box({ id: 'short', y: 300, hasText: true, w: 40, overflowX: 0, allow: ['ellipsis'] })])).toEqual([]);
+    expect(check([box({ id: 'plate', hasText: true, w: 95, overflowX: 90, allow: ['ellipsis'] })])).toEqual(['clipped-text: plate']);
     expect(check([box({ id: 'plate', hasText: true, overflowX: 90, overflowY: 6, allow: ['ellipsis'] })]).map((problem) => String(problem).split(' ')[0])).toEqual(['clipped-text:']);
     // A pixel of rounding is not a fault, and a box without text clips nothing.
     expect(check([box({ hasText: true, overflowX: 1 }), box({ id: 'b', y: 200, overflowX: 40 })])).toEqual([]);

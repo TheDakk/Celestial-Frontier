@@ -30,6 +30,8 @@ export const LAYOUT_SIZES = Object.freeze([
 export const TOUCH_TARGET_PX = 44;
 /** Measurements within a pixel are the same. */
 const SLACK = 1;
+/** The least of a line cut with an ellipsis that must stay in sight: less, and the cut hides the line itself. */
+export const ELLIPSIS_LEAST_PX = 96;
 
 const px = (value: number): string => String(Math.round(value * 10) / 10);
 
@@ -51,8 +53,11 @@ export function checkLayout(boxes: readonly Box[], viewport: LayoutViewport, inp
       if (box.w > viewport.w + SLACK) problems.push({ kind: 'wide-caption', ids: [box.id], detail: `${px(box.w)} px wide in a view of ${px(viewport.w)}` });
       continue;
     }
-    // One line that is cut with an ellipsis by design (`ellipsis`) may run past its width, never past its height.
-    const cut = box.allow.includes('ellipsis') ? box.overflowY > SLACK : box.overflowX > SLACK || box.overflowY > SLACK;
+    // One line that is cut with an ellipsis by design (`ellipsis`) may run past its width while enough of it stays in
+    // sight, never past its height.
+    const cut = box.allow.includes('ellipsis')
+      ? box.overflowY > SLACK || (box.overflowX > SLACK && box.w < ELLIPSIS_LEAST_PX)
+      : box.overflowX > SLACK || box.overflowY > SLACK;
     if (box.hasText && !box.allow.includes('scroll') && cut) {
       problems.push({ kind: 'clipped-text', ids: [box.id], detail: `content runs ${px(Math.max(box.overflowX, 0))} px past its width and ${px(Math.max(box.overflowY, 0))} px past its height` });
     }

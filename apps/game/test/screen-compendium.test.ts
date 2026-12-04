@@ -238,15 +238,29 @@ describe('the list', () => {
     expect([page.button.textContent, page.shelves(), page.body().querySelector('[data-sel="codex-empty"]')]).toEqual(['Compendium1', ['Cave Fauna 1'], null]);
   });
 
+  it('a row shows the first four of a creature\'s modifiers, however many it has (LEGACY 15262)', async () => {
+    // A bred beast that glows, lives where little can, takes the heat and has a wild parent: more than four.
+    const beast = farBeast(11);
+    Object.assign(beast[1].g, { lumin: 1, x: 1, heat: 2, wild: true, gen: 3, parents: [1, 2] });
+    const page = await withCompendium({ codex: [beast] });
+    page.q('[data-ck="Fauna"]').click();
+    const all = realmModifiers(page.live.codex[0]![1].g as unknown as Genome);
+    expect(all.length).toBeGreaterThan(4);
+    expect([...page.row(page.live.codex[0]![1].name).querySelectorAll('.codex-mods em')].map((mod) => mod.textContent)).toEqual(all.slice(0, 4));
+  });
+
   it('every string the list shows is in its catalogue, and another locale rewrites each', async () => {
-    const codex = [held('Civet', { hurt: 0.4 }), held('Frog'), held('Platypus', { parents: [1, 2], gen: 2 })];
+    const codex = [held('Civet', { hurt: 0.4 }), held('Frog'), held('Platypus', { parents: [1, 2], gen: 2 }), held('Halophile')];
     const seen = new Set<string>();
     const empty = await withCompendium();
     for (const words of shownStrings(document.querySelector('#panel-compendium .panel-body')!)) seen.add(words);
     const page = await withCompendium({ codex, change: (state) => { state.scoutId = codex[0]![0]; } });
-    page.q('[data-ck="Fauna"]').click();
-    for (const words of shownStrings(document.querySelector('#panel-compendium .panel-body')!)) seen.add(words);
-    expect(empty.button.textContent).toBe('Compendium0');
+    // The beasts' rows, then the microbe's: each kind's own word is shown once at least.
+    for (const kind of ['Fauna', 'Microbe']) {
+      page.q(`[data-ck="${kind}"]`).click();
+      for (const words of shownStrings(document.querySelector('#panel-compendium .panel-body')!)) seen.add(words);
+    }
+    expect([empty.button.textContent, seen.has('Microbe'), page.row('Halophile').querySelector('.codex-kind')!.textContent]).toEqual(['Compendium0', true, 'Microbe']);
     expect([...seen].filter((words) => !COMPENDIUM_CATALOG.strings.includes(words)).sort()).toEqual([]);
     const pseudo = await withCompendium({ codex, change: (state) => { state.scoutId = codex[0]![0]; }, search: '?locale=qps-ploc' });
     pseudo.q('[data-ck="Fauna"]').click();
@@ -256,6 +270,8 @@ describe('the list', () => {
     expect([pseudo.q<HTMLElement>('.codex-shelf-name').textContent !== null && [...pseudo.body().querySelectorAll('.codex-shelf-name')].map((name) => name.textContent).includes(pseudoLocalize('Cave Fauna')), pseudo.row('Civet').querySelector('.codex-kind')!.textContent]).toEqual([true, pseudoLocalize('Fauna')]);
     expect([pseudo.q('[data-cr="3"]').textContent, pseudo.row('Civet').querySelector('.codex-scout')!.textContent, pseudo.row('Civet').querySelector('.codex-wound')!.textContent, [...pseudo.rows()].sort()])
       .toEqual([pseudoLocalize('Rare+'), pseudoLocalize('SCOUT'), pseudoLocalize('Injured'), ['Civet', 'Frog', 'Platypus']]);
+    pseudo.q('[data-ck="Microbe"]').click();
+    expect(pseudo.row('Halophile').querySelector('.codex-kind')!.textContent).toBe(pseudoLocalize('Microbe'));
     key(document, 'Escape');
     expect(pseudo.panels.openId()).toBeNull();
   });
