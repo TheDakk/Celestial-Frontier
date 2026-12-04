@@ -1,13 +1,23 @@
 // A page ready for the care actions: past training, the carriers made, with worlds and beasts to act on.
 import { SCENE_OWNERSHIP_ADDRESS_RESOLVER } from '@cf/domain-acquisition';
 import { classifyRealm, describeSpecies, makeGenome, sapienceTier, type Genome } from '@cf/domain-genome';
+import { withCompanionBondMemoriesV1 } from '@cf/domain-acquisition/companion-care';
+import type { CompanionMissionLengthV1, CompanionMissionTypeV1 } from '@cf/domain-acquisition/missions-internal';
+import { projectWorldOpportunity } from '@cf/domain-opportunity';
 import { createSessionRNG } from '@cf/domain-sessionrng';
-import { arc4OwnershipLegacyMirrorMatches, readArc4Ownership, type CodexEntry, type SaveStateV2 } from '@cf/persistence';
+import {
+  arc4OwnershipLegacyMirrorMatches, encodeWorldIdentityExtensionWrites, readArc4Ownership, readArc5MissionsV1, readWorldIdentity, recordCanonicalWorldLanding,
+  type Arc5MissionDepositsOfV1, type CodexEntry, type SaveStateV2, type V5ExtensionWrite,
+} from '@cf/persistence';
 import { resolveCF1WorldAddress, type CanonicalCF1WorldAddress } from '@cf/scene';
-import { bioscanFenceV1, settleBioscanV1, settleFeedV1, settleMealV1, settleMendV1, settleRenameV1, settleRestV1, settleScoutV1 } from '../src/care';
+import {
+  bioscanFenceV1, settleBioscanV1, settleFeedV1, settleMealV1, settleMendV1, settleMissionClaimV1, settleMissionRecallV1, settleMissionSendV1, settleRenameV1,
+  settleRestV1, settleScoutV1,
+} from '../src/care';
 import { stageStarterCharterEventV1 } from '../src/guidance';
+import { worldRulesAt } from '../src/world';
 import { actionPage, type ActionPageOptions } from './action-support';
-import { earthRows } from './capture-support';
+import { EARTH, earthRows } from './capture-support';
 import { NOW } from './save-support';
 
 const HOME = { seed: 999, x: 90, y: -60 };
@@ -110,3 +120,55 @@ export async function carePage(options: ActionPageOptions & { readonly held?: Re
   };
 }
 export type CarePage = Awaited<ReturnType<typeof carePage>>;
+
+/** A world's deposit list as the game's own world rules give it: what the page hands the missions. */
+export const worldDeposits: Arc5MissionDepositsOfV1 = (address) => projectWorldOpportunity(address, worldRulesAt(address)).deposits;
+/** A session seed whose first three mission values (wound, deposit pick, line pick) are the ones wanted. */
+export function missionSession(wanted: (wound: number, pick: number, line: number) => boolean): number {
+  for (let seed = 1; seed < 5000; seed++) {
+    const rng = createSessionRNG(seed);
+    if (wanted(rng.at('companion-mission', 0), rng.at('companion-mission', 1), rng.at('companion-mission', 2))) return seed;
+  }
+  throw new Error('no session seed draws that mission');
+}
+/** A bond of this many memories, as a held page carries it (8 is Trusted, 15 Devoted). */
+export const bondWith = (memories: number): Record<string, unknown> =>
+  JSON.parse(JSON.stringify(withCompanionBondMemoriesV1(null, Array.from({ length: memories }, (_, index) => ({ id: `first:${index}`, kind: 'test' })), 0))) as Record<string, unknown>;
+
+let planted = 0;
+/** Stores carrier rows, and a change to the state, in one receipt of the test's own: what play elsewhere, or
+    damage, left in the save. */
+export async function plant(page: Pick<CarePage, 'loop'>, writes: readonly V5ExtensionWrite[], change: (draft: SaveStateV2) => void = () => undefined): Promise<void> {
+  const outcome = await page.loop.settle('test-plant', (runtime, durable) => runtime.commitAction({
+    state: durable, operation: `test.plant:${planted++}`, receiptKind: 'test-plant-v1', codecNow: NOW,
+    derive: ({ draft }) => { change(draft); return { state: draft, extensionWrites: writes, witness: 'test-plant' }; },
+  }));
+  if (outcome.kind !== 'committed') throw new Error(`the plant was ${outcome.kind}`);
+}
+
+/** A care page with worlds landed on (Earth unless told) and the three mission actions. */
+export async function missionPage(options: Parameters<typeof carePage>[0] & { readonly landedOn?: readonly CanonicalCF1WorldAddress[]; readonly depositsOf?: Arc5MissionDepositsOfV1 } = {}) {
+  const page = await carePage(options);
+  const identity = readWorldIdentity(page.runtime.extensions);
+  if (identity.kind !== 'loaded') throw new Error(`world identity was ${identity.kind}`);
+  let worlds = identity.state;
+  for (const address of options.landedOn ?? [EARTH]) worlds = recordCanonicalWorldLanding(worlds, address, page.runtime.extensions).state;
+  await plant(page, encodeWorldIdentityExtensionWrites(worlds));
+  const sendDeps = { door: page.loop, depositsOf: options.depositsOf ?? worldDeposits };
+  return {
+    ...page,
+    send: (speciesId: string, type: CompanionMissionTypeV1, length: CompanionMissionLengthV1, worldKey: string = EARTH.key) =>
+      settleMissionSendV1(sendDeps, { speciesId, type, length, worldKey, codecNow: NOW }),
+    claim: (missionId: string, codecNow = NOW) => settleMissionClaimV1({ door: page.loop }, { missionId, codecNow }),
+    recall: (missionId: string, codecNow = NOW) => settleMissionRecallV1({ door: page.loop }, { missionId, codecNow }),
+    /** The stored mission record. */
+    missions: () => {
+      const read = readArc5MissionsV1(page.runtime.extensions);
+      if (read.kind !== 'loaded') throw new Error(`the mission record was ${read.reason}`);
+      return read.state;
+    },
+    /** Plays on until the clock of active play reads this. */
+    playTo: (activePlayMs: number): void => { page.time.advance(activePlayMs - page.runtime.activePlayMs()); },
+  };
+}
+export type MissionPage = Awaited<ReturnType<typeof missionPage>>;

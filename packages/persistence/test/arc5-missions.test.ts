@@ -15,7 +15,7 @@ import { resolveCF1WorldAddress, type CanonicalCF1WorldAddress } from '@cf/scene
 import {
   COMBAT_OPEN_ENCOUNTER_NAMESPACE_V1, combatOpenEncounterMemberIdsV1, combatOpenEncounterSealDigestV1, combatOpenEncounterWriteV1,
   ARC5_MISSIONS_NAMESPACE_V1, ARC5_MISSIONS_SCHEMA_V1, applyV5ExtensionWrites, arc5MissionClaimRefusalV1, arc5MissionDispatchRefusalV1, arc5MissionWorldsV1,
-  arc5MissionsWriteV1, createEmptyWorldIdentityState, encodeWorldIdentityExtensionWrites, readArc5MissionsV1,
+  arc5MissionsReadBackV1, arc5MissionsWriteV1, createEmptyWorldIdentityState, encodeWorldIdentityExtensionWrites, readArc5MissionsV1,
   recordCanonicalWorldLanding, setCanonicalWorldName,
   type Arc5MissionLogRowV1, type Arc5MissionRecordV1, type Arc5MissionsStateV1, type V5Extensions,
 } from '@cf/persistence';
@@ -73,16 +73,27 @@ describe('the mission record', () => {
     const returns = (count: number) => Array.from({ length: count }, (_, i) => returned(i + 1));
     // At each limit the record is written, and reads back as written.
     for (const sound of [{ active: [], log: [] }, { active: [away(), second], log: [] }, { active: [], log: returns(24) }] as Arc5MissionsStateV1[]) {
+      expect(arc5MissionsReadBackV1(sound)).toBe(true);
       expect(readArc5MissionsV1(stored(sound))).toEqual({ kind: 'loaded', state: sound });
     }
-    // One past it, nothing is written at all.
-    expect(() => arc5MissionsWriteV1({ active: [away(), second, away({ missionId: 'mission:43', creatureId: 'creature:elk' })], log: [] })).toThrow(refused);
-    expect(() => arc5MissionsWriteV1({ active: [], log: returns(25) })).toThrow(refused);
-    expect(() => arc5MissionsWriteV1({ active: [away(), away({ missionId: 'mission:42' })], log: [] })).toThrow(refused);
-    expect(() => arc5MissionsWriteV1({ active: [away({ readyAtActivePlayMs: 30 * MINUTE + 1 })], log: [] })).toThrow(refused);
-    expect(() => arc5MissionsWriteV1({ active: [away({ sealed: { ...away().sealed, materials: [['Fe', 1_001]] } })], log: [] })).toThrow(refused);
-    expect(() => arc5MissionsWriteV1({ active: [away({ sealed: { ...away().sealed, hurt: 0.6 } })], log: [] })).toThrow(refused);
-    expect(() => arc5MissionsWriteV1({ active: [{ ...away(), extra: 1 } as never], log: [] })).toThrow(refused);
+    // One past it, nothing is written at all; and a writer that asks first is told so, in the same cases.
+    const unsound = [
+      { active: [away(), second, away({ missionId: 'mission:43', creatureId: 'creature:elk' })], log: [] },
+      { active: [], log: returns(25) },
+      { active: [away(), away({ missionId: 'mission:42' })], log: [] },
+      { active: [away({ readyAtActivePlayMs: 30 * MINUTE + 1 })], log: [] },
+      { active: [away({ sealed: { ...away().sealed, materials: [['Fe', 1_001]] } })], log: [] },
+      { active: [away({ sealed: { ...away().sealed, materials: [['x'.repeat(65), 1]] } })], log: [] },
+      { active: [away({ sealed: { ...away().sealed, hurt: 0.6 } })], log: [] },
+      { active: [{ ...away(), extra: 1 }], log: [] },
+      // A value no record can hold at all is a plain no, not a fault thrown at the asker.
+      { active: [away({ sealed: { ...away().sealed, xp: Number.NaN } })], log: [] },
+    ] as unknown as Arc5MissionsStateV1[];
+    for (const state of unsound) {
+      expect(arc5MissionsReadBackV1(state)).toBe(false);
+      expect(() => arc5MissionsWriteV1(state)).toThrow();
+    }
+    expect(() => arc5MissionsWriteV1(unsound[0]!)).toThrow(refused);
     expect(() => stored({ active: [], log: returns(25) }, stored(STATE))).toThrow(refused);
   });
 

@@ -134,11 +134,19 @@ export function readArc5MissionsV1(extensionsValue: unknown): Arc5MissionsReadV1
   return state === null ? Object.freeze({ kind: 'protected', reason: 'corrupt' }) : Object.freeze({ kind: 'loaded', state });
 }
 
+const carrierOf = (state: Arc5MissionsStateV1): V5ExtensionCarrier => Object.freeze({
+  version: VERSION, json: canonicalJson({ schema: ARC5_MISSIONS_SCHEMA_V1, active: state.active, log: state.log } as never) });
+
+/** Whether this record, written, would read back: what a writer asks before it stages a record it did not read whole
+ * (a third mission away, a 25th return or a value past its limit would not). */
+export function arc5MissionsReadBackV1(state: Arc5MissionsStateV1): boolean {
+  try { return recordOf(carrierOf(state)) !== null; } catch { return false; }
+}
+
 /** The carrier's write: the whole record, in the bytes `readArc5MissionsV1` reads back. A record the reader would refuse
- * (a third mission away, a 25th return, a value past its limit) is refused here, so nothing written ever reads as damaged. */
+ * is refused here, so nothing written ever reads as damaged. */
 export function arc5MissionsWriteV1(state: Arc5MissionsStateV1): V5ExtensionWrite {
-  const carrier: V5ExtensionCarrier = Object.freeze({
-    version: VERSION, json: canonicalJson({ schema: ARC5_MISSIONS_SCHEMA_V1, active: state.active, log: state.log } as never) });
+  const carrier = carrierOf(state);
   if (recordOf(carrier) === null) throw new RangeError('mission record would not read back');
   return Object.freeze({ segment: 'player', namespace: ARC5_MISSIONS_NAMESPACE_V1, carrier });
 }

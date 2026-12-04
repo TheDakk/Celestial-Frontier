@@ -23,7 +23,7 @@ import {
 } from './model-v2.js';
 import { projectCompanionAvailabilityV1 } from './companion-availability.js';
 import {
-  COMPANION_INJURED_HURT_V1, COMPANION_REST_MISSION_PREFIX_V1, COMPANION_XP_MAX_V1, companionBondLevelV1, withCompanionBondMemoriesV1,
+  COMPANION_INJURED_HURT_V1, COMPANION_XP_MAX_V1, companionBondLevelV1, withCompanionBondMemoriesV1,
 } from './companion-care.js';
 
 export const COMPANION_MISSION_DOMAIN_V1 = 'companion-mission' as const;
@@ -102,7 +102,6 @@ export function companionMissionIdV1(receiptOrdinal: number): string {
   if (!Number.isSafeInteger(receiptOrdinal) || receiptOrdinal < 0) throw new RangeError('companion mission receipt ordinal is invalid');
   return `${COMPANION_MISSION_PREFIX_V1}${receiptOrdinal}`;
 }
-export function isCompanionFieldMissionIdV1(missionId: string): boolean { return /^mission:\d{1,16}$/u.test(missionId) && !missionId.startsWith(COMPANION_REST_MISSION_PREFIX_V1); }
 
 export function companionMissionWoundChanceV1(length: CompanionMissionLengthV1, bond: CompanionBondV1 | null): number {
   const rate = MISSION_RATES_V1.lengths[length];
