@@ -32,6 +32,10 @@ describe('an Atlas entry', () => {
     expect([entry['title'], (entry['badge'] as string).length, entry['where']]).toEqual([`b${'x'.repeat(59)}`, 18, null]);
     expect(atlasEntryOf({ logId: 'g7', title: '<>' }, null, 5)!['title']).toBe('Charted place');
   });
+  it('its line is kept to 120 characters, as the save\'s reader keeps it (LEGACY 16886)', () => {
+    expect((atlasEntryOf({ logId: 'g7', title: 'G', sub: 's'.repeat(150) }, null, 5)!['sub'] as string).length).toBe(120);
+    expect((atlasEntryOf({ logId: 'p7', title: 'P', sub: 'x' }, 'b'.repeat(150), 5)!['sub'] as string).length).toBe(120);
+  });
   it('a place is a galaxy, a star in its galaxy or a world of its star; anything less is no place', () => {
     expect(atlasPlace(EARTH.where)).toEqual({ type: 'planet', gal: { x: 90, y: -60, seed: 999 }, star: SOL, pseed: 133 });
     expect(atlasPlace({ type: 'star', gal: HOME_GAL, star: SOL })).toEqual({ type: 'star', gal: { x: 90, y: -60, seed: 999 }, star: SOL });
@@ -128,6 +132,13 @@ describe('the chart', () => {
     expect(atlasChartPicture(chart, letter).pixels).toEqual(picture.pixels);
     const colourAt = (x: number, y: number): number => ATLAS_CHART_COLOURS[picture.pixels[Math.round(y / ATLAS_CHART_PIXEL) * picture.w + Math.round(x / ATLAS_CHART_PIXEL)]!]!;
     expect([colourAt(chart.lights[0]!.x, chart.lights[0]!.y), colourAt(chart.lights[1]!.x, chart.lights[1]!.y)]).toEqual([0xcdbcff, 0x7fe6a0]);
+    // Home's light is the larger: a disc of radius 3 where another place's is 2 (LEGACY 14499-14501: 7 against 5).
+    const lone = (home: boolean): number => {
+      const one = atlasChart([at('g1', 0, 0, { home })], 266, null);
+      const drawn = atlasChartPicture(one, () => ({ w: 0, h: 0, pixels: new Uint8Array(0) }));
+      return [...drawn.pixels].filter((value) => ATLAS_CHART_COLOURS[value] === 0xcdbcff).length;
+    };
+    expect([lone(false), lone(true)]).toEqual([13, 29]);
     // The fixed star field: after the three colour washes' nine values, each of 140 stars takes a brightness, a
     // place across and a place down, then a width (LEGACY 14439-14453). A chart with no words on it is those stars
     // on empty space and nothing else.

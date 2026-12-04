@@ -44,6 +44,9 @@ describe('what a press leaves in the Atlas', () => {
   it('the card\'s star charts the place first, makes it a favourite and unlocks Curator; a second press clears the mark and keeps both', () => {
     const starred = stage(base, { kind: 'favorite', id: 'p133', entry: EARTH });
     expect([marks(starred.state), starred.facts.charted, starred.facts.fav, starred.facts.addedAchievementIds]).toEqual([['p133*'], true, true, ['curator']]);
+    // Clearing the star earns nothing (LEGACY 14354: the achievement is for a star that is set).
+    const unstarred = stage({ ...base, logMap: [['p133', { ...EARTH, fav: true }]] }, { kind: 'favorite', id: 'p133', entry: EARTH });
+    expect([marks(unstarred.state), unstarred.state.unlocked, unstarred.facts.addedAchievementIds]).toEqual([['p133'], [], []]);
     const cleared = stage(starred.state, { kind: 'favorite', id: 'p133', entry: EARTH });
     expect([marks(cleared.state), cleared.facts.charted, cleared.facts.fav, cleared.state.unlocked.includes('curator'), cleared.facts.addedAchievementIds]).toEqual([['p133'], false, false, true, []]);
   });
@@ -68,6 +71,10 @@ describe('what a press leaves in the Atlas', () => {
     expect([marks(gone.state), gone.state.homeId, gone.facts.removed]).toEqual([['p134'], null, { entry: { ...EARTH, fav: true }, wasHome: true }]);
     const back = stage(gone.state, { kind: 'restore', ...gone.facts.removed! });
     expect([marks(back.state), back.facts.charted]).toEqual([['p134', 'p133*^'], false]);
+    // A row that was not home does not come back as home (15832), and leaves the home there is alone.
+    const plain = stage(stage(state, { kind: 'home', id: 'p134', entry: null }).state, { kind: 'remove', id: 'p133' });
+    expect(plain.facts.removed!.wasHome).toBe(false);
+    expect(marks(stage(plain.state, { kind: 'restore', ...plain.facts.removed! }).state)).toEqual(['p134^', 'p133*']);
     // An undo of a row the Atlas holds again changes nothing (15831); nor does removing a row that is gone.
     expect(stageAtlasChangeV1(back.state, { kind: 'restore', ...gone.facts.removed! })).toEqual({ kind: 'current' });
     expect(stageAtlasChangeV1(gone.state, { kind: 'remove', id: 'p133' })).toEqual({ kind: 'current' });
