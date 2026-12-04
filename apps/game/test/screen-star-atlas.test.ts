@@ -3,6 +3,7 @@
 // LEGACY celestial-frontier.html, v1.8.9: `renderLog` 14515-14586, the Atlas's presses 14587-14649, the undo 15827-15838.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryBackend, initializeFreshV5 } from '@cf/persistence';
+import { ascHintFor } from '@cf/scene';
 import { ATLAS_CHART_COLOURS, atlasChart, atlasEntryOf, atlasRows } from '../src/atlas';
 import type { GameEvents } from '../src/events';
 import { REGISTRY, bootSave } from '../src/save/index';
@@ -145,6 +146,15 @@ describe('the Star Atlas', () => {
     // A world is reached through its system.
     expect(page.nav.nav).toMatchObject({ mode: 'system', star: { seed: sol.seed } });
     expect(page.panels.openId()).toBeNull();
+  });
+
+  it('a travel the ship\'s charter refuses says why and leaves the Atlas open (LEGACY 15608)', async () => {
+    const far = { seed: 904783243, x: -884.7057853611186, y: -219.026545856148 };
+    const page = await withAtlas([entry(`s${far.seed}`, 'A far star', { type: 'star', gal, star: far }, NOW + 5), EARTH]);
+    const before = page.nav.nav;
+    page.q(`[data-travel="s${far.seed}"]`).click();
+    expect([page.nav.nav, page.panels.openId(), page.items().length]).toEqual([before, 'atlas', 2]);
+    expect(page.chrome.toast.textContent).toBe(`Beyond Your Charter${ascHintFor(0)}`);
   });
 
   it('the star flips the favourite and the home mark sets home, each stored, with the focus kept and the home said', async () => {

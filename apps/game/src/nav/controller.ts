@@ -24,6 +24,7 @@ import {
   navigationAuthorityFailureFor,
   provenNavForCode,
   provenNavForPlace,
+  PLACE_TRAVEL_CHECKS_REACH,
   type NavAuthoritySave,
 } from './search-travel';
 
@@ -36,7 +37,8 @@ export interface NavController {
   enterSystem(candidate: { seed: number; x: number; y: number }): NavOutcome;
   ascend(): NavOutcome;
   travelToCode(code: string): NavOutcome;
-  /** Travels to a charted place (a card's `where`): a galaxy, a system, or the system of a world. */
+  /** Travels to a charted place (a card's `where`): a galaxy, a system, or the system of a world. Held to the
+   *  ship's charter as the legacy Atlas holds it (`PLACE_TRAVEL_CHECKS_REACH`). */
   travelToPlace(place: unknown): NavOutcome;
   /** At boot: the saved route, or the universe when it cannot be proven. A route that had to change is stored
    *  once. A new expedition is seated in Sol by its first stored route (`solRoute`). */
@@ -121,7 +123,9 @@ export function createNavController(ports: NavPorts): NavController {
     travelToPlace(place) {
       const target = provenNavForPlace(place);
       const shown = target === null ? null : mapNavOf(target);
-      return target === null || shown === null ? refuse('not-proven') : gate(target, shown);
+      if (target === null || shown === null) return refuse('not-proven');
+      const failure = navigationAuthorityFailureFor(ports.authority(), target, ports.liverySeed(), { reach: PLACE_TRAVEL_CHECKS_REACH });
+      return failure === null ? accept(shown) : refuse(failure);
     },
     restore(savedView) {
       // A route that cannot be proven, or that the save may no longer travel, falls back to the universe.

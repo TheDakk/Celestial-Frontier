@@ -39,15 +39,23 @@ export function chassisStageFor(authoritySave: NavAuthoritySave, shipLiverySeed:
   }).chassisStage;
 }
 
+/** Whether travel to a charted place (a row of the Atlas, Travel Home, a light of the chart) is held to the Prime
+ *  reach as well as to the ship's charter. The legacy game holds it to the charter alone (`travelTo` 15608 asks
+ *  `ascAllows` 25272-25282, which lets every galaxy through), so a charted galaxy beyond the reach can be entered
+ *  from its row. This is the one place to change if that is ever closed. */
+export const PLACE_TRAVEL_CHECKS_REACH = false;
+
+/** `checks.reach`: false leaves the Prime reach out, for a way of travelling the legacy game does not hold to it. */
 export function navigationAuthorityFailureFor(
   authoritySave: NavAuthoritySave,
   target: NavState,
   shipLiverySeed: number,
+  checks: Readonly<{ reach: boolean }> = { reach: true },
 ): NavigationAuthorityFailure | null {
   if (target.mode === 'universe') return null;
   const candidatePrimeCount = Object.keys(authoritySave.primeFill || {}).length;
   const candidateStage = chassisStageFor(authoritySave, shipLiverySeed);
-  if (!withinReachOf(candidatePrimeCount, target.gal.x, target.gal.y)) return 'prime-reach';
+  if (checks.reach && !withinReachOf(candidatePrimeCount, target.gal.x, target.gal.y)) return 'prime-reach';
   if ((target.mode === 'system' || target.mode === 'surface')
     && !ascAllowsCanonicalStar(candidateStage, target.gal, target.star)) return 'charter-reach';
   return null;

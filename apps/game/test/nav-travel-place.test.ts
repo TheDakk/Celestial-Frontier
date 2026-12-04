@@ -3,7 +3,11 @@
 import { describe, expect, it } from 'vitest';
 import { ascHintFor } from '@cf/scene';
 import { createNavController } from '../src/nav';
+import { PLACE_TRAVEL_CHECKS_REACH, navigationAuthorityFailureFor, provenNavForPlace } from '../src/nav/search-travel';
 import { HOME, NEW_GAME, SOL, ownerOf, portsFor } from './nav-support';
+import reach from '../../../fixtures/current/reach.json' with { type: 'json' };
+
+const OUTSIDE = reach.cases.find((c) => c.label.endsWith(': the galaxy just outside the Solar Reach'))!.target.galaxy;
 
 /** A star of the home galaxy that is not Sol (the painted port's survey tests name it a binary). */
 const FAR_STAR = { seed: 904783243, x: -884.7057853611186, y: -219.026545856148 };
@@ -28,6 +32,26 @@ describe('travel to a charted place', () => {
     // With the Jump Drive and the Long-Range Array the whole home galaxy is open: the same place is then reached.
     const owner = createNavController(portsFor(ownerOf('jumpdrive', 'array')).ports);
     expect(owner.travelToPlace({ type: 'star', gal: HOME, star: FAR_STAR })).toMatchObject({ ok: true, nav: { mode: 'system', star: { seed: FAR_STAR.seed } } });
+  });
+
+  it('a charted galaxy beyond the Prime reach is entered: the legacy Atlas checks the ship\'s charter alone', () => {
+    // LEGACY `travelTo` 15608 asks `ascAllows` (25272-25282: "galaxy-scale sightseeing is free") and nothing else;
+    // the reach binds a pasted code (17141) and the map's own dive, not a row of the Atlas.
+    const harness = portsFor(NEW_GAME);
+    const nav = createNavController(harness.ports);
+    expect(nav.enterGalaxy(OUTSIDE)).toMatchObject({ ok: false, reason: 'prime-reach' });
+    expect(nav.travelToPlace({ type: 'galaxy', gal: OUTSIDE })).toMatchObject({ ok: true, nav: { mode: 'galaxy', gal: { seed: OUTSIDE.seed } } });
+    expect(harness.changed.map((event) => event.to)).toEqual(['galaxy']);
+  });
+
+  it('the rule is one switch: with the reach checked, the same place is refused in the reach\'s words', () => {
+    expect(PLACE_TRAVEL_CHECKS_REACH).toBe(false);
+    const beyond = provenNavForPlace({ type: 'galaxy', gal: OUTSIDE })!;
+    const far = provenNavForPlace({ type: 'star', gal: HOME, star: FAR_STAR })!;
+    expect([navigationAuthorityFailureFor(NEW_GAME, beyond, 0, { reach: false }), navigationAuthorityFailureFor(NEW_GAME, beyond, 0, { reach: true }), navigationAuthorityFailureFor(NEW_GAME, beyond, 0)])
+      .toEqual([null, 'prime-reach', 'prime-reach']);
+    // The charter binds either way.
+    expect([navigationAuthorityFailureFor(NEW_GAME, far, 0, { reach: false }), navigationAuthorityFailureFor(NEW_GAME, far, 0, { reach: true })]).toEqual(['charter-reach', 'charter-reach']);
   });
 
   it('a place that is no real place, or no place at all, is refused without words', () => {
