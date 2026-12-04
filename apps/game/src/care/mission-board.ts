@@ -18,7 +18,8 @@
    whose companion the Compendium no longer holds (or holds on another errand) says its claim is refused, where
    the painted port offered a claim that could only fail: such a mission can be recalled, and that frees its
    slot. Why a claim is refused is asked of the claim's own gate (`missionClaimRefusalV1`), so the board and a
-   press cannot disagree. */
+   press cannot disagree. The ownership is read once for a board, however many missions are ready: the gate is
+   handed the one read. */
 import { SCENE_OWNERSHIP_ADDRESS_RESOLVER, type CreatureInstanceV1 } from '@cf/domain-acquisition';
 import {
   MISSION_RATES_V1, companionMissionOffersV1,
@@ -140,7 +141,7 @@ export function missionBoardV1(input: MissionBoardInput): MissionBoard | null {
     type: mission.type, length: mission.length, worldName: mission.worldName,
     status: activePlayMs >= mission.readyAtActivePlayMs ? 'ready' : 'away',
     remainingMinutes: Math.max(0, Math.ceil((mission.readyAtActivePlayMs - activePlayMs) / 60_000)),
-    claimRefusal: missionClaimRefusalV1({ extensions, state, missionId: mission.missionId, activePlayMs }),
+    claimRefusal: missionClaimRefusalV1({ extensions, state, missionId: mission.missionId, activePlayMs, ownership }),
   }));
 
   const world = worlds.find((row) => row.worldKey === pick.worldKey) ?? worlds[0] ?? null;

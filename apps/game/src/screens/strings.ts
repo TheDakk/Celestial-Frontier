@@ -4,6 +4,7 @@ import { ATLAS_EMPTY, ATLAS_FILTERS, atlasEmptyLens } from '../atlas';
 import { UPDATE_WORDS } from '../offline';
 import { catalog, type StringCatalog } from '../ui';
 import { LAND_BUTTON, SURVEY_NOW_WORDS, SURVEY_SEASONS } from '../world';
+import { missionFixedWords } from './missions-words';
 
 /** Every string the Settings panel shows, in the order it shows them. */
 export const SETTINGS_CATALOG: StringCatalog = catalog('settings', [
@@ -76,3 +77,7 @@ export const ATLAS_CATALOG: StringCatalog = catalog('atlas', [...new Set([
   '⌂ Home set', 'is now your home — jump to it anytime from the Star Atlas.', 'Home cleared', 'You can set a new home anytime from the Star Atlas.',
   'Removed from Atlas', 'un-charted. Tap to undo.', 'Re-charted', 'is back in your Star Atlas.',
 ])]);
+
+/** Every string the Missions screen shows that is the interface's own; a companion's name, a world's, a material
+ *  and a number are the expedition's, and the screen marks them as data. */
+export const MISSIONS_CATALOG: StringCatalog = catalog('missions', missionFixedWords());

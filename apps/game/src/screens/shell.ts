@@ -30,6 +30,8 @@ import { createScreenRegistry, type ScreenContext, type ScreenRegistry } from '.
 import { settingsScreen, type StatusFacts } from './settings';
 import { atlasScreen } from './star-atlas';
 import { surveyCardPorts } from './survey-ports';
+import { missionsScreen } from './missions';
+import { missionsPorts } from './missions-ports';
 
 /** The stable livery of the ship, as the game has always painted it: the reach gates read the ship through it. */
 export const SHIP_LIVERY_SEED = 0x5111;
@@ -256,6 +258,10 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
     update,
     toast,
   }));
+  registry.registerScreen(missionsScreen(missionsPorts({
+    stored: () => runtime.checkpointParent() ?? live, extensions: () => runtime.extensions, activePlayMs: () => runtime.activePlayMs(),
+    door: loop, readOnly, settled, wallNow: clocks.wallNow, toast, locale,
+  })));
 
   const chrome = mountChrome(env.host, { screens: registry.screens(), ctx, panels, panelObserver: env.panelObserver });
   chrome.stage.before(displayText(DISPLAY_HEADINGS.title, { level: 1 }));

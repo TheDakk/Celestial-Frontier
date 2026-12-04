@@ -365,6 +365,14 @@ describe('the worlds a mission may go to', () => {
   const first = address([1_594_395_733, -5_501.81, -11_753.64], [4_077_594_722, -271.54, -67.36], 488_332_735);
   const second = address([1_336_287_406, -2_657.91, -11_817.01], [1_391_422_746, -646.79, 119.97], 488_332_735);
 
+  /** These extensions with a Command fight left open that holds this companion. */
+  const fightOver = (base: V5Extensions, creatureId: string): V5Extensions => {
+    const seal = { battleId: 'battle:1', encounterDigest: 'a'.repeat(64), defenderGenome: makeGenome(999, 'fauna', 0.5), defenderPhase: false,
+      party: [{ champion: { kind: 'owned-fauna' as const, creatureId, name: 'Fox', genome: makeGenome(7, 'fauna', 0.5), legacyBredLineage: false }, stance: 'balanced' as const }] };
+    return applyV5ExtensionWrites(base, [combatOpenEncounterWriteV1({ ...seal, worldKey: first.key, defenderName: 'Guardian', openedAtReceiptOrdinal: 1,
+      sealDigest: combatOpenEncounterSealDigestV1(seal as never), decisions: [] } as never)]).extensions;
+  };
+
   it('the landed worlds, each with the deposit list its caller gives for that world', () => {
     let state = createEmptyWorldIdentityState();
     state = setCanonicalWorldName(state, first, 'Amber Reach').state;
@@ -395,7 +403,7 @@ describe('the worlds a mission may go to', () => {
     const home = { genome: {}, assignment: null, hurt: null, bond: null };
     const creatures = [home, null, { ...home, hurt: 0.3 }, { ...home, genome: { exhibit: true } }, { ...home, assignment: { kind: 'mission', missionId: 'mission:41' } }];
     const saves: V5Extensions[] = [worlds, {}, stored({ active: [one], log: [] }, worlds), stored({ active: [one, two], log: [] }, worlds),
-      { ...worlds, player: { ...worlds.player, ...raw({ ...body(STATE), extra: 1 }).player } }];
+      { ...worlds, player: { ...worlds.player, ...raw({ ...body(STATE), extra: 1 }).player } }, fightOver(worlds, 'creature:fox')];
     const depositsOf = (address: CanonicalCF1WorldAddress): readonly string[] => address.key === first.key ? ['Fe'] : [];
     let answers = 0;
     const seen = new Set<string | null>();
@@ -413,9 +421,19 @@ describe('the worlds a mission may go to', () => {
       expect(asked.length, String(saves.indexOf(extensions))).toBeLessThanOrEqual(2);
       expect(new Set(asked).size).toBe(asked.length);
     }
-    expect(answers).toBe(5 * 5 * 3 * 3 * 4 * 3);
+    expect(answers).toBe(6 * 5 * 3 * 3 * 4 * 3);
+    // The companion asked for above is the one the open fight holds, so on that save no other reason is reached; the
+    // other saves reach the rest.
     expect([...seen].map(String).sort()).toEqual(['bond-too-low', 'clock-exhausted', 'creature-assigned', 'creature-exhibit', 'creature-injured', 'creature-not-found',
-      'input-invalid', 'missions-protected', 'null', 'slots-full', 'world-has-no-deposits', 'world-not-landed']);
+      'held-by-command-fight', 'input-invalid', 'missions-protected', 'null', 'slots-full', 'world-has-no-deposits', 'world-not-landed']);
+    // One gate over a save with a Command fight open, asked of two companions in turn: the fighter is held each time
+    // it is asked, the other goes, and the answer for one is never given for the other.
+    const open = arc5MissionDispatchGateV1(fightOver(worlds, 'creature:fox'), depositsOf);
+    const askOf = (creatureId: string) => open({ creatureId, creature: home as never, type: 'survey', length: 'short', worldKey: first.key, activePlayMs: 1_000 });
+    expect(['creature:fox', 'creature:owl', 'creature:fox', 'creature:owl'].map(askOf)).toEqual(['held-by-command-fight', null, 'held-by-command-fight', null]);
+    const other = arc5MissionDispatchGateV1(fightOver(worlds, 'creature:fox'), depositsOf);
+    expect(['creature:owl', 'creature:fox'].map((creatureId) => other({ creatureId, creature: home as never, type: 'survey', length: 'short', worldKey: first.key, activePlayMs: 1_000 })))
+      .toEqual([null, 'held-by-command-fight']);
     // A gate that is never asked reads nothing; one asked only what the asking itself refuses asks no world.
     const untouched: string[] = [];
     const idle = arc5MissionDispatchGateV1(worlds, (address) => { untouched.push(address.key); return []; });
@@ -451,12 +469,7 @@ describe('the worlds a mission may go to', () => {
     expect(send({ depositsOf: () => [], type: 'survey' })).toBeNull();
 
     // A Command fight left open holds its fighters: the companion in it is not sent, another is.
-    const fight = (creatureId: string): V5Extensions => {
-      const seal = { battleId: 'battle:1', encounterDigest: 'a'.repeat(64), defenderGenome: makeGenome(999, 'fauna', 0.5), defenderPhase: false,
-        party: [{ champion: { kind: 'owned-fauna' as const, creatureId, name: 'Fox', genome: makeGenome(7, 'fauna', 0.5), legacyBredLineage: false }, stance: 'balanced' as const }] };
-      return applyV5ExtensionWrites(worlds, [combatOpenEncounterWriteV1({ ...seal, worldKey: first.key, defenderName: 'Guardian', openedAtReceiptOrdinal: 1,
-        sealDigest: combatOpenEncounterSealDigestV1(seal as never), decisions: [] } as never)]).extensions;
-    };
+    const fight = (creatureId: string): V5Extensions => fightOver(worlds, creatureId);
     // The control: the fight record made here is a sound one, read as holding exactly that fighter.
     expect(combatOpenEncounterMemberIdsV1(fight('creature:fox'))).toEqual(['creature:fox']);
     expect(send({ extensions: fight('creature:fox') })).toBe('held-by-command-fight');

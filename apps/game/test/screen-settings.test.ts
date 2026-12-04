@@ -229,8 +229,8 @@ describe('Settings', () => {
     const facts = (): Record<string, string> => Object.fromEntries([...page.panel().querySelectorAll('[data-set="status"] .row')]
       .map((row) => [row.querySelector('.row-label')!.textContent!, [...row.querySelectorAll('.row-value')].map((v) => v.textContent).join(' ')]));
     expect(facts()).toMatchObject({ Build: 'test-build', Save: 'Stored on this device', 'Save revision': String(page.runtime.revision), 'Art packs': 'None listed', 'Interface art': 'Stand-in' });
-    // The Star Atlas's place in the dock asks for an icon the stand-in sheet does not draw yet: Status counts it.
-    expect(facts()['Missing icons']).toBe('1');
+    // The Star Atlas's place in the dock and the Missions' each ask for an icon the stand-in sheet does not draw yet: Status counts both.
+    expect(facts()['Missing icons']).toBe('2');
     page.env.bus.emit('pack:status', { name: 'interface', state: 'refused', detail: 'wrong-hash' });
     expect(facts()['Art packs']).toBe('interface refused');
     const revision = page.runtime.revision;

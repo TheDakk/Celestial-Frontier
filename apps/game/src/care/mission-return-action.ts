@@ -96,12 +96,15 @@ const pageOf = (stored: SaveStateV2, speciesId: string): Record<string, unknown>
 export type MissionClaimRefusalV1 = Arc5MissionClaimRefusalV1 | 'creature-not-found';
 /** Why a claim of this mission would be refused at `activePlayMs`, or null: the claim's own gate, whole, so a board
     that asks it offers Claim exactly where a press would pay. A ready mission that answers `creature-not-found` can
-    only be recalled. Raises a `CareRefusal`, as the claim does, when the ownership cannot be read. */
-export function missionClaimRefusalV1(input: Readonly<{ extensions: V5Extensions; state: Pick<SaveStateV2, 'cargo' | 'essence' | 'stats'>; missionId: string; activePlayMs: number }>): MissionClaimRefusalV1 | null {
+    only be recalled. Raises a `CareRefusal`, as the claim does, when the ownership cannot be read. A caller that has
+    already read the ownership of these same extensions hands it in as `ownership`, and it is not read again. */
+export function missionClaimRefusalV1(input: Readonly<{
+  extensions: V5Extensions; state: Pick<SaveStateV2, 'cargo' | 'essence' | 'stats'>; missionId: string; activePlayMs: number; ownership?: OwnershipStateV1;
+}>): MissionClaimRefusalV1 | null {
   const refusal = arc5MissionClaimRefusalV1(input);
   if (refusal !== null) return refusal;
   const mission = missionsOf(input.extensions).active.find((row) => row.missionId === input.missionId)!;
-  return companionOf(ownershipOf(input.extensions), mission) === null ? 'creature-not-found' : null;
+  return companionOf(input.ownership ?? ownershipOf(input.extensions), mission) === null ? 'creature-not-found' : null;
 }
 
 /** Commits one claim. Everything is decided on the receipt's own draft; the caller's state is not touched. */

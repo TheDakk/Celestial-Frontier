@@ -32,6 +32,9 @@ describe('the words of the mission board', () => {
       chronicle: 'Mission Chronicle',
       companion: 'Companion',
       pickers: { companion: 'companion', mission: 'mission', length: 'length', world: 'world' },
+      saveBusy: 'Missions unavailable. Finish the current save, then try again. Nothing changed.',
+      settling: 'Missions unavailable — another action is still settling.',
+      unavailable: 'Mission unavailable. Nothing changed.',
     });
     expect(MISSION_TYPE_NAMES).toEqual({ prospect: 'Prospect', survey: 'Survey' });
     expect(MISSION_LENGTH_NAMES).toEqual({ short: 'Short', standard: 'Standard', long: 'Long' });
@@ -133,21 +136,43 @@ describe('the words of the mission board', () => {
     });
   });
 
-  it('what a refused press says', () => {
+  it('what a refused press says is always words: the board\'s own reason, or what the painted port said of the save; never a code', () => {
+    const SEND = ['input-invalid', 'missions-protected', 'slots-full', 'world-not-landed', 'world-has-no-deposits', 'held-by-command-fight',
+      'creature-not-found', 'creature-exhibit', 'creature-assigned', 'creature-injured', 'bond-too-low', 'clock-exhausted'] as const;
+    const CLAIM = ['missions-protected', 'mission-not-ready', 'cargo-full', 'stardust-capacity'] as const;
+    // A send refused by one of its twelve reasons says that reason, as the board says it beside Send.
+    for (const reason of SEND) expect(missionRefusedLine('send', reason), reason).toBe(missionSendReason(reason));
+    expect(missionRefusedLine('send', 'slots-full')).toBe('Both field slots are in use. Claim or recall one first.');
+    // A claim says its reason of the five; one already made is told so as the painted port told it (`main.ts`, 9896).
+    for (const reason of CLAIM) expect(missionRefusedLine('claim', reason), reason).toBe(missionClaimReason(reason));
     expect(missionRefusedLine('claim', 'cargo-full')).toBe('The hold is full — make room, then claim. Nothing is lost.');
+    expect(missionRefusedLine('claim', 'mission-not-ready')).toBe('Still away.');
     expect(missionRefusedLine('claim', 'mission-not-active')).toBe('Already claimed. Nothing changed.');
-    // One of the board's own reasons is named as the painted port named it, `refused:` and all (its
-    // `arc5-mission-action.ts`, 42, printed whole by its `main.ts`, 9896).
-    expect(missionRefusedLine('claim', 'mission-not-ready')).toBe('Mission unavailable. Nothing changed (refused:mission-not-ready).');
-    expect(missionRefusedLine('send', 'slots-full')).toBe('Mission unavailable. Nothing changed (refused:slots-full).');
-    expect(missionRefusedLine('claim', 'creature-not-found')).toBe('Mission unavailable. Nothing changed (refused:creature-not-found).');
-    expect(missionRefusedLine('claim', 'stardust-capacity')).toBe('Mission unavailable. Nothing changed (refused:stardust-capacity).');
-    // Only a claim is told the hold is full or that it was claimed already.
-    expect(missionRefusedLine('recall', 'mission-not-active')).toBe('Mission unavailable. Nothing changed (refused:mission-not-active).');
-    expect(missionRefusedLine('send', 'cargo-full')).toBe('Mission unavailable. Nothing changed (refused:cargo-full).');
-    // Anything else (a save that could not be read, storage's own refusal) is shown as it is.
-    expect(missionRefusedLine('send', 'ownership:protected')).toBe('Mission unavailable. Nothing changed (ownership:protected).');
-    expect(missionRefusedLine('recall', 'toString')).toBe('Mission unavailable. Nothing changed (toString).');
+    // A claim whose companion is gone says the new sentence, not the send's "Choose one of your companions."
+    expect(missionRefusedLine('claim', 'creature-not-found')).toBe('This companion is gone. Recall the mission to free its slot.');
+    // The save's own refusals, in the painted port's words (`main.ts`, 9876, 9879, 9927).
+    for (const press of ['send', 'claim', 'recall'] as const) {
+      expect(missionRefusedLine(press, 'busy')).toBe('Missions unavailable — another action is still settling.');
+      for (const reason of ['held', 'lease-unavailable', 'reload-required', 'stale', 'lost']) {
+        expect(missionRefusedLine(press, reason), reason).toBe('Missions unavailable. Finish the current save, then try again. Nothing changed.');
+      }
+      for (const reason of ['ownership:protected', 'staging:fault', 'pre-draw-refused', 'toString', 'constructor', '']) {
+        expect(missionRefusedLine(press, reason), reason).toBe('Mission unavailable. Nothing changed.');
+      }
+    }
+    // A reason that is another press's is not that press's to say: a recall of a mission no longer away, a send told of a full hold.
+    expect(missionRefusedLine('recall', 'mission-not-active')).toBe('Mission unavailable. Nothing changed.');
+    expect(missionRefusedLine('send', 'cargo-full')).toBe('Mission unavailable. Nothing changed.');
+    expect(missionRefusedLine('recall', 'slots-full')).toBe('Mission unavailable. Nothing changed.');
+    // No line names a code, whatever is asked: no reason's own text, no bracket, no "refused:".
+    for (const press of ['send', 'claim', 'recall'] as const) for (const reason of [...SEND, ...CLAIM, 'mission-not-active', 'busy', 'held', 'ownership:protected', 'transaction:aborted']) {
+      const line = missionRefusedLine(press, reason);
+      expect(line, `${press} ${reason}`).not.toMatch(/refused:|[a-z]-[a-z]+-|:[a-z]|\([a-z:-]+\)/i);
+      expect(line.includes(reason), `${press} ${reason}`).toBe(false);
+    }
+    // The instrument sees a code when one is there.
+    expect('Mission unavailable. Nothing changed (refused:slots-full).').toMatch(/refused:/);
+    expect('Mission unavailable. Nothing changed (toString).').toMatch(/\([a-z:-]+\)/i);
   });
 
   it('no word holds an emoji or "✦": Stardust is the icon stardust', () => {

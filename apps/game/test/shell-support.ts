@@ -28,6 +28,8 @@ export interface Page extends Shell {
   env: ShellEnv;
   backend: StorageBackend;
   time: ReturnType<typeof controlledClock>;
+  /** How far the device's wall clock runs ahead of play, in ms: a test moves it to show that nothing of play follows it. */
+  wallAhead: number;
   /** What the page was asked to do every so often: the heartbeat. */
   timers: Array<{ ms: number; run: () => void }>;
   /** The frames the page has asked for and not yet been given. */
@@ -60,11 +62,11 @@ export async function bootPage(options: {
   setVisibility('visible');
   const backend = options.backend ?? createMemoryBackend();
   const time = controlledClock(1_000);
-  const clocks: Clocks = { wallNow: () => NOW + time.now(), monotonicNow: time.now };
   const rows = new Map<string, string>();
   const tab = ++tabs;
+  const clocks: Clocks = { wallNow: () => NOW + time.now() + page.wallAhead, monotonicNow: time.now };
   const page = {
-    backend, time, timers: [] as Page['timers'], frames: [] as Array<() => void>, reloads: 0, files: [] as Page['files'],
+    backend, time, wallAhead: 0, timers: [] as Page['timers'], frames: [] as Array<() => void>, reloads: 0, files: [] as Page['files'],
     chooser: { answer: null } as Page['chooser'], devicePreferenceRows: rows, persistCalls: 0,
   };
   const answer = (state: PersistState | undefined): Promise<boolean> =>
