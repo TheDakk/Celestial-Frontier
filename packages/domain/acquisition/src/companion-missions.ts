@@ -8,9 +8,10 @@
    companion comes home unhurt with nothing and the sealed result is thrown away unseen. A finished mission never
    expires; the claim waits until the rewards fit. The device clock never enters: every boundary is an active-play ms.
 
-   Every number lives in ONE table, `MISSION_RATES_V1` — a PLACEHOLDER until Codex's stage 2a rate table and economy-share
-   instrument replace it. It sits inside the proposal's ceiling (two Long missions: ≤ 36 materials and ≤ 6 Stardust per
-   active hour). The mission assignment shares the `mission` kind with Rest; `rest:` stays reserved for Rest, field
+   Every number lives in ONE table, `MISSION_RATES_V1`. The numbers are Dakk's: the two types, the three lengths and the
+   two slots by D13; Long at Trusted and half the wound chance at Devoted kept on 2026-11-27; every other value settled
+   on 2026-12-03 as the painted port had it. Two Long missions pay at most 36 materials and 6 Stardust per active hour;
+   as a rate Standard pays 38.4 materials, known and kept. The mission assignment shares the `mission` kind with Rest; `rest:` stays reserved for Rest, field
    missions use `mission:<receiptOrdinal>`. */
 import { MAX_ACTIVE_PLAY_MS } from '@cf/domain-progression';
 import type { CompanionBondV1, CreatureInstanceV1 } from './model.js';
@@ -46,9 +47,8 @@ interface MissionLengthRateV1 {
   /** The bond level that unlocks this length (Long = Trusted). */
   readonly minBondLevel: number;
 }
-/** PLACEHOLDER until Codex's 2a — every mission number lives here and nowhere else. */
+/** Every mission number lives here and nowhere else (settled by Dakk, 2026-12-03). */
 export const MISSION_RATES_V1 = Object.freeze({
-  status: "placeholder until Codex's 2a" as const,
   fieldSlots: 2,
   lengths: Object.freeze({
     short: Object.freeze({ activeMinutes: 10, materials: 3, stardust: 0, xp: 2, woundChance: 0, woundHurt: Object.freeze([]), minBondLevel: 0 }),
