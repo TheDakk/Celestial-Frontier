@@ -190,15 +190,6 @@ function successor(parent: OwnershipStateV2, creatureAfter: CreatureInstanceV1):
   });
 }
 
-/** Dispatch: the companion takes the `mission:<ordinal>` assignment. Nothing else about it changes. */
-export function companionMissionDispatchSuccessorV1(parent: OwnershipStateV2, creatureId: string, missionId: string): Readonly<{ creatureBefore: CreatureInstanceV1; creatureAfter: CreatureInstanceV1; successor: OwnershipStateV2 }> {
-  if (!isCompanionFieldMissionIdV1(missionId)) throw new TypeError('companion mission ID is invalid');
-  const before = parent.creatures.find((row) => row.creatureId === creatureId);
-  if (before === undefined) throw new Error('companion mission creature is not owned');
-  const after = createCreatureInstanceV2({ ...before, assignment: { kind: 'mission', missionId } });
-  return Object.freeze({ creatureBefore: before, creatureAfter: after, successor: successor(parent, after) });
-}
-
 export const companionMissionTypeMemoryIdV1 = (type: CompanionMissionTypeV1): string => `mission:first:${type}`;
 export const companionMissionWorldMemoryIdV1 = (worldKey: string): string => `mission:world:${worldKey}`;
 export const COMPANION_MISSION_LONG_MEMORY_V1 = 'mission:first:long' as const;
@@ -257,15 +248,6 @@ export function companionMissionClaimSuccessorV1(parent: OwnershipStateV2, input
   const home = companionMissionReturnV1(before, input);
   const after = createCreatureInstanceV2({ ...before, ...home.changes });
   return Object.freeze({ creatureBefore: before, creatureAfter: after, successor: successor(parent, after), memento: home.memento });
-}
-
-/** Recall: home unhurt with nothing (the sealed result is discarded unseen). */
-export function companionMissionRecallSuccessorV1(parent: OwnershipStateV2, creatureId: string, missionId: string): Readonly<{ creatureBefore: CreatureInstanceV1; creatureAfter: CreatureInstanceV1; successor: OwnershipStateV2 }> {
-  const before = parent.creatures.find((row) => row.creatureId === creatureId);
-  if (before === undefined) throw new Error('companion mission creature is not owned');
-  if (before.assignment?.kind !== 'mission' || before.assignment.missionId !== missionId) throw new Error('companion mission assignment does not match');
-  const after = createCreatureInstanceV2({ ...before, assignment: null });
-  return Object.freeze({ creatureBefore: before, creatureAfter: after, successor: successor(parent, after) });
 }
 
 /** The proposal's ceiling, as numbers: materials and Stardust per active hour with every field slot on the best Long mission. */

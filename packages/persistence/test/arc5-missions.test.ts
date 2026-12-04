@@ -67,6 +67,25 @@ describe('the mission record', () => {
     expect(stored(STATE, other).player!['other.owner']).toEqual(other.player['other.owner']);
   });
 
+  it('the write refuses a record that would not read back, so nothing the game writes is ever read as damaged', () => {
+    const refused = /mission record would not read back/u;
+    const second = away({ missionId: 'mission:42', creatureId: 'creature:owl' });
+    const returns = (count: number) => Array.from({ length: count }, (_, i) => returned(i + 1));
+    // At each limit the record is written, and reads back as written.
+    for (const sound of [{ active: [], log: [] }, { active: [away(), second], log: [] }, { active: [], log: returns(24) }] as Arc5MissionsStateV1[]) {
+      expect(readArc5MissionsV1(stored(sound))).toEqual({ kind: 'loaded', state: sound });
+    }
+    // One past it, nothing is written at all.
+    expect(() => arc5MissionsWriteV1({ active: [away(), second, away({ missionId: 'mission:43', creatureId: 'creature:elk' })], log: [] })).toThrow(refused);
+    expect(() => arc5MissionsWriteV1({ active: [], log: returns(25) })).toThrow(refused);
+    expect(() => arc5MissionsWriteV1({ active: [away(), away({ missionId: 'mission:42' })], log: [] })).toThrow(refused);
+    expect(() => arc5MissionsWriteV1({ active: [away({ readyAtActivePlayMs: 30 * MINUTE + 1 })], log: [] })).toThrow(refused);
+    expect(() => arc5MissionsWriteV1({ active: [away({ sealed: { ...away().sealed, materials: [['Fe', 1_001]] } })], log: [] })).toThrow(refused);
+    expect(() => arc5MissionsWriteV1({ active: [away({ sealed: { ...away().sealed, hurt: 0.6 } })], log: [] })).toThrow(refused);
+    expect(() => arc5MissionsWriteV1({ active: [{ ...away(), extra: 1 } as never], log: [] })).toThrow(refused);
+    expect(() => stored({ active: [], log: returns(25) }, stored(STATE))).toThrow(refused);
+  });
+
   it('no carrier means nothing is away', () => {
     expect(readArc5MissionsV1({})).toEqual({ kind: 'loaded', state: { active: [], log: [] } });
     expect(readArc5MissionsV1({ player: { 'other.owner': { version: 1, json: '{}' } } })).toEqual({ kind: 'loaded', state: { active: [], log: [] } });

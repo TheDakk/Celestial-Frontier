@@ -23,16 +23,11 @@ import {
 import type { CanonicalCF1WorldAddress } from '@cf/scene';
 import { combatOpenEncounterMemberIdsV1 } from './combat-open-encounter.js';
 import type { SaveStateV2 } from './import-v2.js';
-import { V5_SEGMENTS, canonicalizeV5Extensions, type V5ExtensionWrite, type V5Extensions } from './migration-v5.js';
+import { V5_SEGMENTS, canonicalizeV5Extensions, type V5ExtensionCarrier, type V5ExtensionWrite, type V5Extensions } from './migration-v5.js';
 import { readWorldIdentity } from './world-identity.js';
 
 export const ARC5_MISSIONS_NAMESPACE_V1 = 'arc5.missions' as const;
 export const ARC5_MISSIONS_SCHEMA_V1 = 'cf-v2-arc5-missions/v1' as const;
-export const ARC5_MISSION_DISPATCH_RECEIPT_KIND_V1 = 'arc5-companion-mission-dispatch' as const;
-export const ARC5_MISSION_CLAIM_OPERATION_V1 = 'companion-mission-claim' as const;
-export const ARC5_MISSION_CLAIM_RECEIPT_KIND_V1 = 'arc5-companion-mission-claim' as const;
-export const ARC5_MISSION_RECALL_OPERATION_V1 = 'companion-mission-recall' as const;
-export const ARC5_MISSION_RECALL_RECEIPT_KIND_V1 = 'arc5-companion-mission-recall' as const;
 /** Three ordered draws in the one domain: wound, deposit pick, lore pick. */
 export const ARC5_MISSION_DISPATCH_DOMAINS_V1 = Object.freeze(['companion-mission', 'companion-mission', 'companion-mission'] as const);
 export const ARC5_MISSION_LOG_MAX_V1 = 24;
@@ -109,33 +104,43 @@ function logOk(v: unknown): v is Arc5MissionLogRowV1 {
     && (v.memento === null || isText(v.memento, 2_100)) && isInt(v.atActivePlayMs);
 }
 
+/** The record these stored bytes hold, or null when they are not a sound record of this version. */
+function recordOf(carrier: V5ExtensionCarrier): Arc5MissionsStateV1 | null {
+  try {
+    const value = canonicalizeData(JSON.parse(carrier.json)) as Record<string, unknown>;
+    if (!exact(value, ['active', 'log', 'schema']) || value.schema !== ARC5_MISSIONS_SCHEMA_V1
+      || !Array.isArray(value.active) || value.active.length > MISSION_RATES_V1.fieldSlots || !value.active.every(recordOk)
+      || !Array.isArray(value.log) || value.log.length > ARC5_MISSION_LOG_MAX_V1 || !value.log.every(logOk)
+      || new Set((value.active as Arc5MissionRecordV1[]).map((m) => m.missionId)).size !== value.active.length
+      || new Set((value.active as Arc5MissionRecordV1[]).map((m) => m.creatureId)).size !== value.active.length
+      || canonicalJson(value as never) !== carrier.json) {
+      return null;
+    }
+    return Object.freeze({ active: Object.freeze(value.active as Arc5MissionRecordV1[]), log: Object.freeze(value.log as Arc5MissionLogRowV1[]) });
+  } catch {
+    return null;
+  }
+}
+
 export function readArc5MissionsV1(extensionsValue: unknown): Arc5MissionsReadV1 {
   let extensions: V5Extensions;
   try { extensions = canonicalizeV5Extensions(extensionsValue); } catch { return Object.freeze({ kind: 'protected', reason: 'corrupt' }); }
   if (V5_SEGMENTS.some((segment) => segment !== 'player' && extensions[segment]?.[ARC5_MISSIONS_NAMESPACE_V1] !== undefined)) return Object.freeze({ kind: 'protected', reason: 'wrong-segment' });
   const carrier = extensions.player?.[ARC5_MISSIONS_NAMESPACE_V1];
   if (carrier === undefined) return Object.freeze({ kind: 'loaded', state: EMPTY });
+  // A stored carrier's version is 1 or more (`canonicalizeV5Extensions`), so what is not newer is this version.
   if (carrier.version > VERSION) return Object.freeze({ kind: 'protected', reason: 'future-version' });
-  try {
-    const value = canonicalizeData(JSON.parse(carrier.json)) as Record<string, unknown>;
-    if (carrier.version !== VERSION || !exact(value, ['active', 'log', 'schema']) || value.schema !== ARC5_MISSIONS_SCHEMA_V1
-      || !Array.isArray(value.active) || value.active.length > MISSION_RATES_V1.fieldSlots || !value.active.every(recordOk)
-      || !Array.isArray(value.log) || value.log.length > ARC5_MISSION_LOG_MAX_V1 || !value.log.every(logOk)
-      || new Set((value.active as Arc5MissionRecordV1[]).map((m) => m.missionId)).size !== value.active.length
-      || new Set((value.active as Arc5MissionRecordV1[]).map((m) => m.creatureId)).size !== value.active.length
-      || canonicalJson(value as never) !== carrier.json) {
-      return Object.freeze({ kind: 'protected', reason: 'corrupt' });
-    }
-    return Object.freeze({ kind: 'loaded', state: Object.freeze({ active: Object.freeze(value.active as Arc5MissionRecordV1[]), log: Object.freeze(value.log as Arc5MissionLogRowV1[]) }) });
-  } catch {
-    return Object.freeze({ kind: 'protected', reason: 'corrupt' });
-  }
+  const state = recordOf(carrier);
+  return state === null ? Object.freeze({ kind: 'protected', reason: 'corrupt' }) : Object.freeze({ kind: 'loaded', state });
 }
 
-/** The carrier's write: the whole record, in the bytes `readArc5MissionsV1` reads back. */
+/** The carrier's write: the whole record, in the bytes `readArc5MissionsV1` reads back. A record the reader would refuse
+ * (a third mission away, a 25th return, a value past its limit) is refused here, so nothing written ever reads as damaged. */
 export function arc5MissionsWriteV1(state: Arc5MissionsStateV1): V5ExtensionWrite {
-  return Object.freeze({ segment: 'player', namespace: ARC5_MISSIONS_NAMESPACE_V1, carrier: Object.freeze({
-    version: VERSION, json: canonicalJson({ schema: ARC5_MISSIONS_SCHEMA_V1, active: state.active, log: state.log } as never) }) });
+  const carrier: V5ExtensionCarrier = Object.freeze({
+    version: VERSION, json: canonicalJson({ schema: ARC5_MISSIONS_SCHEMA_V1, active: state.active, log: state.log } as never) });
+  if (recordOf(carrier) === null) throw new RangeError('mission record would not read back');
+  return Object.freeze({ segment: 'player', namespace: ARC5_MISSIONS_NAMESPACE_V1, carrier });
 }
 
 /** A world's canonical deposit list, as the game's own world rules give it. */
@@ -152,7 +157,7 @@ export function arc5MissionWorldsV1(extensions: V5Extensions, depositsOf: Arc5Mi
     if (!record.landed) continue;
     let deposits: readonly string[] = [];
     try { deposits = Object.freeze([...depositsOf(record.address)]); } catch { deposits = Object.freeze([]); }
-    out.push(Object.freeze({ worldKey: record.key, worldName: (record.name ?? `World ${record.address.planet.seed}`).slice(0, 128), deposits }));
+    out.push(Object.freeze({ worldKey: record.key, worldName: record.name ?? `World ${record.address.planet.seed}`, deposits }));
   }
   return Object.freeze(out);
 }
