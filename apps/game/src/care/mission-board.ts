@@ -35,7 +35,7 @@ import { MISSION_WORDS } from './mission-notices';
 import { missionClaimRefusalV1, type MissionClaimRefusalV1 } from './mission-return-action';
 import { compendiumId } from './ownership';
 
-/** A world's own name, from the one source the survey card and the Star Atlas read; null when it cannot be had. */
+/** A world's own name, as the world system names it (the function the survey card's title passes through); null when it cannot be had. */
 export type MissionWorldNameOf = (address: CanonicalCF1WorldAddress) => string | null;
 /** How a mission's world is named where it is SHOWN: by its key, through the world system's own name for it. The
     mission record keeps the name the send wrote (the painted port's: the explorer's own name, or "World" and its

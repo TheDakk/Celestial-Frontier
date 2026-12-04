@@ -7,7 +7,7 @@
    A press is tested against each world where its orbit has it now, which is where it is drawn (7668, 7673).
    While the card of a moon, a comet or the visitor is open, the clock that moves those three holds too, so the body
    read about stays where it was pressed (Dakk's decision of 2026-11-27; the legacy game holds nothing for a card). */
-import { describePickWithState, type Descriptor } from '@cf/domain-descriptors';
+import type { Descriptor } from '@cf/domain-descriptors';
 import { systemFor } from '@cf/domain-worldgen';
 import type { SaveStateV2 } from '@cf/persistence';
 import { currentRegionOf, type NavState } from '@cf/scene';
@@ -19,6 +19,7 @@ import {
   smallBodies, supernovaBodies, toScreen, visibleBodies, zoomAbout, zoomLimits, type Camera, type Lettered, type MapBody, type MapFrame, type Viewport,
 } from '../space';
 import { PANEL_LAYOUT_EVENT, createFrameCoalescer, currentSheet, drawLines, edged, interfaceGaps, sheetColours, type Toast } from '../ui';
+import { describePlace } from '../world';
 import { el } from './dom';
 import type { ScreenDef } from './registry';
 import { createSearchBox } from './search-box';
@@ -125,11 +126,10 @@ export function mapScreen(ports: MapPorts): ScreenDef {
       const small = (): MapBody[] => smallBodies(nav.nav, smallTime(), orbit());
 
       const describe = (kind: string, data: unknown): Descriptor | null => {
-        const names = ports.live().customNames;
         const at = nav.nav;
-        return describePickWithState({ kind, data },
+        return describePlace({ kind, data },
           { gal: at.mode === 'universe' ? null : at.gal, star: at.mode === 'system' || at.mode === 'surface' ? at.star : null },
-          (key) => names.find(([name]) => name === key)?.[1], ports.epoch());
+          ports.live().customNames, ports.epoch());
       };
       /** The card of a body, as the game routes it, and the travel it offers. */
       const cardOf = (body: MapBody): { descriptor: Descriptor | null; action: CardAction | null; ping: boolean } => {

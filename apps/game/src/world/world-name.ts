@@ -1,15 +1,25 @@
-/* A world as the game describes it, from its address alone: the one source of a world's name. The survey card's
-   title, the Star Atlas's row, the landing's journal and a mission's lines all read `title` of this: the explorer's
-   own name for the world where there is one, else the name its system gives it. */
+/* How the game names a place: the one function every name shown passes through. The map's card of a galaxy, a
+   star or a world (and so the map's label, the Land press, the journal and a place charted from its card), the
+   Star Atlas entry planetfall makes, and a mission's lines all read `title` of what `describePlace` gives: the
+   explorer's own name for the place where there is one, else the name the game gives it. A Star Atlas row and a
+   journal row keep the title as text from the day they were written. */
 import { describePickWithState, type Descriptor } from '@cf/domain-descriptors';
 import { systemFor } from '@cf/domain-worldgen';
 import type { CanonicalCF1WorldAddress } from '@cf/scene';
 
-/** The world's descriptor; null when the address no longer matches its system. `names` are the explorer's own names. */
+type Pick = Parameters<typeof describePickWithState>[0];
+type Where = Parameters<typeof describePickWithState>[1];
+
+/** A place as the game describes it, under the explorer's own name for it where there is one. */
+export function describePlace(pick: Pick, where: Where, names: ReadonlyArray<readonly [string, string]>, epoch: number): Descriptor | null {
+  return describePickWithState(pick, where, (key) => names.find(([name]) => name === key)?.[1], epoch);
+}
+
+/** A world described from its address alone, as the map describes it from its body; null when the address no longer
+    matches its system. */
 export function worldDescriptorAt(address: CanonicalCF1WorldAddress, names: ReadonlyArray<readonly [string, string]>, epoch: number): Descriptor | null {
   const system = systemFor(address.star.seed);
   const planet = system.planets[address.planet.ordinal];
   if (planet === undefined || planet.P.seed !== address.planet.seed) return null;
-  return describePickWithState({ kind: 'planet', data: { P: planet.P, sys: system, pl: { name: planet.name, orb: planet.orb } } },
-    { gal: address.galaxy, star: address.star }, (key) => names.find(([name]) => name === key)?.[1], epoch);
+  return describePlace({ kind: 'planet', data: { P: planet.P, sys: system, pl: { name: planet.name, orb: planet.orb } } }, { gal: address.galaxy, star: address.star }, names, epoch);
 }

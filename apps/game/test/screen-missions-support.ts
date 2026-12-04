@@ -64,6 +64,21 @@ export function shownStrings(root: Element): Set<string> {
 
 let behind = 0;
 
+/** From here on, storage answers each receipt with a witness that is not the action's own, on both paths of the
+ *  save an action can take: what was stored is then not what the action staged. */
+export function answerAnotherWitnessAlways(page: { loop: { settle: (...args: never[]) => unknown } }): void {
+  const loop = page.loop as unknown as { settle: (kind: string, commit: (runtime: Record<string, unknown>, durable: unknown) => unknown) => unknown };
+  const settle = loop.settle.bind(loop);
+  const lying = (run: (input: unknown) => Promise<{ kind: string; receipt?: Record<string, unknown> }>) => async (input: unknown) => {
+    const answer = await run(input);
+    return answer.kind === 'committed' ? { ...answer, receipt: { ...answer.receipt, witness: 'another witness' } } : answer;
+  };
+  loop.settle = (kind, commit) => settle(kind, (runtime, durable) => commit(Object.create(runtime, {
+    commitAction: { value: lying((runtime['commitAction'] as (input: unknown) => Promise<{ kind: string }>).bind(runtime)) },
+    commitMultiOutcome: { value: lying((runtime['commitMultiOutcome'] as (input: unknown) => Promise<{ kind: string }>).bind(runtime)) },
+  }) as Record<string, unknown>, durable));
+}
+
 /** A page on a stored expedition with companions and landed worlds, the Missions panel open. */
 export async function missionsPage(options: MissionsPageOptions = {}) {
   const backend = options.backend ?? createMemoryBackend();

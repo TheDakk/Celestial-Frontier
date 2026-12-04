@@ -32,7 +32,7 @@ export interface MissionsJoin {
 
 export function missionsPorts(join: MissionsJoin): MissionsPorts {
   const { door } = join;
-  /** A world's name as its survey card and its Star Atlas row show it. */
+  /** A world's name, made by the function that makes its survey card's title (`describePlace`), asked from its address. */
   const worldNameOf = (address: Parameters<typeof worldDepositsAt>[0]): string | null => worldDescriptorAt(address, join.names(), join.epoch())?.title ?? null;
   return {
     locale: join.locale,

@@ -89,8 +89,9 @@ describe('the Missions screen', () => {
     const names: Array<[string, string]> = [['p133', 'Haven']];
     const renamed = await missionsPage({ landed: [[EARTH, null]] });
     await sendCivet(renamed);
+    // The rename is in the stored save alone: the board reads its names where it reads everything else.
     await renamed.behind([], (draft) => { draft.customNames = names; });
-    renamed.live.customNames = names;
+    expect(renamed.live.customNames).toEqual([]);
     expect(worldDescriptorAt(EARTH, names, 0)!.title).toBe('Haven');
     renamed.reopen();
     expect([renamed.options('world'), renamed.disclosure()]).toEqual([['Haven'], SHORT_PROSPECT.replace('Earth', 'Haven')]);

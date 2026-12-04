@@ -260,7 +260,7 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
   }));
   registry.registerScreen(missionsScreen(missionsPorts({
     stored: () => runtime.checkpointParent() ?? live, extensions: () => runtime.extensions, activePlayMs: () => runtime.activePlayMs(),
-    names: () => live.customNames, epoch: () => loop.publishedEpoch(), door: loop, readOnly, settled, wallNow: clocks.wallNow, toast, locale,
+    names: () => (runtime.checkpointParent() ?? live).customNames, epoch: () => loop.publishedEpoch(), door: loop, readOnly, settled, wallNow: clocks.wallNow, toast, locale,
   })));
 
   const chrome = mountChrome(env.host, { screens: registry.screens(), ctx, panels, panelObserver: env.panelObserver });
