@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeGenome, type Genome } from '@cf/domain-genome';
 import {
   COMBAT_DEFEAT_RECOVERY_ACTIVE_MS_V1,
@@ -32,6 +32,7 @@ import {
   prepareGuardianPartyCompanionV1,
   projectGuardianCompanionsV1,
 } from '../src/guardian-companion.js';
+import { canonicalJson } from '../src/canonical.js';
 
 const GUARDIAN_INPUT = Object.freeze({
   galaxy: Object.freeze({ seed: 999, x: 90, y: -60 }),
@@ -300,3 +301,52 @@ describe('§20 party overlay (S2b step 2): a captured Guardian who falls before 
   });
 });
 
+
+/** Makes every `localeCompare` answer as a device of this language does. */
+function device(language: string): void {
+  const collator = new Intl.Collator(language);
+  vi.spyOn(String.prototype, 'localeCompare').mockImplementation(function (this: string, other: string) {
+    return collator.compare(String(this), other);
+  });
+}
+const hex = (head: string): string => head.padEnd(64, '0');
+
+// The rows are read back only when each creature id is greater than the last by code units (`registerState`). A
+// device's own collation orders some ids the other way: Danish and Norwegian read "aa" as a letter after "z", Welsh
+// reads "dd" as a letter after "d".
+describe('the Guardian companions\' rows on a device whose collation is not code units', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    ['da', 'aa3f', 'f00d'],
+    ['nb', 'aa3f', 'f00d'],
+    ['cy', 'dd10', 'de10'],
+  ])('a carrier of two companions is read back on a device set to %s, its rows in code-unit order', (language, low, high) => {
+    // One real row, from the real writer.
+    const source = capturedSource();
+    const prepared = prepareGuardianCompanionCombatV1({
+      source, parent: createEmptyGuardianCompanionStateV1(), plan: combatPlan(source, 'champion-win', 41),
+    });
+    if (prepared.kind !== 'prepared') throw new Error('fixture refused');
+    type Row = { creature: { creatureId: string; acquisitionRecordId: string }; sourceRecordId: string; lastReceipt: { ordinal: number } };
+    const one = JSON.parse(encodeGuardianCompanionStateV1(prepared.settlement.successor)) as { revision: number; rows: Row[] };
+    // The same row under two ids the device orders the other way.
+    const row = (head: string, ordinal: number): Row => {
+      const copy = JSON.parse(JSON.stringify(one.rows[0])) as Row;
+      copy.creature.creatureId = `creature-v1:${hex(head)}`;
+      copy.sourceRecordId = `discovery-v1:${hex(head)}`;
+      copy.creature.acquisitionRecordId = copy.sourceRecordId;
+      copy.lastReceipt.ordinal = ordinal;
+      return copy;
+    };
+    const ids = [`creature-v1:${hex(low)}`, `creature-v1:${hex(high)}`];
+    // The example is real: this device's own order is not the reader's.
+    expect([...ids].sort(new Intl.Collator(language).compare)).toEqual([ids[1], ids[0]]);
+    const encoded = canonicalJson({ ...one, revision: 2, rows: [row(low, 41), row(high, 42)] } as never);
+
+    device(language);
+    const state = decodeGuardianCompanionStateV1(encoded);
+    expect(state.rows.map((held) => (held.kind === 'live' ? held.creature.creatureId : held.tombstone.creatureId))).toEqual(ids);
+    expect(encodeGuardianCompanionStateV1(state)).toBe(encoded);
+  });
+});

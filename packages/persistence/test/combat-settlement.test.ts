@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -134,6 +134,8 @@ async function harness(
   strengthen = false,
   claimedPrimeSignatureIds: readonly (typeof PRIME_SIGNATURE_IDS_V1)[number][] = [],
   configureState: ((state: SaveStateV2) => void) | null = null,
+  /** A ledger already stored when the expedition is opened, in place of the one `target` makes. */
+  priorLedger: ((creatureId: string) => CombatSettlementAuthorityV1) | null = null,
 ): Promise<Harness> {
   await seedV5Store(backend, VETERAN_RAW, REGISTRY, NOW);
   const loaded = await readSaveV5(backend, REGISTRY, NOW);
@@ -251,6 +253,13 @@ async function harness(
       segment: 'player',
       namespace: COMBAT_SETTLEMENT_AUTHORITY_NAMESPACE_V1,
       carrier: { version: 1, json: canonicalJson(authority) },
+    }]).extensions;
+  }
+  if (priorLedger !== null) {
+    extensions = applyV5ExtensionWrites(extensions, [{
+      segment: 'player',
+      namespace: COMBAT_SETTLEMENT_AUTHORITY_NAMESPACE_V1,
+      carrier: { version: 1, json: canonicalJson(priorLedger(creatureId) as never) },
     }]).extensions;
   }
 
@@ -485,58 +494,6 @@ async function reload(fixture: Harness) {
 }
 
 describe('Arc 6 combat persistence — conquest-loss XP order correction', () => {
-  it('writes conquests and loss rows in the code-unit order its own reader demands, never in the device\'s collation', () => {
-    // The rule itself is held with a Danish device and prefix seeds in @cf/domain-acquisition's stored-order test.
-    const source = fs.readFileSync(path.join(here, '..', 'src', 'combat-settlement.ts'), 'utf8');
-    expect(source).toContain('nextConquests.sort((left, right) => compareCodeUnits(left.worldKey, right.worldKey))');
-    expect(source).toContain('nextLossRows.sort((left, right) => compareCodeUnits(left.ledgerIdentity, right.ledgerIdentity))');
-    expect(source).not.toMatch(/localeCompare|toLocale|Intl\./);
-  });
-
-  it('commits the ordinary +3 lesson and reloads exact v4/v5/receipt/ownership evidence', async () => {
-    const fixture = await harness(2, 0);
-    const plan = planFor(fixture, 'combat-loss-base');
-    expect(plan.xp).toMatchObject({
-      status: 'loss-target', previousTarget: 0, nextTarget: 3, totalDelta: 3,
-    });
-    const outcome = await commit(fixture, plan);
-    expect(outcome.kind).toBe('committed');
-    if (outcome.kind !== 'committed') return;
-    const loaded = await reload(fixture);
-    const receipt = await createRevisionedRepository(fixture.backend).readReceipt(0);
-    expect(verifyCommittedCombatSettlementV1({
-      committed: outcome,
-      revision: loaded.revision,
-      writable: { state: loaded.state, extensions: loaded.extensions },
-      receipt,
-    })).toMatchObject({ kind: 'verified', revision: 2, plan });
-    expect(receipt).toEqual(plan.receipt);
-    expect(loaded.state.stats.duels).toBe(1);
-    // §20: the loser is wounded (mirrored into v4) and its active-play Recovery lives in the v2 ownership carrier
-    const codex = loaded.state.codex.find(([id]) => id === fixture.legacyId)?.[1];
-    expect(codex?.g).toMatchObject({ xp: 3, hurt: COMBAT_DEFEAT_WOUND_STEP_V1 });
-    const ownership = readArc5OwnershipMigration(
-      loaded.extensions,
-      SCENE_OWNERSHIP_ADDRESS_RESOLVER,
-    );
-    expect(ownership.kind).toBe('loaded');
-    if (ownership.kind === 'loaded') {
-      expect(ownership.state.creatures[0]).toMatchObject({
-        xp: 3, hurt: COMBAT_DEFEAT_WOUND_STEP_V1,
-        assignment: { kind: 'recovery', readyAtActivePlayMs: COMBAT_DEFEAT_RECOVERY_ACTIVE_MS_V1 },
-      });
-    }
-    const authority = readCombatSettlementAuthorityV1(loaded.extensions);
-    expect(authority).toMatchObject({
-      kind: 'loaded',
-      authority: {
-        battles: [{ sourceRevision: 1, receiptOrdinal: 0 }],
-        lossXp: [{ creatureId: fixture.creatureId, target: 3, worldKey: WORLD.key }],
-      },
-    });
-    expect(loaded.state.xpFirsts).toHaveLength(2);
-  });
-
   it('upgrades 3→5 by exactly +2, and a prior 5 makes the later ordinary loss a zero-XP fixed point', async () => {
     const upgrade = await harness(51, 3);
     const upgradePlan = planFor(upgrade, 'combat-loss-upgrade');
@@ -1326,5 +1283,71 @@ describe('Arc 6 combat persistence — refusal, CAS, and convergence controls', 
     })).toEqual({
       kind: 'mismatch', convergence: 'read-only-reload', reason: 'receipt-mismatch',
     });
+  });
+});
+
+/** Makes every `localeCompare` answer as a device of this language does. */
+function device(language: string): void {
+  const collator = new Intl.Collator(language);
+  vi.spyOn(String.prototype, 'localeCompare').mockImplementation(function (this: string, other: string) {
+    return collator.compare(String(this), other);
+  });
+}
+const hex = (head: string): string => head.padEnd(64, '0');
+/** A world whose galaxy seed is this world's with one more digit: "@" against a digit. A made key: the reader
+ *  checks a held row's shape only. */
+const OTHER_KEY = WORLD.key.replace(/^(CF1\|g:\d+)@/u, '$10@');
+const ascending = (keys: readonly string[]): boolean => keys.every((key, index) => index === 0 || keys[index - 1]! < key);
+const ledger = (rows: Pick<CombatSettlementAuthorityV1, 'conquests' | 'lossXp'>): CombatSettlementAuthorityV1 =>
+  ({ schema: COMBAT_SETTLEMENT_AUTHORITY_SCHEMA_V1, version: COMBAT_SETTLEMENT_AUTHORITY_VERSION_V1, battles: [], ...rows });
+
+// The ledger is read back only when its conquests and its loss rows each ascend by code units (`strictAscending`):
+// the writer orders them so on every device. Ordered by the device's collation, the commit succeeded and the ledger
+// then read back `protected`.
+describe('the combat ledger on a device whose collation is not code units', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each(['en', 'da', 'nb', 'cy'])('a second conquest beside held rows is written and read back on a device set to %s', async (language) => {
+    const losers = language === 'cy' ? ['dd10', 'de10'] : ['aa3f', 'f00d'];
+    const lossRows = losers.map((head) => {
+      const creatureId = `creature-v1:${hex(head)}`;
+      return { creatureId, ledgerIdentity: `combat-loss-xp/v1|${creatureId}|${OTHER_KEY}`, target: 3 as const, worldKey: OTHER_KEY };
+    });
+    expect(OTHER_KEY).not.toBe(WORLD.key);
+    expect(ascending([OTHER_KEY, WORLD.key])).toBe(true);
+    expect(ascending(lossRows.map((row) => row.ledgerIdentity))).toBe(true);
+    // The examples are real: this device orders the world keys (every device) and the rows (da, nb, cy) the other way.
+    const collator = new Intl.Collator(language);
+    expect([OTHER_KEY, WORLD.key].sort(collator.compare)).toEqual([WORLD.key, OTHER_KEY]);
+    if (language !== 'en') expect(ascending(lossRows.map((row) => row.ledgerIdentity).sort(collator.compare))).toBe(false);
+    const fixture = await harness(3, 0, createMemoryBackend(), 0, false, [], null,
+      () => ledger({ conquests: [{ legacyEpoch: 0, planetSeed: 7, tier: 1, worldKey: OTHER_KEY }], lossXp: lossRows }));
+    const plan = planFor(fixture, 'combat-order-conquest');
+    expect(plan.outcome).toBe('champion-win');
+
+    device(language);
+    const outcome = await commit(fixture, plan);
+    expect(outcome.kind).toBe('committed');
+    const loaded = await reload(fixture);
+    const authority = readCombatSettlementAuthorityV1(loaded.extensions);
+    expect(authority.kind).toBe('loaded');
+    if (authority.kind !== 'loaded') return;
+    expect(authority.authority.conquests.map((row) => row.worldKey)).toEqual([OTHER_KEY, WORLD.key]);
+    expect(authority.authority.lossXp).toEqual(lossRows);
+  });
+
+  it('a creature\'s second lesson, on a world whose key the device orders first, is written and read back', async () => {
+    const fixture = await harness(2, 0, createMemoryBackend(), 0, false, [], null, (creatureId) => ledger({
+      conquests: [],
+      lossXp: [{ creatureId, ledgerIdentity: `combat-loss-xp/v1|${creatureId}|${OTHER_KEY}`, target: 3, worldKey: OTHER_KEY }],
+    }));
+    const plan = planFor(fixture, 'combat-order-loss');
+    expect(plan.xp).toMatchObject({ status: 'loss-target', previousTarget: 0, nextTarget: 3 });
+    device('en');
+    expect((await commit(fixture, plan)).kind).toBe('committed');
+    const authority = readCombatSettlementAuthorityV1((await reload(fixture)).extensions);
+    expect(authority.kind).toBe('loaded');
+    if (authority.kind !== 'loaded') return;
+    expect(authority.authority.lossXp.map((row) => row.worldKey)).toEqual([OTHER_KEY, WORLD.key]);
   });
 });

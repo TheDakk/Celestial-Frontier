@@ -1,14 +1,11 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { compareCodeUnits } from '../src/canonical.js';
 
 // A stored list is read back only when each key is greater than the last by code units (the Guardian companions'
 // rows: `creatureId <= priorCreatureId` throws; the combat ledger's conquests and loss rows: `strictAscending`
-// answers a corrupt carrier). So the writer orders by code units too, on every device.
+// answers a corrupt carrier). So the writer orders by code units too, on every device. The two writers are held end
+// to end in `guardian-companion.test.ts` here and in `combat-settlement.test.ts` of @cf/persistence; this is the rule.
 
-const here = path.dirname(fileURLToPath(import.meta.url));
 const hex = (head: string): string => head.padEnd(64, '0');
 /** Two companions' ids: Danish and Norwegian read "aa" as one letter after "z". */
 const CREATURES = [`creature-v1:${hex('aa3f')}`, `creature-v1:${hex('f00d')}`];
@@ -33,6 +30,8 @@ describe('the order of a stored list', () => {
       const collator = new Intl.Collator(language);
       expect([language, readable([...CREATURES].sort(collator.compare)), readable([...LOSSES].sort(collator.compare))]).toEqual([language, false, false]);
     }
+    // Welsh reads "dd" as one letter after "d".
+    expect(readable([`creature-v1:${hex('dd10')}`, `creature-v1:${hex('de10')}`].sort(new Intl.Collator('cy').compare))).toBe(false);
     for (const language of ['en', 'da', 'cs']) expect([language, readable([...WORLDS].sort(new Intl.Collator(language).compare))]).toEqual([language, false]);
   });
 
@@ -45,11 +44,5 @@ describe('the order of a stored list', () => {
       }
     }
     expect(compareCodeUnits('same', 'same')).toBe(0);
-  });
-
-  it('the Guardian companions\' rows are ordered by that rule and never by the device', () => {
-    const source = fs.readFileSync(path.join(here, '..', 'src', 'guardian-companion.ts'), 'utf8');
-    expect(source).toContain('compareCodeUnits(rowCreatureId(left), rowCreatureId(right))');
-    expect(source).not.toMatch(/localeCompare|toLocale|Intl\./);
   });
 });
