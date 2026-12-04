@@ -111,8 +111,11 @@ async function show(): Promise<readonly string[]> {
   await frames(2);
   const shown = (selector: string): boolean => host.querySelector<HTMLElement>(selector)?.checkVisibility() === true;
   if (screen !== undefined && !shown(`#panel-${screen.id} .panel-body > *`)) throw new Error(`the panel of ${fixture} did not open`);
-  if ((fixture === 'map-card' || staged !== undefined) && !shown('.stage .card [data-sel="title"]')) throw new Error('no survey card opened');
-  if (staged !== undefined && !shown('.stage .card [data-act="land"]')) throw new Error(`the card of ${fixture} is not a world's`);
+  // A state of the card with a board shows the card, or the board alone where the card yields to it.
+  const yielded = staged !== undefined && shell.panels.openId() !== null && !shown('.stage .card');
+  if (yielded && !shown(`#panel-${shell.panels.openId()} .panel-body > *`)) throw new Error(`the board of ${fixture} did not open`);
+  if ((fixture === 'map-card' || staged !== undefined) && !yielded && !shown('.stage .card [data-sel="title"]')) throw new Error('no survey card opened');
+  if (staged !== undefined && !yielded && !shown('.stage .card [data-act="land"]')) throw new Error(`the card of ${fixture} is not a world's`);
   if (!shown('canvas.map') || !shown('.map-captions canvas')) throw new Error('the map and its words are not drawn');
   if ((params.get('save') ?? 'ok') !== 'ok' && !shown('.notices .notice')) throw new Error('the held save shows no notice');
 

@@ -281,13 +281,89 @@ describe('the survey card of a world read from orbit', () => {
   });
 });
 
+describe('the card and a board', () => {
+  // LEGACY celestial-frontier.html, v1.8.9: opening any board closes the survey card, once training is done
+  // (`closePanels` 26469-26473; the card's own entry among the boards, 26459-26466).
+  const open = (id: string): void => { document.querySelector<HTMLElement>(`.dock [data-screen="${id}"]`)!.click(); };
+  const stage = (): HTMLElement => document.querySelector<HTMLElement>('.stage')!;
+
+  it('on a compact and on a medium view, opening the Atlas or Settings closes the card', async () => {
+    for (const [width, height] of [[390, 844], [800, 600]] as const) {
+      for (const board of ['atlas', 'settings']) {
+        const page = await withCard('Earth', { backend: await pastTraining(), width, height });
+        open(board);
+        expect([cardTitle(), page.panels.openId()], `${board} at ${width}`).toEqual([null, board]);
+      }
+    }
+  });
+
+  it('during training the card stays when a board opens: the lesson needs it', async () => {
+    const page = await withCard('Earth', { width: 390, height: 844 });
+    expect(page.live.tutDone).toBe(false);
+    open('atlas');
+    expect([cardTitle(), page.panels.openId()]).toEqual(['Earth', 'atlas']);
+  });
+
+  it('on a wide view of 1280 or more the Atlas stands beside the card, and any other board closes it', async () => {
+    pretendSize(1280, 800);
+    try {
+      const page = await withCard('Earth', { backend: await pastTraining(), width: 1280, height: 800 });
+      expect(stage().dataset.pair).toBeUndefined();
+      open('atlas');
+      expect([cardTitle(), page.panels.openId(), stage().dataset.pair]).toEqual(['Earth', 'atlas', 'atlas']);
+      // Closing the Atlas, or the card, ends the pair.
+      open('atlas');
+      expect([cardTitle(), stage().dataset.pair]).toEqual(['Earth', undefined]);
+      open('atlas');
+      key(document, 'Escape');
+      key(document, 'Escape');
+      expect([cardTitle(), page.panels.openId(), stage().dataset.pair]).toEqual([null, null, undefined]);
+      await withCard('Earth', { backend: await pastTraining(), width: 1280, height: 800 });
+      open('settings');
+      expect([cardTitle(), stage().dataset.pair]).toEqual([null, undefined]);
+    } finally { pretendSize(800, 600); }
+  });
+
+  it('a wide view under 1280 has no room for the pair: the card yields there too', async () => {
+    pretendSize(1100, 700);
+    try {
+      await withCard('Earth', { backend: await pastTraining(), width: 1100, height: 700 });
+      open('atlas');
+      expect([cardTitle(), stage().dataset.pair]).toEqual([null, undefined]);
+      // Nor has a view that is broad but too low to be a wide one (a medium view, by its height).
+      pretendSize(1300, 500);
+      await withCard('Earth', { backend: await pastTraining(), width: 1300, height: 500 });
+      expect(document.documentElement.dataset.sizeClass).toBe('medium');
+      open('atlas');
+      expect([cardTitle(), stage().dataset.pair]).toEqual([null, undefined]);
+    } finally { pretendSize(800, 600); }
+  });
+
+  it('the map is drawn again when a board opens or closes beside the card', async () => {
+    pretendSize(1280, 800);
+    try {
+      const page = await withCard('Earth', { backend: await pastTraining(), width: 1280, height: 800 });
+      // With motion reduced the map comes to rest and asks for no frame until something changes.
+      page.live.motionMode = 1;
+      runFrames(page, 5);
+      expect(page.frames).toHaveLength(0);
+      open('atlas');
+      expect(page.frames).toHaveLength(1);
+      runFrames(page, 2);
+      expect(page.frames).toHaveLength(0);
+      open('atlas');
+      expect(page.frames).toHaveLength(1);
+    } finally { pretendSize(800, 600); }
+  });
+});
+
 describe('the states the layout check draws', () => {
   it('the map offers the card of home with its folds open and closed and of a world read from orbit; the Atlas offers itself empty and filled', async () => {
     const page = await bootPage({ width: 800, height: 600 });
     rest(page);
     const screens = page.registry.screens();
     const ids = screens.flatMap((screen) => screen.fixtures.map((state) => state.id));
-    expect(ids).toEqual(expect.arrayContaining(['survey-earth', 'survey-earth-folded', 'survey-mars', 'atlas-empty', 'atlas-three']));
+    expect(ids).toEqual(expect.arrayContaining(['survey-earth', 'survey-earth-folded', 'survey-mars', 'survey-earth-atlas', 'atlas-empty', 'atlas-three']));
     const ctx = { bus: page.env.bus, sizeClass: () => 'wide' as const, inputMode: () => 'mouse' as const };
     const state = (id: string) => screens.flatMap((screen) => screen.fixtures).find((one) => one.id === id)!;
     state('survey-mars').setup(ctx);
@@ -297,6 +373,10 @@ describe('the states the layout check draws', () => {
     state('survey-earth-folded').setup(ctx);
     expect([cardTitle(), foldHead('1').getAttribute('aria-expanded'), foldHead('2').getAttribute('aria-expanded')]).toEqual(['Earth', 'false', 'false']);
 
+    // The card with the Atlas: past training, so the card yields where the view has no room for both.
+    state('survey-earth-atlas').setup(ctx);
+    expect([cardTitle(), page.panels.openId(), page.live.tutDone]).toEqual([null, 'atlas', true]);
+    page.panels.close();
     // The filled Atlas is a sample shown in place of the expedition's own, for as long as it is open.
     const dock = document.querySelector<HTMLElement>('.dock [data-screen="atlas"]')!;
     state('atlas-three').setup(ctx);

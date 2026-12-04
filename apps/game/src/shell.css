@@ -224,10 +224,10 @@ button.primary { border-color: var(--cf-color-accent-gold); color: var(--cf-colo
 .fold-body { padding-left: var(--cf-space-2); border-left: 1px solid var(--cf-color-border); }
 .danger-words { display: inline-flex; align-items: center; gap: var(--cf-space-1); color: var(--cf-color-warn); }
 .survey-tag { display: block; margin-top: var(--cf-space-3); color: var(--cf-color-faint); font-size: var(--cf-type-caption); text-transform: uppercase; letter-spacing: 0.04em; }
-/* On a wide view the Atlas stands beside the card, and the map beside both. */
-[data-size-class="wide"] body.panel-open .stage .card { right: calc(var(--safe-right) + 440px); }
-[data-size-class="wide"] body.panel-open .stage[data-card="open"] .map-area { right: calc(var(--safe-right) + 820px); }
-[data-size-class="wide"] body.panel-open .stage[data-card="open"] .search { right: calc(var(--safe-right) + 820px + var(--cf-space-3)); }
+/* On a wide view with room for both the Atlas stands beside the card, and the map beside both: the stage says so. */
+[data-size-class="wide"] .stage[data-pair] .card { right: calc(var(--safe-right) + 440px); }
+[data-size-class="wide"] .stage[data-pair][data-card="open"] .map-area { right: calc(var(--safe-right) + 820px); }
+[data-size-class="wide"] body.panel-open .stage[data-pair][data-card="open"] .search { right: calc(var(--safe-right) + 820px + var(--cf-space-3)); }
 
 /* The Star Atlas: its count in the dock, its views and lenses, its rows and its chart. */
 .dock-count { padding: 0 var(--cf-space-1); border: 1px solid var(--cf-color-border); border-radius: var(--cf-radius-pill); font-size: var(--cf-type-caption); }

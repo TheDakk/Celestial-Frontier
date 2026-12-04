@@ -18,7 +18,7 @@ import {
   ascentCamera, descentCamera, diveIntent, entryZoom, everyBody, inPressOrder, mapPicture, minSideOf, orbitClock, parkBelowTrigger, pickFloor, pickRadius, placedLabels, ringUnder, showSpace,
   smallBodies, supernovaBodies, toScreen, visibleBodies, zoomAbout, zoomLimits, type Camera, type Lettered, type MapBody, type MapFrame, type Viewport,
 } from '../space';
-import { createFrameCoalescer, currentSheet, drawLines, edged, interfaceGaps, sheetColours, type Toast } from '../ui';
+import { PANEL_LAYOUT_EVENT, createFrameCoalescer, currentSheet, drawLines, edged, interfaceGaps, sheetColours, type Toast } from '../ui';
 import { el } from './dom';
 import type { ScreenDef } from './registry';
 import { createSearchBox } from './search-box';
@@ -26,14 +26,14 @@ import { createSelectionCard, type CardAction, type CardPorts } from './selectio
 
 export interface MapPorts {
   nav: NavController;
-  live(): Pick<SaveStateV2, 'primeFill' | 'chartsOn' | 'fxOn' | 'customNames' | 'cardExpand'>;
+  live(): Pick<SaveStateV2, 'primeFill' | 'chartsOn' | 'fxOn' | 'customNames' | 'cardExpand' | 'tutDone'>;
   /** What the survey card knows of a place and what its presses do; `surveyed` is told of each card opened. */
   card: CardPorts & { surveyed(descriptor: Descriptor): void };
   /** The committed ecology epoch: every card and picture reads this one. */
   epoch(): number;
   sound: { whoosh(): void; ping(): void };
   toast: Toast;
-  panels: { openId(): string | null; close(): void };
+  panels: { openId(): string | null; open(id: string): boolean; close(): void };
   /** Monotonic ms. */
   now(): number;
   dpr(): number;
@@ -45,6 +45,10 @@ export interface MapPorts {
 
 const REFUSAL_TITLES = { 'prime-reach': 'Beyond Your Saved Reach', 'charter-reach': 'Beyond Your Charter' } as const;
 const DEPTH = { universe: 0, galaxy: 1, system: 2, surface: 3 } as const;
+/** The one board that may stand beside an open card, and the least width of a wide view that has room for both:
+ *  the card's 380, the board's 440 and a map of 460 or more. */
+const PAIR_BOARD = 'atlas';
+export const PAIR_MIN_WIDTH = 1280;
 type Selected = { body: MapBody; x: number; y: number } & MapKeyTarget;
 
 export function mapScreen(ports: MapPorts): ScreenDef {
@@ -56,7 +60,11 @@ export function mapScreen(ports: MapPorts): ScreenDef {
   return {
     id: 'map',
     // The survey card of home with both folds open and with both closed, and of a world read from orbit.
-    fixtures: [{ id: 'map', setup() {} }, survey('survey-earth', 'Earth', 3), survey('survey-earth-folded', 'Earth', 0), survey('survey-mars', 'Mars', 0)],
+    // And home's card with the Atlas opened over it, past training: side by side where there is room, else the Atlas alone.
+    fixtures: [
+      { id: 'map', setup() {} }, survey('survey-earth', 'Earth', 3), survey('survey-earth-folded', 'Earth', 0), survey('survey-mars', 'Mars', 0),
+      { id: 'survey-earth-atlas', setup() { ports.live().tutDone = true; ports.live().cardExpand = 0; openWorld?.('Earth'); ports.panels.open(PAIR_BOARD); } },
+    ],
     mount(root, ctx) {
       const canvas = el('canvas', { class: 'map' });
       const ring = el('div', { class: 'map-focus', 'aria-hidden': 'true', hidden: true }, el('span'));
@@ -66,8 +74,12 @@ export function mapScreen(ports: MapPorts): ScreenDef {
       const edge = el('div', { class: 'map-edge', 'aria-hidden': 'true' });
       const area = el('div', { class: 'map-area' }, canvas, captions, ring, edge);
       root.append(area);
+      /** Whether the board now open may stand beside the card. */
+      const pairs = (): boolean => ports.panels.openId() === PAIR_BOARD && ctx.sizeClass() === 'wide' && root.clientWidth >= PAIR_MIN_WIDTH;
+      const arrange = (): void => { if (card.open && pairs()) root.dataset.pair = PAIR_BOARD; else delete root.dataset.pair; };
       const card = createSelectionCard(root, () => {
         root.dataset.card = card.open ? 'open' : 'closed';
+        arrange();
         // However the card closes, the orbits and the small bodies go on.
         if (!card.open) { orbits.release(); smalls.release(); }
         redraw.request();
@@ -261,6 +273,19 @@ export function mapScreen(ports: MapPorts): ScreenDef {
         else goUp();
       };
       root.ownerDocument.addEventListener('keydown', onKey);
+      /* A board opened or closed. Opening any board closes the survey card once training is done (the legacy game,
+         26469-26473); during training the card stays, for the lesson. The one difference: on a wide view with room
+         for both, the Star Atlas stands beside the card. The map has another width then, and is drawn again. */
+      let board = ports.panels.openId();
+      const onPanels = (): void => {
+        const now = ports.panels.openId();
+        const opened = now !== null && now !== board;
+        board = now;
+        if (opened && card.open && ports.live().tutDone && !pairs()) card.hide(false);
+        arrange();
+        redraw.request();
+      };
+      root.ownerDocument.addEventListener(PANEL_LAYOUT_EVENT, onPanels);
 
       const stops = [
         ctx.bus.on('nav:changed', (event) => {
@@ -380,6 +405,7 @@ export function mapScreen(ports: MapPorts): ScreenDef {
         stopGestures();
         for (const stop of stops) stop();
         root.ownerDocument.removeEventListener('keydown', onKey);
+        root.ownerDocument.removeEventListener(PANEL_LAYOUT_EVENT, onPanels);
         root.ownerDocument.defaultView!.removeEventListener('resize', onResize);
         root.replaceChildren();
       };
