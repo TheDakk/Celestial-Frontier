@@ -5,9 +5,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { captureCardModel, captureGateV1, captureSnapshotV1, settleCaptureV1 } from '../src/capture';
 import { bioscanFenceV1, settleBioscanV1 } from '../src/care';
-import { CODEX_SHELF_ORDER_V1, CompendiumRevealQueueV1 } from '../src/compendium';
+import { CODEX_SHELF_ORDER_V1 } from '../src/compendium';
 import { stageStarterCharterEventV1 } from '../src/guidance';
-import { DOCK_FLASH_MS, REVEALS_A_NEW_PAGE, flashOnCatch, revealBlocked, watchNewPages } from '../src/screens/compendium-ports';
+import { DOCK_FLASH_MS, flashOnCatch } from '../src/screens/compendium-ports';
 import { describeSpecies, ecologyRole, realmBiome, realmModifiers, type Genome } from '@cf/domain-genome';
 import { testPartsText } from '@cf/art-testparts';
 import { COMPENDIUM_CATALOG } from '../src/screens/strings';
@@ -24,7 +24,7 @@ import { paintedBy, recordCanvasPainting } from './support/fake-canvas';
 recordCanvasPainting();
 pretendLayout();
 pretendSize(400, 4000);
-beforeEach(() => { vi.restoreAllMocks(); recordCanvasPainting(); document.getElementById('reveal')?.remove(); });
+beforeEach(() => { vi.restoreAllMocks(); recordCanvasPainting(); });
 
 const EMPTY = 'Your Compendium is empty.Land on a living world and survey its biosphere — then Tame its beasts and Scavenge its growth. Every catch earns its page here; the rare ones will make you work for it.'
   + 'Your catches then interbreed and evolve on their own, so new hybrids keep appearing the more you explore.';
@@ -51,10 +51,9 @@ describe('what enters the Compendium', () => {
     expect(page.opened).toEqual([{ open: true }, { open: false }]);
   });
 
-  it('after a recorded tame of the Civet the Compendium holds one entry named Civet and the reveal shows once', async () => {
-    // As the legacy game has it: a catch is said by its notice and its page waits on its shelf; no card opens itself
-    // (`discoverSpecies` 14924-14946 calls no `showReveal`).
-    expect(REVEALS_A_NEW_PAGE).toBe(false);
+  it('after a recorded tame of the Civet the Compendium holds one entry named Civet, and no card opens itself', async () => {
+    // The plan's test, "…and the reveal shows once", as Dakk decided it (2026-12-04): a catch shows no reveal, as the
+    // legacy game (`discoverSpecies` 14924-14946 calls no `showReveal`). Its page waits on its shelf with its dot.
     const page = await withCompendium({ sessionSeed: civetSession() });
     const outcome = await tame(page);
     expect(outcome.kind === 'committed' && [outcome.facts.hit, outcome.facts.name]).toEqual([true, 'Civet']);
@@ -65,65 +64,8 @@ describe('what enters the Compendium', () => {
     expect([page.button.dataset.flash, DOCK_FLASH_MS]).toEqual(['true', 450]);
     await new Promise((resolve) => { setTimeout(resolve, DOCK_FLASH_MS + 30); });
     expect(page.button.dataset.flash).toBeUndefined();
-
-    // As the plan has it, behind its one switch: the new page is revealed once, after it is stored.
-    const other = await withCompendium({ sessionSeed: civetSession(), closed: true });
-    const queue = new CompendiumRevealQueueV1({ document, blocked: () => revealBlocked(document, other.live) });
-    const stop = watchNewPages({ bus: other.env.bus, live: () => other.live, reveal: queue, enabled: true });
-    expect((await tame(other)).kind).toBe('committed');
-    expect([reveal()!.hidden, reveal()!.querySelector('[data-sel="reveal-name"]')!.textContent, reveal()!.querySelector('[data-sel="reveal-title"]')!.textContent, queue.state()])
-      .toEqual([false, 'Civet', 'Compendium specimen', { showing: other.live.codex[0]![0], queued: [] }]);
-    reveal()!.click();
-    expect(reveal()!.hidden).toBe(true);
-    // Stored again with nothing new, nothing is revealed again.
-    other.live.sndOn = !other.live.sndOn;
-    await other.loop.request('settings');
-    expect([reveal()!.hidden, queue.state()]).toEqual([true, { showing: null, queued: [] }]);
-    stop();
-    queue.dispose();
-  });
-
-  it('a reveal never stands over training or another modal: it waits, and shows on the next input after', async () => {
-    const page = await withCompendium({ closed: true });
-    expect([revealBlocked(document, { tutDone: true }), revealBlocked(document, { tutDone: false })]).toEqual([false, true]);
-    const modal = document.createElement('dialog');
-    modal.setAttribute('open', '');
-    document.body.append(modal);
-    expect(revealBlocked(document, { tutDone: true })).toBe(true);
-    const queue = new CompendiumRevealQueueV1({ document, blocked: () => revealBlocked(document, page.live) });
-    const stop = watchNewPages({ bus: page.env.bus, live: () => page.live, reveal: queue, enabled: true });
-    page.live.codex = [held('Civet')];
-    page.env.bus.emit('save:committed', { revision: 9 });
-    expect([reveal()?.hidden ?? true, queue.state().queued.length]).toEqual([true, 1]);
-    // Training begun over the waiting page holds it too.
-    modal.remove();
-    page.live.tutDone = false;
-    document.body.click();
-    await settled();
-    expect(reveal()?.hidden ?? true).toBe(true);
-    page.live.tutDone = true;
-    document.body.click();
-    await settled();
-    expect([reveal()!.hidden, reveal()!.querySelector('[data-sel="reveal-name"]')!.textContent]).toEqual([false, 'Civet']);
-    stop();
-    queue.dispose();
-    // A bred page waiting its turn is revealed as the hybrid it is.
-    const bred = new CompendiumRevealQueueV1({ document, blocked: () => false });
-    const watch = watchNewPages({ bus: page.env.bus, live: () => page.live, reveal: bred, enabled: true });
-    page.live.codex = [...page.live.codex, [`s9`, { ...held('Platypus')[1], id: 's9', hybrid: true, g: { ...held('Platypus')[1].g, gen: 3 } }]];
-    page.env.bus.emit('save:committed', { revision: 11 });
-    expect([reveal()!.querySelector('[data-sel="reveal-title"]')!.textContent, reveal()!.querySelector('.reveal-kind')!.textContent]).toEqual(['Hybrid specimen', 'Hybrid · generation 3']);
-    watch();
-    bred.dispose();
-    document.getElementById('reveal')?.remove();
-    // Switched off, as the game ships, a stored page reveals nothing.
-    const quiet = new CompendiumRevealQueueV1({ document, blocked: () => false });
-    const off = watchNewPages({ bus: page.env.bus, live: () => page.live, reveal: quiet, enabled: false });
-    page.live.codex = [...page.live.codex, held('Frog')];
-    page.env.bus.emit('save:committed', { revision: 10 });
-    expect(quiet.state()).toEqual({ showing: null, queued: [] });
-    off();
-    quiet.dispose();
+    // And nothing stands over the page: no dialog of any kind was opened by the catch.
+    expect(document.querySelector('[role="dialog"], dialog')).toBeNull();
   });
 
   it('the dock\'s light is for a catch that stored a page: a miss lights nothing, and a second catch keeps the light its own moment', async () => {

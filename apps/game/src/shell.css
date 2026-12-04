@@ -415,17 +415,3 @@ select {
 .codex-line .icon { vertical-align: middle; margin: 0 var(--cf-space-1); }
 .codex-extremophile { color: var(--cf-color-accent-teal); }
 .codex-notes-text { margin: var(--cf-space-2) 0; overflow-wrap: anywhere; }
-
-/* The reveal of a newly catalogued page: one card over the whole page, pressed anywhere to go on. */
-.reveal {
-  position: fixed; inset: 0; z-index: 8; display: flex; align-items: center; justify-content: center; padding: var(--cf-space-4);
-  background: rgba(4, 8, 16, 0.86);
-}
-.reveal-card {
-  display: grid; justify-items: center; gap: var(--cf-space-2); width: min(360px, 100%); max-height: 100%; overflow: auto; padding: var(--cf-space-4);
-  background: var(--cf-color-surface); border: 1px solid var(--cf-color-accent-gold); border-radius: var(--cf-radius-panel); text-align: center;
-}
-.reveal-card img { max-width: 100%; height: auto; image-rendering: pixelated; }
-.reveal-title { color: var(--cf-color-faint); font-size: var(--cf-type-caption); text-transform: uppercase; letter-spacing: 0.08em; }
-.reveal-name { font-size: var(--cf-type-title); font-weight: 600; overflow-wrap: anywhere; }
-.reveal-kind { color: var(--cf-color-muted); overflow-wrap: anywhere; }

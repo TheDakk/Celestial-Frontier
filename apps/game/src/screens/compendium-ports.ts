@@ -1,25 +1,21 @@
 /* The Compendium's join: the pictures of its species, the mark of a page seen, the pages the layout check draws,
-   and the reveal of a new page.
+   and the dock button's flash on a catch.
 
    LEGACY celestial-frontier.html, v1.8.9:
    - a species enters the Compendium by a catch that hits, and a Paragon by the survey of its home world; both are
      the capture's and the scan's own work (`discoverSpecies` 14924-14946, 14904-14917), stored before this file
      hears of them;
-   - a catch is said by its notice, "Species Catalogued … view it in your Compendium" (14941-14943), and its page
-     waits on its shelf with its dot: no card opens itself. The legacy card opens itself only for a bred hybrid
-     (19172), and queues behind an open box (`_revealBlocked` 14979-14988);
-   - the plan of this milestone, written from the painted port (`compendiumRevealPages` of its `main.ts`), reveals
-     every newly stored page after its commit. That is built here behind one switch, `REVEALS_A_NEW_PAGE`, which
-     stands as the legacy game has it: off.
-   A reveal never stands over training or another modal (`revealBlocked`). What a catch does show of the Compendium
-   is the dock button's flash (`flashOnCatch`). */
+   - a catch is said by its notice, "Species Catalogued … view it in your Compendium" (14941-14943), its page waits
+     on its shelf with its dot, and the dock's button is lit for a moment (`flashOnCatch`). No card opens itself for
+     a catch, a Paragon or any other entry (Dakk, 2026-12-04: as the legacy game); the one card the legacy game opens
+     by itself is a bred hybrid's (19172), which is breeding's. */
 import type { Catalogue } from '@cf/art-format';
 import { classifyRealm, describeSpecies, sapienceTier, type Genome } from '@cf/domain-genome';
 import { HOME_GAL_SEED, HOME_POS, SOL_POS, SOL_SEED } from '@cf/domain-worldconfig';
 import type { CodexEntry, SaveStateV2 } from '@cf/persistence';
 import { resolveCF1WorldAddress } from '@cf/scene';
 import type { Bus } from '../bus';
-import { anotherModalOpen, restingPreview, settleCompendiumSeenV1, type CompendiumSeenDoorV1, type CompendiumSeenOutcomeV1, type RevealArtPortV1, type RevealEntryV1 } from '../compendium';
+import { restingPreview, settleCompendiumSeenV1, type CompendiumSeenDoorV1, type CompendiumSeenOutcomeV1 } from '../compendium';
 import type { CreaturePictures } from '../creature';
 import type { GameEvents } from '../events';
 import { paintPixels } from '../platform/canvas';
@@ -27,9 +23,6 @@ import { canonicalWorldRoster } from '../world';
 import type { CompendiumPorts } from './compendium';
 import { el } from './dom';
 
-/** Whether a page newly stored in the Compendium is revealed as a card. The legacy game reveals none; the
- *  milestone's plan reveals each. One switch, for Dakk's word. */
-export const REVEALS_A_NEW_PAGE = false;
 /** Earth's seed (LEGACY 133) and the tier the cradle's species are held to (the Cradle Law, 14697-14699). */
 const EARTH_SEED = 133;
 const CRADLE_TIER = 2;
@@ -72,32 +65,6 @@ export function flashOnCatch(deps: {
   return () => { for (const stop of stops) stop(); };
 }
 
-/** A reveal waits while training runs or another modal owns the screen. */
-export function revealBlocked(doc: Document, state: Pick<SaveStateV2, 'tutDone'>): boolean {
-  return !state.tutDone || anotherModalOpen(doc);
-}
-
-/** Reveals each page the Compendium did not hold at the last stored change. Returns the function that stops it. */
-export function watchNewPages(deps: {
-  bus: Bus<GameEvents>;
-  live(): Pick<SaveStateV2, 'codex'>;
-  reveal: { enqueue(entry: RevealEntryV1): void };
-  enabled: boolean;
-}): () => void {
-  let known = new Set(deps.live().codex.map(([id]) => id));
-  return deps.bus.on('save:committed', () => {
-    const now = deps.live().codex;
-    const fresh = now.filter(([id]) => !known.has(id));
-    known = new Set(now.map(([id]) => id));
-    if (!deps.enabled) return;
-    for (const [id, entry] of fresh) {
-      deps.reveal.enqueue({
-        logicalId: id, name: entry.name, kind: entry.kind, realm: entry.realm, from: entry.from, gen: Number(entry.g['gen']) || 0, hybrid: entry.hybrid, genome: entry.g,
-      });
-    }
-  });
-}
-
 export interface CompendiumJoin {
   /** The pictures of the loaded parts packs, and their catalogue: both change when the packs arrive. */
   pictures(): CreaturePictures;
@@ -113,7 +80,7 @@ export interface CompendiumJoin {
 }
 
 /** What the Compendium screen takes from the creature pictures and the save. */
-export function compendiumPictures(join: CompendiumJoin): Pick<CompendiumPorts, 'picture' | 'seen' | 'sample'> & { art: RevealArtPortV1 } {
+export function compendiumPictures(join: CompendiumJoin): Pick<CompendiumPorts, 'picture' | 'seen' | 'sample'> {
   /** The species at rest: the first frame of its resting loop, painted one screen pixel to the art pixel. */
   const picture = (genome: Readonly<Record<string, unknown>>): HTMLCanvasElement => {
     const frame = restingPreview(genome, [], join.catalogue(), join.reducedMotion()).frames[0]!;
@@ -131,11 +98,6 @@ export function compendiumPictures(join: CompendiumJoin): Pick<CompendiumPorts, 
       void settleCompendiumSeenV1({ door: join.door, live: join.live, codecNow: join.wallNow }, id).then((outcome: CompendiumSeenOutcomeV1) => join.settled('compendium-seen', outcome));
     },
     sample: earthSample,
-    art: {
-      requestPortrait(_owner, genome, _listener) {
-        return { current: { url: picture(genome).toDataURL('image/png') }, cancel() {} };
-      },
-    },
   };
 }
 

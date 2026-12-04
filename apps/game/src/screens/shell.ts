@@ -2,7 +2,6 @@
    others. Everything of the browser arrives through `ShellEnv`, so the whole app runs the same under a test. */
 import type { SaveStateV2, StorageBackend } from '@cf/persistence';
 import { settleAtlasChangeV1, type AtlasChange } from '../atlas';
-import { CompendiumRevealQueueV1 } from '../compendium';
 import { PICTURE_BUDGET_BYTES, buildCatalogue, createCreaturePictures } from '../creature';
 import { settleExplorerNameV1 } from '../explorer';
 import type { Bus } from '../bus';
@@ -27,7 +26,7 @@ import {
 } from '../ui';
 import { mountChrome, type Chrome } from './chrome';
 import { compendiumScreen } from './compendium';
-import { REVEALS_A_NEW_PAGE, compendiumPictures, flashOnCatch, revealBlocked, watchNewPages } from './compendium-ports';
+import { compendiumPictures, flashOnCatch } from './compendium-ports';
 import { hudScreen } from './hud';
 import { mapScreen } from './map';
 import { NOTICE_WORDS, mountNotices } from './notices';
@@ -259,9 +258,7 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
     travel(place) { nav.travelToPlace(place); },
     close() { panels.close(); },
   }));
-  // A newly stored page is revealed as a card only where the switch says so; never over training or another modal.
-  const reveal = new CompendiumRevealQueueV1({ document: doc, blocked: () => revealBlocked(doc, live), art: compendium.art });
-  watchNewPages({ bus, live: () => live, reveal, enabled: REVEALS_A_NEW_PAGE });
+  // What a catch shows of the Compendium by itself: its dock button, lit for a moment.
   flashOnCatch({ bus, live: () => live, button: () => env.host.querySelector<HTMLElement>('.dock [data-screen="compendium"]'), later: (run, ms) => { view.setTimeout(run, ms); } });
   registry.registerScreen(settingsScreen({
     live: () => live,
