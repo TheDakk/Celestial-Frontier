@@ -10,8 +10,10 @@ import {
   COMPANION_MISSION_LORE_V1, companionMissionCreatureRefusalV1, companionMissionReturnV1, sealCompanionMissionV1,
   type CompanionMissionSealedV1,
 } from '@cf/domain-acquisition/missions-internal';
+import { makeGenome } from '@cf/domain-genome';
 import { resolveCF1WorldAddress, type CanonicalCF1WorldAddress } from '@cf/scene';
 import {
+  COMBAT_OPEN_ENCOUNTER_NAMESPACE_V1, combatOpenEncounterMemberIdsV1, combatOpenEncounterSealDigestV1, combatOpenEncounterWriteV1,
   ARC5_MISSIONS_NAMESPACE_V1, ARC5_MISSIONS_SCHEMA_V1, applyV5ExtensionWrites, arc5MissionClaimRefusalV1, arc5MissionDispatchRefusalV1, arc5MissionWorldsV1,
   arc5MissionsWriteV1, createEmptyWorldIdentityState, encodeWorldIdentityExtensionWrites, readArc5MissionsV1,
   recordCanonicalWorldLanding, setCanonicalWorldName,
@@ -381,6 +383,29 @@ describe('the worlds a mission may go to', () => {
     expect(send({ depositsOf: () => [] })).toBe('world-has-no-deposits');
     // A Survey needs no deposits.
     expect(send({ depositsOf: () => [], type: 'survey' })).toBeNull();
+
+    // A Command fight left open holds its fighters: the companion in it is not sent, another is.
+    const fight = (creatureId: string): V5Extensions => {
+      const seal = { battleId: 'battle:1', encounterDigest: 'a'.repeat(64), defenderGenome: makeGenome(999, 'fauna', 0.5), defenderPhase: false,
+        party: [{ champion: { kind: 'owned-fauna' as const, creatureId, name: 'Fox', genome: makeGenome(7, 'fauna', 0.5), legacyBredLineage: false }, stance: 'balanced' as const }] };
+      return applyV5ExtensionWrites(worlds, [combatOpenEncounterWriteV1({ ...seal, worldKey: first.key, defenderName: 'Guardian', openedAtReceiptOrdinal: 1,
+        sealDigest: combatOpenEncounterSealDigestV1(seal as never), decisions: [] } as never)]).extensions;
+    };
+    // The control: the fight record made here is a sound one, read as holding exactly that fighter.
+    expect(combatOpenEncounterMemberIdsV1(fight('creature:fox'))).toEqual(['creature:fox']);
+    expect(send({ extensions: fight('creature:fox') })).toBe('held-by-command-fight');
+    expect(send({ extensions: fight('creature:owl') })).toBeNull();
+    // A fight closed again holds nobody.
+    expect(send({ extensions: applyV5ExtensionWrites(fight('creature:fox'), [combatOpenEncounterWriteV1(null)]).extensions })).toBeNull();
+    // A fight record that cannot be read holds everybody: it is never read as "no fight".
+    const damagedFight = { ...worlds, player: { ...worlds.player, [COMBAT_OPEN_ENCOUNTER_NAMESPACE_V1]: { version: 1, json: '{"open":7}' } } };
+    expect(combatOpenEncounterMemberIdsV1(damagedFight)).toBeNull();
+    expect(send({ extensions: damagedFight })).toBe('held-by-command-fight');
+    expect(send({ extensions: { ...worlds, player: { ...worlds.player, [COMBAT_OPEN_ENCOUNTER_NAMESPACE_V1]: { version: 2, json: '{}' } } } })).toBe('held-by-command-fight');
+    // The fight is told before a companion the Compendium does not hold, and after full slots.
+    expect(send({ extensions: fight('creature:fox'), creature: null })).toBe('held-by-command-fight');
+    expect(send({ extensions: stored({ active: [one, two], log: [] }, fight('creature:fox')) })).toBe('slots-full');
+
     // The order: full slots are told before a hurt companion, a hurt companion before a world not landed on.
     expect(send({ extensions: stored({ active: [one, two], log: [] }, worlds), creature: { ...home, hurt: 0.3 }, worldKey: second.key })).toBe('slots-full');
     expect(send({ creature: { ...home, hurt: 0.3 }, worldKey: second.key })).toBe('creature-injured');
