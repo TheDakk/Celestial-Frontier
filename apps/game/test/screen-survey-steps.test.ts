@@ -218,6 +218,18 @@ describe('the card and a board', () => {
     } finally { pretendSize(800, 600); }
   });
 
+  it('a card that stands alone stays through a resize: only a pair that lost its room yields', async () => {
+    pretendSize(1300, 800);
+    try {
+      const page = await withCard('Earth', { backend: await pastTraining(), width: 1300, height: 800 });
+      // A window narrowed, and a phone turned on its side, with no board open.
+      pretendSize(700, 900);
+      window.dispatchEvent(new Event('resize'));
+      page.env.bus.emit('layout:size-class', { sizeClass: 'compact', width: 700, height: 390 });
+      expect([cardTitle(), page.panels.openId(), stage().dataset.pair]).toEqual(['Earth', null, undefined]);
+    } finally { pretendSize(800, 600); }
+  });
+
   it('the map is drawn again when a board opens or closes beside the card', async () => {
     pretendSize(1280, 800);
     try {

@@ -17,7 +17,7 @@
    17029, 26854) is the opening of Field Training and is not built here. */
 import type { SaveStateV2 } from '@cf/persistence';
 import { EXPLORER_NAME_MAX, NAMEPLATE_WORDS, cleanExplorerName, nameplateOf, type ExplorerNameOutcomeV1, type Nameplate, type NameplateChoice } from '../explorer';
-import { translate, type LocaleId, type Toast } from '../ui';
+import { icon, translate, type LocaleId, type Toast } from '../ui';
 import { el, row } from './dom';
 import { SETTINGS_CATALOG } from './strings';
 
@@ -84,14 +84,16 @@ export function createNameplateView(ports: NameplateViewPorts, redraw: () => voi
     refusedName = false;
     redraw();
     focus('nameplate-rename');
-    ports.toast.show(`${words(WELCOME.title)} ${outcome.name}`, words(WELCOME.text), true);
+    ports.toast.show(`${words(WELCOME.title)} ${outcome.name}`, words(WELCOME.text));
   };
   const close = (): void => { editing = false; refusedName = false; redraw(); focus('nameplate-rename'); };
 
   const editor = (): HTMLElement => {
+    // The field starts from the name held; a name of "Explorer" is no name yet, and starts it empty (LEGACY 24578).
+    const held = ports.live().explorerName;
     const input = el('input', {
       type: 'text', 'data-set': 'nameplate-name', maxlength: String(EXPLORER_NAME_MAX), placeholder: 'Your explorer name', 'aria-label': 'Your explorer name',
-      spellcheck: 'false', autocomplete: 'off', value: ports.live().explorerName,
+      spellcheck: 'false', autocomplete: 'off', value: held === NAMEPLATE_WORDS.unnamed ? '' : held,
     });
     const ok = el('button', { type: 'button', 'data-set': 'nameplate-save', disabled: cleanExplorerName(input.value) === '' }, 'Save name');
     const cancel = el('button', { type: 'button', 'data-set': 'nameplate-cancel' }, 'Cancel');
@@ -114,7 +116,7 @@ export function createNameplateView(ports: NameplateViewPorts, redraw: () => voi
   const swatch = (choice: NameplateChoice): HTMLElement => {
     const button = el('button', {
       type: 'button', class: 'plate', 'data-set': 'plate', 'data-value': String(choice.index), 'aria-pressed': String(choice.selected), disabled: !choice.unlocked,
-    }, choice.index < 0 ? NAMEPLATE_WORDS.auto : null);
+    }, choice.index < 0 ? NAMEPLATE_WORDS.auto : choice.unlocked ? null : icon('lock', { decorative: true }));
     if (choice.index < 0) {
       button.title = NAMEPLATE_WORDS.autoTip;
     } else {

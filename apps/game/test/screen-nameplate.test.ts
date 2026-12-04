@@ -135,6 +135,8 @@ describe('the nameplate', () => {
     expect([page.plate().textContent, page.set('nameplate-preview').textContent, page.chrome.toast.textContent])
       .toEqual(['✪ Nova Prime — Cadet', '✪ Nova Prime — Cadet', 'Welcome, Nova PrimeThe frontier is yours. Your name rides on everything you discover and share.']);
     expect([page.panel().querySelector('[data-set="nameplate-editor"]'), document.activeElement === page.set('nameplate-rename')]).toEqual([null, true]);
+    // The welcome is an ordinary notice, as the legacy game's (24634): it does not push another aside.
+    expect(page.chrome.toast.getAttribute('aria-live')).toBe('polite');
   });
 
   it('Enter saves; a name with nothing left of it is not taken and the editor says why; Escape and Cancel close the editor alone', async () => {
@@ -171,6 +173,14 @@ describe('the nameplate', () => {
     expect(page.set<HTMLInputElement>('nameplate-name').value).toBe('Lyra');
     page.set('nameplate-cancel').click();
     expect([page.panel().querySelector('[data-set="nameplate-editor"]'), page.live.explorerName, (await page.stored()).explorerName]).toEqual([null, 'Lyra', 'Lyra']);
+  });
+
+  it('a name of "Explorer" is no name yet: the field starts empty for it (LEGACY 24578); a locked colour wears a lock', async () => {
+    const page = await withExpedition((state) => { state.explorerName = 'Explorer'; state.stats = { ...state.stats, bestRank: 2 }; });
+    page.customize();
+    page.set('nameplate-rename').click();
+    expect([page.set<HTMLInputElement>('nameplate-name').value, page.set('nameplate-save').disabled]).toEqual(['', true]);
+    expect(['-1', '2', '3', '9'].map((value) => page.set('plate', value).querySelector('.icon') !== null)).toEqual([false, false, true, true]);
   });
 
   it('a page that cannot store the expedition refuses a name and a colour with the read-only words and changes nothing', async () => {
@@ -257,6 +267,23 @@ describe('the objective chip', () => {
     const ctx = { bus: page.env.bus, sizeClass: () => 'compact' as const, inputMode: () => 'touch' as const };
     hudScreen({ live: () => page.live, activePlayMs: () => 0, stalled: () => true, locale: 'en' }).mount(host, ctx);
     expect(host.querySelector<HTMLElement>('[data-chip]')!.dataset.chip).toBe('suggestion');
+  });
+
+  it('a suggestion says where it leads: the map with nothing charted, the Star Atlas with a place charted (LEGACY 25342-25351)', async () => {
+    // Three Charters accepted is the most: none waits to be accepted, so the way forward is a place to go.
+    const page = await withExpedition((state) => { state.chacc = ['st-land', 'st-mercury', 'st-mine']; });
+    const host = document.createElement('div');
+    const ctx = { bus: page.env.bus, sizeClass: () => 'compact' as const, inputMode: () => 'touch' as const };
+    hudScreen({ live: () => page.live, activePlayMs: () => 0, stalled: () => true, locale: 'en' }).mount(host, ctx);
+    const chip = (): HTMLButtonElement => host.querySelector<HTMLButtonElement>('[data-chip]')!;
+    expect(chip().querySelector('.chip-text')!.textContent).toBe('Survey a world and press Land');
+    chip().click();
+    page.live.logMap = [['p133', { id: 'p133', title: 'Earth' }]];
+    page.env.bus.emit('save:committed', { revision: 5 });
+    // A suggestion is cut at 44 characters, as the legacy chip cuts it (25056).
+    expect(chip().querySelector('.chip-text')!.textContent).toBe('Land on a living world and Scavenge for flor');
+    chip().click();
+    expect(page.pressed).toEqual([{ opens: 'map' }, { opens: 'atlas' }]);
   });
 
   it('follows what is stored, keeps the focus across the redraw, and marks progress that moved on its own goal', async () => {

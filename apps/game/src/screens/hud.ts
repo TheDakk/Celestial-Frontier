@@ -14,7 +14,8 @@
    The legacy chip stood at the left under the top bar; here both stand at the foot of the map, clear of the card
    and of a side sheet in every arrangement, and yield to a sheet that rises over them on a compact view. The
    count of presses that makes the chip offer a way forward (the stall, 25052) is the Charters board's task: until
-   then `stalled` is never true. */
+   then `stalled` is never true. And the suggestion never says "Craft … at the Shipyard" (`_nextBest`, 25337-25341):
+   what the explorer can afford to build is the fabricator's to say, and there is none yet, so `craftable` is null. */
 import { projectWeeklyCharterBoardV1, type SaveStateV2 } from '@cf/persistence';
 import { chipProgressMoved, guidanceView, objectiveChip, projectStarterCharterBoardV1, type ObjectiveChip } from '../guidance';
 import { capturePanelRefillFocus, icon, localizeElement, type LocaleId } from '../ui';

@@ -76,6 +76,17 @@ describe('the explorer\'s name', () => {
     }) as typeof page.runtime;
     const outcome = await commitExplorerNameV1({ runtime, state: page.durable(), raw: 'Nova', codecNow: NOW });
     expect(outcome).toMatchObject({ kind: 'committed-convergence', mismatch: ['receipt-witness'] });
+    // And a state handed back that is not the state storage holds.
+    const other = await namePage();
+    const drifted = Object.create(other.runtime, {
+      commitAction: {
+        value: async (input: Parameters<typeof other.runtime.commitAction>[0]) => {
+          const answer = await other.runtime.commitAction(input);
+          return answer.kind === 'committed' ? { ...answer, state: { ...answer.state, essence: answer.state.essence + 1 } } : answer;
+        },
+      },
+    }) as typeof other.runtime;
+    expect(await commitExplorerNameV1({ runtime: drifted, state: other.durable(), raw: 'Nova', codecNow: NOW })).toMatchObject({ kind: 'committed-convergence', mismatch: ['state-not-stored'] });
   });
 });
 
@@ -107,7 +118,8 @@ describe('the nameplate', () => {
     const reached = { ...namedState('Vega').stats, bestRank: 8 };
     const ink = (nameHue: number) => nameplateOf(state({ stats: reached, nameHue }))!.ink;
     // Luminance: #9fb6d6 178, #ffd96a 216, #ffe9b8 234 are bright; #5b8cf0 137, #b06cff 145, #7a6af0 126 are deep.
-    expect([0, 5, 8].map(ink)).toEqual(['#1a1206', '#1a1206', '#1a1206']);
+    // The teal of the fifth rank, #46c2b2, has luminance 155: just bright, so its words are dark.
+    expect([0, 4, 5, 8].map(ink)).toEqual(['#1a1206', '#1a1206', '#1a1206', '#1a1206']);
     expect([3, 6, 7].map(ink)).toEqual(['#f4f8ff', '#f4f8ff', '#f4f8ff']);
   });
 

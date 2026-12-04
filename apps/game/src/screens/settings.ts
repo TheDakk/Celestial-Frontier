@@ -83,8 +83,8 @@ export function settingsScreen(ports: SettingsPorts): ScreenDef {
       { id: 'settings-restore-confirm', setup() { prepared = 'restore-confirm'; } },
       // Status with missing creature art of ten kinds: its rows are laid out filled, not only empty.
       { id: 'settings-gaps', setup(ctx) { prepared = null; for (const kind of GAP_KINDS) ctx.bus.emit('creature:gap', { key: kind, gap: `${kind}:placeholder` }); } },
-      // The Nameplate rows unfolded with the name's editor open, every colour unlocked.
-      { id: 'settings-nameplate', setup() { prepared = 'nameplate'; ports.live().stats = { ...ports.live().stats, bestRank: 9 }; } },
+      // The Nameplate rows unfolded with the name's editor open, six colours unlocked and four locked.
+      { id: 'settings-nameplate', setup() { prepared = 'nameplate'; ports.live().stats = { ...ports.live().stats, bestRank: 5 }; } },
     ],
     title() {
       const heading = displayText(translate(SETTINGS_CATALOG, ports.locale, DISPLAY_HEADINGS.settings), { level: 2 });
