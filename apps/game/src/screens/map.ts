@@ -228,7 +228,6 @@ export function mapScreen(ports: MapPorts): ScreenDef {
           if (hit !== null) select(hit.body, null);
           else if (about !== null) {
             card.show(about, null, null);
-            ports.card.surveyed(about);
             // A ring is no body: its card holds no orbit, one it replaces included.
             orbits.release();
             smalls.release();

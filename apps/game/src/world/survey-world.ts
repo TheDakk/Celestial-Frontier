@@ -18,7 +18,7 @@
    season are new: deep winter below the rule's own line (-0.45), high summer above 0.45, else spring while the
    season rises and autumn while it falls. */
 import {
-  WEATHER_WORD, seasonAt, timeOfDayAt, weatherNow, worldEnvironment, type TimeOfDay, type WeatherToken,
+  WEATHER_WORD, hasSeasons, seasonAt, timeOfDayAt, weatherNow, worldEnvironment, type TimeOfDay, type WeatherToken,
 } from '@cf/domain-landing';
 import { isCanonicalEarthWorldAddress } from '@cf/domain-opportunity';
 import { biomeFor } from '@cf/domain-strays';
@@ -58,10 +58,9 @@ export const surveyNowText = (now: SurveyNow): string => surveyNowParts(now).joi
 export function surveyNow(planet: { readonly seed: number; readonly type: string }, band: string, seconds: number): SurveyNow {
   const env = worldEnvironment(planet, band);
   const season = seasonAt(planet, env, seconds);
-  const seasons = env.tilt && env.hasAir && planet.type !== 'gas' && planet.type !== 'venus';
   return Object.freeze({
     weather: weatherNow(planet, env, seconds),
-    season: !seasons ? null : season < -0.45 ? 'deep winter' : season > 0.45 ? 'high summer'
+    season: !hasSeasons(planet, env) ? null : season < -0.45 ? 'deep winter' : season > 0.45 ? 'high summer'
       : seasonAt(planet, env, seconds + 1) >= season ? 'spring' : 'autumn',
     time: timeOfDayAt(env, seconds),
   });

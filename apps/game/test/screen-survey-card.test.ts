@@ -5,44 +5,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RARITY_V17 } from '@cf/domain-speciestraits';
 import { biomeFor } from '@cf/domain-strays';
 import { createSessionRNG } from '@cf/domain-sessionrng';
-import { createMemoryBackend, initializeFreshV5, prepareF4AuthorityUpdate } from '@cf/persistence';
-import type { GameEvents } from '../src/events';
-import { REGISTRY, bootSave } from '../src/save/index';
+import { prepareF4AuthorityUpdate } from '@cf/persistence';
 import { SURVEY_CATALOG } from '../src/screens/strings';
 import { LOCALIZED_ATTRIBUTES, pseudoLocalize } from '../src/ui';
 import { SOL, solWorld, waveOffSession, worldFacts } from './landing-support';
-import { NOW, SOL_ROUTE, dump, namedState } from './save-support';
-import { canvas, card, cardTitle, key, rest, type Page } from './screen-map-support';
-import { answerAnotherWitness, bootPage, pretendLayout, pretendSize, runFrames, settled } from './shell-support';
+import { dump } from './save-support';
+import { canvas, card, cardTitle, key, rest } from './screen-map-support';
+import { READ_ONLY, control, foldHead, pastTraining, row, stored, withCard } from './screen-survey-support';
+import { bootPage, pretendLayout, pretendSize, settled } from './shell-support';
 import { recordCanvasPainting } from './support/fake-canvas';
 
 recordCanvasPainting();
 pretendLayout();
 pretendSize(800, 600);
 beforeEach(() => { vi.restoreAllMocks(); recordCanvasPainting(); });
-
-const READ_ONLY = 'Read-only expeditionInspection remains available, but this action cannot change the expedition until save authority is restored.';
-const stored = async (page: Page) => (await bootSave({ backend: page.backend, registry: REGISTRY, wallNow: NOW, freshRoute: SOL_ROUTE })).state;
-const control = (act: string): HTMLButtonElement => card().querySelector<HTMLButtonElement>(`[data-act="${act}"]`)!;
-const foldHead = (id: string): HTMLButtonElement => card().querySelector<HTMLButtonElement>(`[data-fold="${id}"]`)!;
-const row = (name: string): string | null => card().querySelector<HTMLElement>(`.survey-row[data-row="${name}"]`)?.textContent ?? null;
-
-/** A page in the Sol system with the card of the named world open, by the keyboard as a player may. */
-async function withCard(world: string, options: Parameters<typeof bootPage>[0] = {}) {
-  const page = await bootPage({ width: 800, height: 600, ...options });
-  rest(page);
-  const events = { added: [] as Array<GameEvents['atlas:add']>, surveyed: [] as Array<GameEvents['survey:done']>, arrived: [] as Array<GameEvents['landing:arrived']> };
-  page.env.bus.on('atlas:add', (event) => { events.added.push(event); });
-  page.env.bus.on('survey:done', (event) => { events.surveyed.push(event); });
-  page.env.bus.on('landing:arrived', (event) => { events.arrived.push(event); });
-  canvas().focus();
-  const held = (): string => document.querySelector('.map-focus span')?.textContent ?? '';
-  for (let i = 0; i < 40 && held() !== world; i++) { key(canvas(), 'ArrowRight'); runFrames(page, 1); }
-  key(canvas(), 'Enter');
-  await settled();
-  expect(cardTitle()).toBe(world);
-  return Object.assign(page, events);
-}
 
 /** Every string a reader or the eye meets in an element, leaving out the parts marked as data. */
 function shownStrings(root: Element): Set<string> {
@@ -228,16 +204,6 @@ describe('the survey card of Earth', () => {
   });
 });
 
-/** A stored expedition past its training, in the Sol system; `extensions` may seed its session. */
-async function pastTraining(extensions: Parameters<typeof initializeFreshV5>[1]['extensions'] = {}) {
-  const backend = createMemoryBackend();
-  const past = namedState('Vega');
-  past.tutDone = true;
-  past.savedView = (await bootPage()).nav.solRoute();
-  expect((await initializeFreshV5(backend, { state: past, extensions }, REGISTRY, NOW)).kind).toBe('initialized');
-  return backend;
-}
-
 describe('the survey card of a world read from orbit', () => {
   it('Mars hides its grade, names its biome, sums its environment in one line and offers Land', async () => {
     const page = await withCard('Mars');
@@ -278,122 +244,6 @@ describe('the survey card of a world read from orbit', () => {
     expect(RARITY_V17.map((rarity) => `Rarity${rarity.name}`)).toContain(row('Rarity'));
     expect([card().querySelector('[data-fold="1"]') !== null, card().querySelector('.survey-tag')!.textContent, control('del').textContent])
       .toEqual([true, 'Ground-surveyed', '✓ In Star Atlas']);
-  });
-});
-
-describe('an action stored otherwise than it was staged', () => {
-  // The ledger of milestone 4 (tasks 18 and 19, owed to the first screen task): the page stops on a
-  // `committed-convergence` answer. Storage here answers each receipt with a witness that is not the action's.
-  const RELOAD = 'Reload requiredAnother save authority won. This page is now read-only so no progress can be overwritten.';
-  const storeAnother = (page: Page): void => { answerAnotherWitness(page); };
-  const stopped = async (page: Page): Promise<void> => {
-    await settled();
-    expect([page.loop.status, page.loop.mayWrite(), page.reloads, page.chrome.toast.textContent]).toEqual(['reload-required', false, 1, RELOAD]);
-  };
-
-  it('a survey: the page stops writing, says so and reloads', async () => {
-    const page = await bootPage({ width: 800, height: 600 });
-    rest(page);
-    storeAnother(page);
-    canvas().focus();
-    key(canvas(), 'Enter');
-    expect(cardTitle()).toBe('Earth');
-    await stopped(page);
-  });
-
-  it('a change to the Atlas: the same, and the press is not shown as charted twice', async () => {
-    const page = await withCard('Earth');
-    storeAnother(page);
-    control('add').click();
-    await stopped(page);
-    // The page is read-only from here: a further press is refused in the read-only words.
-    page.chrome.toast.replaceChildren();
-    control('fav').click();
-    await settled();
-    expect(page.chrome.toast.textContent).toBe(READ_ONLY);
-  });
-
-  it('a landing: the same', async () => {
-    const page = await withCard('Earth');
-    storeAnother(page);
-    control('land').click();
-    await stopped(page);
-  });
-});
-
-describe('the card and a board', () => {
-  // LEGACY celestial-frontier.html, v1.8.9: opening any board closes the survey card, once training is done
-  // (`closePanels` 26469-26473; the card's own entry among the boards, 26459-26466).
-  const open = (id: string): void => { document.querySelector<HTMLElement>(`.dock [data-screen="${id}"]`)!.click(); };
-  const stage = (): HTMLElement => document.querySelector<HTMLElement>('.stage')!;
-
-  it('on a compact and on a medium view, opening the Atlas or Settings closes the card', async () => {
-    for (const [width, height] of [[390, 844], [800, 600]] as const) {
-      for (const board of ['atlas', 'settings']) {
-        const page = await withCard('Earth', { backend: await pastTraining(), width, height });
-        open(board);
-        expect([cardTitle(), page.panels.openId()], `${board} at ${width}`).toEqual([null, board]);
-      }
-    }
-  });
-
-  it('during training the card stays when a board opens: the lesson needs it', async () => {
-    const page = await withCard('Earth', { width: 390, height: 844 });
-    expect(page.live.tutDone).toBe(false);
-    open('atlas');
-    expect([cardTitle(), page.panels.openId()]).toEqual(['Earth', 'atlas']);
-  });
-
-  it('on a wide view of 1280 or more the Atlas stands beside the card, and any other board closes it', async () => {
-    pretendSize(1280, 800);
-    try {
-      const page = await withCard('Earth', { backend: await pastTraining(), width: 1280, height: 800 });
-      expect(stage().dataset.pair).toBeUndefined();
-      open('atlas');
-      expect([cardTitle(), page.panels.openId(), stage().dataset.pair]).toEqual(['Earth', 'atlas', 'atlas']);
-      // Closing the Atlas, or the card, ends the pair.
-      open('atlas');
-      expect([cardTitle(), stage().dataset.pair]).toEqual(['Earth', undefined]);
-      open('atlas');
-      key(document, 'Escape');
-      key(document, 'Escape');
-      expect([cardTitle(), page.panels.openId(), stage().dataset.pair]).toEqual([null, null, undefined]);
-      await withCard('Earth', { backend: await pastTraining(), width: 1280, height: 800 });
-      open('settings');
-      expect([cardTitle(), stage().dataset.pair]).toEqual([null, undefined]);
-    } finally { pretendSize(800, 600); }
-  });
-
-  it('a wide view under 1280 has no room for the pair: the card yields there too', async () => {
-    pretendSize(1100, 700);
-    try {
-      await withCard('Earth', { backend: await pastTraining(), width: 1100, height: 700 });
-      open('atlas');
-      expect([cardTitle(), stage().dataset.pair]).toEqual([null, undefined]);
-      // Nor has a view that is broad but too low to be a wide one (a medium view, by its height).
-      pretendSize(1300, 500);
-      await withCard('Earth', { backend: await pastTraining(), width: 1300, height: 500 });
-      expect(document.documentElement.dataset.sizeClass).toBe('medium');
-      open('atlas');
-      expect([cardTitle(), stage().dataset.pair]).toEqual([null, undefined]);
-    } finally { pretendSize(800, 600); }
-  });
-
-  it('the map is drawn again when a board opens or closes beside the card', async () => {
-    pretendSize(1280, 800);
-    try {
-      const page = await withCard('Earth', { backend: await pastTraining(), width: 1280, height: 800 });
-      // With motion reduced the map comes to rest and asks for no frame until something changes.
-      page.live.motionMode = 1;
-      runFrames(page, 5);
-      expect(page.frames).toHaveLength(0);
-      open('atlas');
-      expect(page.frames).toHaveLength(1);
-      runFrames(page, 2);
-      expect(page.frames).toHaveLength(0);
-      open('atlas');
-      expect(page.frames).toHaveLength(1);
-    } finally { pretendSize(800, 600); }
   });
 });
 

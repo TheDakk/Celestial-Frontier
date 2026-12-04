@@ -3,7 +3,7 @@ export { biomeComposition, biomeForLanding, earthLandingComposition, landingSalt
 export type { BiomeSetEntry, BiomeShare, LandingPlanet } from './region.js';
 export { SEA_REGIONS, landingSceneRoute } from './route.js';
 export type { SceneRoute } from './route.js';
-export { seasonAt, timeOfDayAt, worldEnvironment } from './environment.js';
+export { hasSeasons, seasonAt, timeOfDayAt, worldEnvironment } from './environment.js';
 export type { TimeOfDay, WeatherToken, WorldEnvironment } from './environment.js';
 export {
   WEATHER_EVENT_WORD, WEATHER_ODDS, WEATHER_SPELL_SECONDS, WEATHER_WORD,

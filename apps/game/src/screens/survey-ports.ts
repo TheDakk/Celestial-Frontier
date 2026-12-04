@@ -6,10 +6,12 @@
    - Add, the charted mark, the star and the home mark (14345-14361);
    - Land lands at once; a world never stood on rolls its descent first, and a failed roll is a wave-off
      (14330-14336, `flyDown` 13664-13679, `_descRoll` 13438-13462);
-   - the first landing on a world after training charts it, home excepted (13201-13202, 13766-13771);
+   - the first landing on a world after training charts it, home excepted (13201-13202, 13766-13771): heard from
+     the landing's own word, so a landing made by any screen charts;
    - a fold of the card flips its bit and asks for a save (14265-14279).
    The landing's scene, its descent prompt and its field-sample notice are the landing screen's. */
-import type { Descriptor } from '@cf/domain-descriptors';
+import { describePickWithState, type Descriptor } from '@cf/domain-descriptors';
+import { systemFor } from '@cf/domain-worldgen';
 import type { SaveStateV2, V5Extensions } from '@cf/persistence';
 import { resolveCF1StarAddress, resolveCF1WorldAddress, type CanonicalCF1StarAddress, type CanonicalCF1WorldAddress } from '@cf/scene';
 import { atlasEntryOf, atlasIdOf, atlasRows, type AtlasActionOutcomeV1, type AtlasChange } from '../atlas';
@@ -51,6 +53,8 @@ export interface SurveyJoin {
   locale: LocaleId;
 }
 
+/** Earth's seed: home (LEGACY 133). */
+const HOME_SEED = 133;
 type Where = { type?: unknown; gal?: unknown; star?: unknown };
 const worldOf = (d: Descriptor): CanonicalCF1WorldAddress | null => {
   const where = d['where'] as Where | null | undefined;
@@ -67,14 +71,25 @@ const starOf = (d: Descriptor): CanonicalCF1StarAddress | null => {
 
 export function surveyCardPorts(join: SurveyJoin): CardPorts & { /** A card was opened. */ surveyed(descriptor: Descriptor): void } {
   const views = createLandingViews();
-  /** A fact a system could not give (a carrier it cannot read, a source that no longer matches) is left off the card. */
-  const orNull = <T>(read: () => T): T | null => { try { return read(); } catch { return null; } };
-  const world = (d: Descriptor, address: CanonicalCF1WorldAddress): SurveyWorld | null =>
-    orNull(() => surveyWorld({ state: join.live(), extensions: join.extensions(), address, rows: d.rows as readonly SurveyRow[], seconds: join.activePlayMs() / 1000 }));
-  /** The roster's line as the capture card words it. */
-  const rosterLine = (address: CanonicalCF1WorldAddress): string | null => orNull(() => {
+  const world = (d: Descriptor, address: CanonicalCF1WorldAddress): SurveyWorld =>
+    surveyWorld({ state: join.live(), extensions: join.extensions(), address, rows: d.rows as readonly SurveyRow[], seconds: join.activePlayMs() / 1000 });
+  /** The roster's line as the capture card words it; null when the capture's carriers cannot be read. */
+  const rosterLine = (address: CanonicalCF1WorldAddress): string | null => {
     const shot = captureSnapshotV1({ address, epoch: join.epoch(), activePlayMs: join.activePlayMs(), extensions: join.extensions(), rosterFor: (at, epoch) => canonicalWorldRoster(at, epoch, worldRulesAt(at)) });
     return shot.kind === 'ready' ? captureCardModel(shot.snapshot, captureGateV1(join.live(), join.extensions(), address)).digest : null;
+  };
+
+  // Planetfall charts the world: the first landing after training, anywhere but home (LEGACY 13766-13771).
+  join.bus.on('landing:arrived', ({ address, firstLanding }) => {
+    if (!firstLanding || !join.live().tutDone || address.planet.seed === HOME_SEED) return;
+    const system = systemFor(address.star.seed);
+    const planet = system.planets[address.planet.ordinal];
+    if (planet === undefined || planet.P.seed !== address.planet.seed) return;
+    const names = join.live().customNames;
+    const d = describePickWithState({ kind: 'planet', data: { P: planet.P, sys: system, pl: { name: planet.name, orb: planet.orb } } },
+      { gal: address.galaxy, star: address.star }, (key) => names.find(([name]) => name === key)?.[1], join.epoch());
+    const entry = d === null ? null : atlasEntryOf(d, world(d, address).biome?.name ?? null, join.wallNow());
+    if (entry !== null) void join.atlas({ kind: 'add', entry });
   });
   const refused = (): boolean => {
     if (!join.readOnly()) return false;
@@ -91,8 +106,8 @@ export function surveyCardPorts(join: SurveyJoin): CardPorts & { /** A card was 
     const address = worldOf(d);
     if (address === null) return;
     const step = landButtonStep({
-      inView: join.systemInView() === address.star.seed, tutDone: join.live().tutDone, earth: d.planetSeed === 133,
-      landed: world(d, address)?.landed === true, cleared: false,
+      inView: join.systemInView() === address.star.seed, tutDone: join.live().tutDone, earth: d.planetSeed === HOME_SEED,
+      landed: world(d, address).landed, cleared: false,
     });
     if (step === 'notice') { join.toast.show(words(LAND_BUTTON.awayTitle), words(LAND_BUTTON.awayText), true); return; }
     // The landing itself reads whether this descent is rolled, from the save it is stored on.
@@ -101,12 +116,9 @@ export function surveyCardPorts(join: SurveyJoin): CardPorts & { /** A card was 
       { address, worldName: d.title, codecNow: join.wallNow() },
     ));
     if (outcome.kind !== 'committed') return;
-    const { descent, landed } = outcome.facts;
-    if (descent.kind === 'wave-off') { say(waveOffNotice(descent.damage, descent.nextSuccessPercent ?? descent.successPercent)); return; }
-    if (descent.throughTheFire) say(throughTheFireNotice(d.title));
-    // Planetfall charts the world: the first landing after training, anywhere but home (LEGACY 13766-13771).
-    const entry = atlasEntryOf(d, world(d, address)?.biome?.name ?? null, join.wallNow());
-    if (landed?.deed === true && d.planetSeed !== 133 && entry !== null) await join.atlas({ kind: 'add', entry });
+    const { descent } = outcome.facts;
+    if (descent.kind === 'wave-off') say(waveOffNotice(descent.damage, descent.nextSuccessPercent ?? descent.successPercent));
+    else if (descent.throughTheFire) say(throughTheFireNotice(d.title));
   }
 
   return {
@@ -120,7 +132,7 @@ export function surveyCardPorts(join: SurveyJoin): CardPorts & { /** A card was 
       return {
         atlas: id === null ? null : { charted: row !== undefined, fav: row?.fav === true, home: row?.home === true },
         world: known,
-        discover: address !== null && life?.kind === 'undiscovered' ? orNull(() => discoverLifeRow(life.total, bioscanDangerV1(join.live(), address))) : null,
+        discover: address !== null && life?.kind === 'undiscovered' ? discoverLifeRow(life.total, bioscanDangerV1(join.live(), address)) : null,
         rosterLine: address !== null && life?.kind === 'roster' ? rosterLine(address) : null,
         cardExpand: join.live().cardExpand,
       };
@@ -135,7 +147,7 @@ export function surveyCardPorts(join: SurveyJoin): CardPorts & { /** A card was 
       if (act === 'land') { await land(d); return; }
       const id = atlasIdOf(d);
       const address = worldOf(d);
-      const entry = atlasEntryOf(d, address === null ? null : world(d, address)?.biome?.name ?? null, join.wallNow());
+      const entry = atlasEntryOf(d, address === null ? null : world(d, address).biome?.name ?? null, join.wallNow());
       if (id === null || entry === null) return;
       await join.atlas(act === 'add' ? { kind: 'add', entry } : act === 'del' ? { kind: 'remove', id } : act === 'fav' ? { kind: 'favorite', id, entry } : { kind: 'home', id, entry });
     },

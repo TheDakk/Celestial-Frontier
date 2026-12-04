@@ -60,9 +60,14 @@ export function worldEnvironment(planet: { readonly seed: number; readonly type:
 /** The part after the point, never negative. */
 const frac = (v: number): number => ((v % 1) + 1) % 1;
 
-/** The season, from -1 (deep winter) to 1; 0 on a world with no tilt, no air, or of type gas or venus. */
+/** Whether the world has seasons: a tilted axis, air, and neither a gas nor a venus world. */
+export function hasSeasons(planet: { readonly type: string }, env: WorldEnvironment): boolean {
+  return env.tilt && env.hasAir && planet.type !== 'gas' && planet.type !== 'venus';
+}
+
+/** The season, from -1 (deep winter) to 1; 0 on a world with no seasons. */
 export function seasonAt(planet: { readonly seed: number; readonly type: string }, env: WorldEnvironment, seconds: number): number {
-  if (!(env.tilt && env.hasAir && planet.type !== 'gas' && planet.type !== 'venus')) return 0;
+  if (!hasSeasons(planet, env)) return 0;
   return Math.sin(frac(seconds / env.yearLen + env.phase / TAU) * TAU);
 }
 
