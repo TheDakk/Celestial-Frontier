@@ -485,6 +485,14 @@ async function reload(fixture: Harness) {
 }
 
 describe('Arc 6 combat persistence — conquest-loss XP order correction', () => {
+  it('writes conquests and loss rows in the code-unit order its own reader demands, never in the device\'s collation', () => {
+    // The rule itself is held with a Danish device and prefix seeds in @cf/domain-acquisition's stored-order test.
+    const source = fs.readFileSync(path.join(here, '..', 'src', 'combat-settlement.ts'), 'utf8');
+    expect(source).toContain('nextConquests.sort((left, right) => compareCodeUnits(left.worldKey, right.worldKey))');
+    expect(source).toContain('nextLossRows.sort((left, right) => compareCodeUnits(left.ledgerIdentity, right.ledgerIdentity))');
+    expect(source).not.toMatch(/localeCompare|toLocale|Intl\./);
+  });
+
   it('commits the ordinary +3 lesson and reloads exact v4/v5/receipt/ownership evidence', async () => {
     const fixture = await harness(2, 0);
     const plan = planFor(fixture, 'combat-loss-base');

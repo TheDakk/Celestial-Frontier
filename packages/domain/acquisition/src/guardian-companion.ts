@@ -34,6 +34,7 @@ import {
 import {
   canonicalJson,
   canonicalizeData,
+  compareCodeUnits,
   sha256Hex,
   type CanonicalJson,
 } from './canonical.js';
@@ -225,7 +226,7 @@ function registerState(input: Readonly<{
     throw new TypeError('Guardian companion revision cannot precede its current rows');
   }
   const rows = Object.freeze([...input.rows].sort((left, right) => (
-    rowCreatureId(left).localeCompare(rowCreatureId(right))
+    compareCodeUnits(rowCreatureId(left), rowCreatureId(right))
   )));
   const creatureIds = new Set<string>();
   const sourceIds = new Set<string>();

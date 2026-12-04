@@ -12,6 +12,7 @@ import {
   SCENE_OWNERSHIP_ADDRESS_RESOLVER,
   canonicalJson,
   canonicalizeData,
+  compareCodeUnits,
   isOwnershipStateV2,
   ownershipStateDigestV2,
   sha256Hex,
@@ -1244,8 +1245,8 @@ function deriveCombatSettlement(input: Readonly<{
     version: COMBAT_SETTLEMENT_AUTHORITY_VERSION_V1,
     battles: Object.freeze([...priorAuthority.battles, battle]
       .sort((left, right) => left.receiptOrdinal - right.receiptOrdinal)),
-    conquests: Object.freeze(nextConquests.sort((left, right) => left.worldKey.localeCompare(right.worldKey))),
-    lossXp: Object.freeze(nextLossRows.sort((left, right) => left.ledgerIdentity.localeCompare(right.ledgerIdentity))),
+    conquests: Object.freeze(nextConquests.sort((left, right) => compareCodeUnits(left.worldKey, right.worldKey))),
+    lossXp: Object.freeze(nextLossRows.sort((left, right) => compareCodeUnits(left.ledgerIdentity, right.ledgerIdentity))),
   });
   workingExtensions = applyV5ExtensionWrites(workingExtensions, [authorityWrite(nextAuthority)]).extensions;
   const writes = changedExtensionWrites(baseExtensions, workingExtensions);

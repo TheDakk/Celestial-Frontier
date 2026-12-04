@@ -123,6 +123,13 @@ function canonicalValue(
   }
 }
 
+/** Orders two strings by their code units, the order every reader of a stored list demands (`a < b`). A device's
+    own collation is never asked: it differs between languages ("aa" follows "z" in Danish) and from code units on
+    every device ("@" before a digit), and a list so ordered is refused by its own reader. */
+export function compareCodeUnits(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
 export function canonicalizeData(
   value: unknown,
   budget: CanonicalDataBudget = OWNERSHIP_DATA_BUDGET,
