@@ -16,11 +16,18 @@
    Not on this card yet, each another task's: the verbs (Breed, Feed, Duel, Scout, Code, Champion, Record) and the
    rename mark (15040-15048, 15141-15157), the ability and the tastes (15124-15140), a flora's nourishment (15121),
    the Lineage fold of a bred creature (15079-15094), the voice (15030), and the frame, glow and aura of its rarity
-   (15031-15038, 15095-15101). */
+   (15031-15038, 15095-15101).
+
+   The way to the Missions screen, last on the card of a beast the expedition holds. The painted port drew its whole
+   mission board there, beside Care & bond (its `main.ts`, 4195, 4239-4244). NAMED IMPROVEMENT (NI-1, Dakk,
+   2026-12-03): the board is a docked panel of its own, and the card has a button that opens it with this companion
+   chosen, under the row of its own mission while it is on one, in the board's words. */
 import type { SaveStateV2 } from '@cf/persistence';
+import { MISSION_WORDS, type MissionAway } from '../care';
 import { COMPENDIUM_WORDS, CONDITION_HUES, cardOrigin, fieldNotes, fieldNotesDigest, statBars, type CompendiumPage, type CreatureProgression, type StatBar } from '../compendium';
 import { icon } from '../ui';
 import { el } from './dom';
+import { badgePieces, rowPieces, type Piece } from './missions-words';
 
 /** The bit of the save's folds the Field notes keep (LEGACY 15171). */
 export const FIELD_NOTES_FOLD = 4;
@@ -36,6 +43,8 @@ export interface DetailFacts {
   readonly picture: () => HTMLCanvasElement;
   /** The interface's own words in the page's locale, for a line composed with the world's name. */
   readonly words: (source: string) => string;
+  /** The way to the Missions screen, with the creature's mission while it is on one; null on a page that has none. */
+  readonly missions: Readonly<{ away: MissionAway | null }> | null;
 }
 
 const data = (text: string, cls: string | null = null): HTMLElement => el('span', { class: cls, 'data-l10n-skip': true }, text);
@@ -102,5 +111,15 @@ export function specimenCard(facts: DetailFacts): HTMLElement {
     state,
     ...level,
     ...fold,
-    ...(page.genome['x'] ? [el('p', { class: 'codex-line codex-extremophile', 'data-sel': 'codex-extremophile' }, COMPENDIUM_WORDS.extremophile)] : []));
+    ...(page.genome['x'] ? [el('p', { class: 'codex-line codex-extremophile', 'data-sel': 'codex-extremophile' }, COMPENDIUM_WORDS.extremophile)] : []),
+    ...(facts.missions === null ? [] : [missionsWay(facts.missions.away)]));
+}
+
+const pieces = (line: readonly Piece[]): Array<Node | string> => line.map((piece) => (piece.kind === 'icon' ? icon(piece.icon, { label: piece.label })
+  : piece.kind === 'data' ? data(piece.text) : piece.text));
+/** The row of the creature's own mission, as the Missions board writes it, and the button that opens the board. */
+function missionsWay(away: MissionAway | null): HTMLElement {
+  return el('div', { class: 'codex-line codex-missions', 'data-sel': 'codex-missions' },
+    away === null ? null : el('p', { 'data-sel': 'codex-mission' }, ...pieces(rowPieces(away)), el('span', { class: 'mission-badge', 'data-badge': away.status }, ...pieces(badgePieces(away)))),
+    el('button', { type: 'button', 'data-codex': 'missions' }, icon('missions', { decorative: true }), el('span', {}, MISSION_WORDS.heading)));
 }

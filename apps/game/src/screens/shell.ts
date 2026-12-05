@@ -35,7 +35,7 @@ import { createScreenRegistry, type ScreenContext, type ScreenRegistry } from '.
 import { settingsScreen, type StatusFacts } from './settings';
 import { atlasScreen } from './star-atlas';
 import { surveyCardPorts } from './survey-ports';
-import { missionsScreen } from './missions';
+import { missionsScreen, type MissionsScreen } from './missions';
 import { missionsPorts } from './missions-ports';
 
 /** The stable livery of the ship, as the game has always painted it: the reach gates read the ship through it. */
@@ -257,6 +257,9 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
     foldsChanged() { bus.emit('settings:changed', { field: 'cardExpand' }); void loop.request('settings'); },
     travel(place) { nav.travelToPlace(place); },
     close() { panels.close(); },
+    missions: (pageId) => missionsJoin.ofPage(pageId),
+    // The Compendium closes as Missions opens; closed in its turn, Missions hands the focus to the Compendium's own button.
+    openMissions(creatureId) { missions.choose(creatureId); panels.open('missions', env.host.querySelector<HTMLElement>('.dock [data-screen="compendium"]')); },
   }));
   // What a catch shows of the Compendium by itself: its dock button, lit for a moment.
   flashOnCatch({ bus, live: () => live, button: () => env.host.querySelector<HTMLElement>('.dock [data-screen="compendium"]'), later: (run, ms) => { view.setTimeout(run, ms); } });
@@ -292,10 +295,12 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
     update,
     toast,
   }));
-  registry.registerScreen(missionsScreen(missionsPorts({
+  const missionsJoin = missionsPorts({
     stored: () => runtime.checkpointParent() ?? live, extensions: () => runtime.extensions, activePlayMs: () => runtime.activePlayMs(),
     names: () => (runtime.checkpointParent() ?? live).customNames, epoch: () => loop.publishedEpoch(), door: loop, readOnly, settled, wallNow: clocks.wallNow, toast, locale,
-  })));
+  });
+  const missions: MissionsScreen = missionsScreen(missionsJoin);
+  registry.registerScreen(missions);
 
   const chrome = mountChrome(env.host, { screens: registry.screens(), ctx, panels, panelObserver: env.panelObserver });
   chrome.stage.before(displayText(DISPLAY_HEADINGS.title, { level: 1 }));

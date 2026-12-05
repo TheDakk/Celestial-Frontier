@@ -2,7 +2,7 @@
    presses, each settled through the save loop's door. The deposit list of a world is the world system's own
    (`worldDepositsAt`): the board and the send are handed the same one. */
 import type { SaveStateV2, V5Extensions } from '@cf/persistence';
-import { missionBoardV1, missionWorldNamerV1, settleMissionClaimV1, settleMissionRecallV1, settleMissionSendV1, type CareDoor } from '../care';
+import { MISSION_FIRST_PICK, missionBoardV1, missionPageWayV1, missionWorldNamerV1, settleMissionClaimV1, settleMissionRecallV1, settleMissionSendV1, type CareDoor, type MissionPageWay } from '../care';
 import type { LocaleId, Toast } from '../ui';
 import { worldDepositsAt, worldDescriptorAt } from '../world';
 import type { MissionsPorts } from './missions';
@@ -30,13 +30,15 @@ export interface MissionsJoin {
   locale: LocaleId;
 }
 
-export function missionsPorts(join: MissionsJoin): MissionsPorts {
+/** The Missions screen's ports, and what a Compendium page shows of the missions (`ofPage`). */
+export function missionsPorts(join: MissionsJoin): MissionsPorts & { ofPage(pageId: string): MissionPageWay | null } {
   const { door } = join;
   /** A world's name, made by the function that makes its survey card's title (`describePlace`), asked from its address. */
   const worldNameOf = (address: Parameters<typeof worldDepositsAt>[0]): string | null => worldDescriptorAt(address, join.names(), join.epoch())?.title ?? null;
   return {
     locale: join.locale,
     board: (pick) => missionBoardV1({ extensions: join.extensions(), state: join.stored(), activePlayMs: join.activePlayMs(), depositsOf: worldDepositsAt, worldNameOf, pick }),
+    ofPage: (pageId) => missionPageWayV1({ extensions: join.extensions(), state: join.stored(), activePlayMs: join.activePlayMs(), depositsOf: worldDepositsAt, worldNameOf, pick: MISSION_FIRST_PICK }, pageId),
     worldName: (worldKey, stored) => missionWorldNamerV1(join.extensions(), worldNameOf)(worldKey, stored),
     send: (input) => settleMissionSendV1({ door, depositsOf: worldDepositsAt }, { ...input, codecNow: join.wallNow() }).then((outcome) => join.settled('mission-send', outcome)),
     claim: (missionId) => settleMissionClaimV1({ door }, { missionId, codecNow: join.wallNow() }).then((outcome) => join.settled('mission-claim', outcome)),

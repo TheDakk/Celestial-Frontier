@@ -33,7 +33,7 @@ import {
 import type { CanonicalCF1WorldAddress } from '@cf/scene';
 import { MISSION_WORDS } from './mission-notices';
 import { missionClaimRefusalV1, type MissionClaimRefusalV1 } from './mission-return-action';
-import { compendiumId } from './ownership';
+import { compendiumId, compendiumRow } from './ownership';
 
 /** A world's own name, as the world system names it (the function the survey card's title passes through); null when it cannot be had. */
 export type MissionWorldNameOf = (address: CanonicalCF1WorldAddress) => string | null;
@@ -199,4 +199,22 @@ export function missionBoardV1(input: MissionBoardInput): MissionBoard | null {
     }),
     chronicle: Object.freeze(missions.state.log.slice(0, MISSION_CHRONICLE_SHOWN).map((row): MissionReturn => Object.freeze({ ...row, worldName: worldName(row.worldKey, row.worldName), companion: known(row.creatureId).companion }))),
   });
+}
+
+/** What a Compendium page shows of the missions: the creature the page is, and its mission while it is on one. */
+export interface MissionPageWay {
+  readonly creatureId: string;
+  readonly away: MissionAway | null;
+}
+/** The way to the missions from the Compendium page `pageId`, where the painted port gave one: it drew its board
+    on the page of every beast the expedition holds (its `main.ts`, 4195, 9794-9801; `companion-care-panel.ts`,
+    38-62), on no page of a plant, a fungus or a microbe, and on none while the board cannot be read. The creature
+    is the one a send from that page sends (`compendiumRow`). */
+export function missionPageWayV1(input: MissionBoardInput, pageId: string): MissionPageWay | null {
+  const board = missionBoardV1(input);
+  const owned = readArc4Ownership(input.extensions, SCENE_OWNERSHIP_ADDRESS_RESOLVER);
+  if (board === null || owned.kind !== 'loaded') return null;
+  const creature = compendiumRow(owned.state, pageId)?.creature ?? null;
+  if (creature === null) return null;
+  return Object.freeze({ creatureId: creature.creatureId, away: board.active.find((mission) => mission.creatureId === creature.creatureId) ?? null });
 }

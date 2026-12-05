@@ -7,7 +7,7 @@ import { NAMEPLATE_WORDS } from '../explorer';
 import { UPDATE_WORDS } from '../offline';
 import { catalog, type StringCatalog } from '../ui';
 import { LAND_BUTTON, SURVEY_NOW_WORDS, SURVEY_SEASONS } from '../world';
-import { missionFixedWords } from './missions-words';
+import { missionFixedWords, missionPageWords } from './missions-words';
 
 /** Every string the Settings panel shows, in the order it shows them. */
 export const SETTINGS_CATALOG: StringCatalog = catalog('settings', [
@@ -116,4 +116,6 @@ export const COMPENDIUM_CATALOG: StringCatalog = catalog('compendium', [...new S
   'Size', 'Diet', 'Behavior', 'Habitat', 'Temperament', 'Senses', 'Reproduction', 'Lifespan', 'Metabolism', 'Glow', 'Generation',
   // The way back to a species' world, and its notice.
   COMPENDIUM_WORDS.travel.tip, COMPENDIUM_WORDS.travel.title, COMPENDIUM_WORDS.travel.returning, COMPENDIUM_WORDS.travel.where,
+  // The way to the Missions screen, and the row of the creature's own mission.
+  ...missionPageWords(),
 ])]);

@@ -421,3 +421,8 @@ select {
 .codex-line .icon { vertical-align: middle; margin: 0 var(--cf-space-1); }
 .codex-extremophile { color: var(--cf-color-accent-teal); }
 .codex-notes-text { margin: var(--cf-space-2) 0; overflow-wrap: anywhere; }
+/* The way to the Missions screen on a specimen card: the row of the creature's own mission, then the button. */
+.codex-missions { padding-top: var(--cf-space-3); border-top: 1px solid var(--cf-color-border); }
+.codex-missions p { margin-bottom: var(--cf-space-2); }
+.codex-missions button { display: inline-flex; align-items: center; gap: var(--cf-space-2); }
+.codex-missions button .icon { margin: 0; }

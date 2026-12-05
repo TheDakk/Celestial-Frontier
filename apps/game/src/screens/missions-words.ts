@@ -86,6 +86,17 @@ const CLAIM_REASONS: Readonly<Record<Parameters<typeof missionClaimReason>[0], t
   'missions-protected': true, 'mission-not-active': true, 'mission-not-ready': true, 'cargo-full': true, 'stardust-capacity': true, 'creature-not-found': true,
 };
 
+/** Every word of the interface a Compendium page shows of the missions: its button, and the row and badge of a
+    mission of every kind. */
+export function missionPageWords(): string[] {
+  const found = new Set<string>([MISSION_WORDS.heading]);
+  const rows = TYPES.flatMap((type) => LENGTHS.map((length) => rowPieces({ companion: 'a', speciesId: 'a', type, length, worldName: 'a' })));
+  for (const pieces of [...rows, badgePieces({ status: 'away', remainingMinutes: 1 }), badgePieces({ status: 'ready', remainingMinutes: 0 })]) {
+    for (const piece of pieces) if (piece.kind === 'words' && piece.text.trim() !== '') found.add(piece.text.trim());
+  }
+  return [...found];
+}
+
 /** Every word of the interface the Missions screen can show: its fixed words, and the words of every line it
     composes, for every kind of mission, offer and return. */
 export function missionFixedWords(): string[] {

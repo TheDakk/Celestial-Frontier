@@ -55,7 +55,10 @@ const FOCUS_KEYS = ['data-pick', 'data-claim', 'data-recall', 'data-send'] as co
 const TYPES = Object.keys(MISSION_TYPE_NAMES) as CompanionMissionTypeV1[];
 const LENGTHS = Object.keys(MISSION_LENGTH_NAMES) as CompanionMissionLengthV1[];
 
-export function missionsScreen(ports: MissionsPorts): ScreenDef {
+/** The Missions screen, and the way a companion's own page chooses that companion on it. */
+export type MissionsScreen = ScreenDef & { choose(creatureId: string): void };
+
+export function missionsScreen(ports: MissionsPorts): MissionsScreen {
   // What is chosen, the last press's line and the Recall pressed once are the session's, as the painted port's
   // board kept them: they outlive the panel being closed.
   let pick: MissionPick = MISSION_FIRST_PICK;
@@ -70,6 +73,8 @@ export function missionsScreen(ports: MissionsPorts): ScreenDef {
 
   return {
     id: 'missions',
+    // The rest of what is chosen stays as it was left; a companion the board does not hold falls back to the first, as any choice does.
+    choose(creatureId) { pick = { ...pick, creatureId }; redrawShown(); },
     dock: { icon: 'missions', label: MISSION_WORDS.heading },
     fixtures: MISSIONS_FIXTURES.map(({ id, sample: state }) => ({
       id, setup() { sample = state; message = state.message ?? null; armed = state.armed ?? null; pick = MISSION_FIRST_PICK; },

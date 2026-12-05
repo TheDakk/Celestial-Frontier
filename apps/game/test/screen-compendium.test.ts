@@ -276,10 +276,10 @@ describe('the list', () => {
     expect(pseudo.panels.openId()).toBeNull();
   });
 
-  it('the page offers three states to the layout check: empty, nineteen species with every shelf open, and the Civet\'s card', async () => {
+  it('the page offers four states to the layout check: empty, nineteen species with every shelf open, the Civet\'s card, and its card while it is away on a mission', async () => {
     const page = await withCompendium({ closed: true });
     const screen = page.registry.screens().find((one) => one.id === 'compendium')!;
-    expect(screen.fixtures.map((fixture) => fixture.id)).toEqual(['compendium-empty', 'compendium-nineteen', 'compendium-detail-civet']);
+    expect(screen.fixtures.map((fixture) => fixture.id)).toEqual(['compendium-empty', 'compendium-nineteen', 'compendium-detail-civet', 'compendium-detail-away']);
     const ctx = { bus: page.env.bus, sizeClass: () => 'compact' as const, inputMode: () => 'touch' as const };
     const show = (index: number): void => { if (page.panels.openId() !== null) page.button.click(); screen.fixtures[index]!.setup(ctx); page.button.click(); };
     show(0);
@@ -288,6 +288,11 @@ describe('the list', () => {
     expect([page.button.textContent, page.rows().length, page.rows().includes('Civet'), page.shelves().every((shelf) => shelf.includes('+')), page.card()]).toEqual(['Compendium19', 19, true, true, null]);
     show(2);
     expect([page.rows().length, page.card()!.querySelector('[data-sel="codex-name"]')!.textContent]).toEqual([19, 'Civet']);
+    // The card of a companion at home has the way to the missions and no mission; the card of one away, its mission's row.
+    const missions = (): Array<string | null> => [page.card()!.querySelector('[data-codex="missions"]')?.textContent ?? null, page.card()!.querySelector('[data-sel="codex-mission"]')?.textContent ?? null];
+    expect(missions()).toEqual(['Missions', null]);
+    show(3);
+    expect([page.card()!.querySelector('[data-sel="codex-name"]')!.textContent, ...missions()]).toEqual(['Civet', 'Missions', 'Civet · Prospect (Standard) · Kepler-442 b Meridian — Away — 25 min of play left']);
     // Closed, the Compendium shows the expedition's own pages again.
     page.button.click();
     page.button.click();

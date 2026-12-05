@@ -19,7 +19,7 @@
    `compendium/`. Not carried: its text search and Shelves chip (the legacy game has neither), its fixture rows and
    its memory budgets. */
 import type { CodexEntry, SaveStateV2 } from '@cf/persistence';
-import { creatureCondition } from '../care';
+import { creatureCondition, type MissionPageWay } from '../care';
 import {
   COMPENDIUM_WORDS, CONDITION_HUES, CompendiumVirtualList, DEFAULT_CODEX_LIST_VIEW_V1, codexChipBarV1, codexChipPressV1, codexChipsFilteringV1, codexChipsShownV1,
   codexEmptyNoteV1, codexEntryMatchesV1, codexHeadingV1, codexShelfLabelV1, codexShelfOfV1, compareCodexEntriesV1, compendiumPage, creatureProgression, rarestPage, rowModifiers, rowOrigin,
@@ -49,6 +49,10 @@ export interface CompendiumPorts {
   close(): void;
   /** The rows the layout check draws as a filled Compendium. */
   sample(): readonly [string, CodexEntry][];
+  /** What a page shows of the missions: the creature it is and its mission; null on a page with no way to them. */
+  missions(pageId: string): MissionPageWay | null;
+  /** Opens the Missions screen with this creature chosen; the Compendium closes. */
+  openMissions(creatureId: string): void;
   toast: Toast;
   locale: LocaleId;
 }
@@ -56,6 +60,12 @@ export interface CompendiumPorts {
 type Row = Readonly<{ logicalId: string; sourceIndex: number; value: CompendiumPage }>;
 const FOCUS_KEYS = ['data-codex', 'data-ck', 'data-cr'] as const;
 const data = (text: string, cls: string | null = null): HTMLElement => el('span', { class: cls, 'data-l10n-skip': true }, text);
+/** The layout check's card of a companion at home, and its mission on the card of one away: the longest row a mission has. */
+const SAMPLE_WAY: MissionPageWay = { creatureId: 'sample', away: null };
+const SAMPLE_AWAY: NonNullable<MissionPageWay['away']> = {
+  missionId: 'mission:1', creatureId: 'sample', speciesId: 'sample', companion: 'Civet', type: 'prospect', length: 'standard', worldName: 'Kepler-442 b Meridian',
+  status: 'away', remainingMinutes: 25, claimRefusal: 'mission-not-ready',
+};
 
 export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
   // The sifting, the shelves opened and the card shown are the session's (LEGACY 15308, 15323).
@@ -65,9 +75,13 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
   /** The state a fixture of the layout check shows in place of the expedition's. */
   let sample: CompendiumState | null = null;
   const state = (): CompendiumState => sample ?? ports.live();
-  const fixture = (id: string, rows: () => readonly [string, CodexEntry][], pick: string | null): ScreenDef['fixtures'][number] => ({
+  /** What a fixture's card shows of the missions. */
+  let sampleWay: MissionPageWay | null = null;
+  const wayOf = (pageId: string): MissionPageWay | null => (sample !== null ? sampleWay : ports.missions(pageId));
+  const fixture = (id: string, rows: () => readonly [string, CodexEntry][], pick: string | null, way: MissionPageWay | null = null): ScreenDef['fixtures'][number] => ({
     id,
     setup() {
+      sampleWay = way;
       const codex = rows();
       sample = { codex: [...codex], seenSp: codex.slice(3).map(([key]) => key), scoutId: codex[1]?.[0] ?? null, tutDone: true, cardExpand: FIELD_NOTES_FOLD };
       view = DEFAULT_CODEX_LIST_VIEW_V1;
@@ -81,7 +95,8 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
   return {
     id: 'compendium',
     dock: { icon: 'compendium', label: COMPENDIUM_WORDS.title, count: () => state().codex.length, pressed(open, ctx) { ctx.bus.emit('compendium:open', { open }); } },
-    fixtures: [fixture('compendium-empty', () => [], null), fixture('compendium-nineteen', ports.sample, null), fixture('compendium-detail-civet', ports.sample, 'Civet')],
+    fixtures: [fixture('compendium-empty', () => [], null), fixture('compendium-nineteen', ports.sample, null), fixture('compendium-detail-civet', ports.sample, 'Civet', SAMPLE_WAY),
+      fixture('compendium-detail-away', ports.sample, 'Civet', { ...SAMPLE_WAY, away: SAMPLE_AWAY })],
     title: () => el('h2', {}, translate(COMPENDIUM_CATALOG, ports.locale, COMPENDIUM_WORDS.title)),
     mount(root, ctx) {
       let live = true;
@@ -205,7 +220,7 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
         const back = el('button', { type: 'button', class: 'codex-back', 'data-codex': 'back' }, icon('back', { decorative: true }), el('span', {}, COMPENDIUM_WORDS.title));
         cardPane.replaceChildren(back, specimenCard({
           page, progression: creatureProgression(page.genome), condition: { label: wound.label, hurt: wound.h },
-          cardExpand: state().cardExpand, picture: () => ports.picture(page.genome), words,
+          cardExpand: state().cardExpand, picture: () => ports.picture(page.genome), words, missions: wayOf(page.id),
         }));
         localizeElement(cardPane, COMPENDIUM_CATALOG, ports.locale);
       }
@@ -252,6 +267,9 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
           ports.live().cardExpand ^= FIELD_NOTES_FOLD;
           ports.foldsChanged();
           redraw();
+        } else if (act === 'missions') {
+          const way = selected === null ? null : wayOf(selected);
+          if (way !== null) ports.openMissions(way.creatureId);
         } else if (act === 'travel') {
           const page = selected === null ? undefined : pages().find((one) => one.id === selected);
           if (page === undefined || page.where === null) return;
