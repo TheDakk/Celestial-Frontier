@@ -25,9 +25,10 @@ export const LAYOUT_SIZES = Object.freeze([
   { w: 844, h: 390 }, { w: 768, h: 1024 },     // medium
   { w: 1280, h: 800 }, { w: 1920, h: 1080 },   // wide
 ] as const);
-/** The narrowest view the top bar is held at, and the states laid out there: those of the bar itself and the map's. */
+/** The narrowest view the top bar and the dock are held at, and the states laid out there: those of the bar itself,
+ *  the map's, and the two in which the dock's entries wear their counts. */
 export const LAYOUT_NARROWEST = Object.freeze({ w: 340, h: 640 } as const);
-export const narrowestState = (fixture: string): boolean => fixture === 'map' || fixture.startsWith('hud-');
+export const narrowestState = (fixture: string): boolean => fixture === 'map' || fixture.startsWith('hud-') || fixture === 'atlas-three' || fixture === 'compendium-nineteen';
 
 /** A control under touch is at least this wide and this high. */
 export const TOUCH_TARGET_PX = 44;

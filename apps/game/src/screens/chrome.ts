@@ -14,6 +14,25 @@ export interface Chrome {
   dispose(): void;
 }
 
+/** For the layout check: what is wrong with the dock's arrangement on this view, in words, or null. On a compact
+ *  view the dock is one row of tiles, in the order registered, each its icon above its name (Dakk's decision of
+ *  2026-12-05). The other views' docks are held by the rest of the check. */
+export function dockArrangement(root: ParentNode, sizeClass: string): string | null {
+  if (sizeClass !== 'compact') return null;
+  const tiles = [...root.querySelectorAll<HTMLElement>('.dock .dock-button')];
+  const boxes = tiles.map((tile) => tile.getBoundingClientRect());
+  for (let i = 1; i < tiles.length; i++) {
+    const [before, here] = [boxes[i - 1]!, boxes[i]!];
+    if (Math.abs(here.top - boxes[0]!.top) > 1 || here.left < before.right - 1) return `the dock is not one row: its entry ${i + 1} of ${tiles.length} stands at ${Math.round(here.left)}, ${Math.round(here.top)}, the one before it at ${Math.round(before.left)}, ${Math.round(before.top)}`;
+  }
+  for (const [i, tile] of tiles.entries()) {
+    const mark = tile.querySelector('.icon')?.getBoundingClientRect();
+    const name = tile.querySelector('.dock-label')?.getBoundingClientRect();
+    if (mark === undefined || name === undefined || mark.bottom > name.top + 1) return `the dock's entry ${i + 1} does not stand its icon above its name`;
+  }
+  return null;
+}
+
 export function mountChrome(root: HTMLElement, deps: {
   screens: readonly ScreenDef[];
   ctx: ScreenContext;
@@ -50,7 +69,7 @@ export function mountChrome(root: HTMLElement, deps: {
     const showCount = (): void => { if (counted !== null) counted.textContent = String(count!()); };
     showCount();
     const button = el('button', { type: 'button', class: 'dock-button', 'data-screen': screen.id },
-      icon(screen.dock.icon, { decorative: true }), el('span', {}, screen.dock.label), counted);
+      icon(screen.dock.icon, { decorative: true }), el('span', { class: 'dock-label' }, screen.dock.label), counted);
     if (counted !== null) disposers.push(deps.ctx.bus.on('save:committed', showCount));
     // Heard before the panel manager toggles: the press opens the screen when its panel is not the one open.
     const { pressed } = screen.dock;

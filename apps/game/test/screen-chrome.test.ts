@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createBus } from '../src/bus';
 import type { GameEvents } from '../src/events';
 import { createScreenRegistry, type ScreenContext, type ScreenDef } from '../src/screens/registry';
-import { mountChrome } from '../src/screens/chrome';
+import { dockArrangement, mountChrome } from '../src/screens/chrome';
 import { createPanelManager } from '../src/ui';
 import { pretendLayout } from './shell-support';
 import { recordCanvasPainting } from './support/fake-canvas';
@@ -18,6 +18,45 @@ function screen(id: string, dock?: NonNullable<ScreenDef['dock']>): ScreenDef & 
 }
 
 describe('the shell chrome', () => {
+  it('the dock of a compact view is one row of tiles, each its icon above its name, and says so to the layout check when it is not', () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    const registry = createScreenRegistry();
+    for (const def of [screen('map'), screen('atlas', { icon: 'atlas', label: 'Star Atlas', count: () => 3 }), screen('compendium', { icon: 'compendium', label: 'Compendium', count: () => 19 }),
+      screen('settings', { icon: 'settings', label: 'Settings' }), screen('missions', { icon: 'missions', label: 'Missions' })]) registry.registerScreen(def);
+    const panels = createPanelManager(document);
+    mountChrome(document.getElementById('app')!, { screens: registry.screens(), ctx, panels, panelObserver: () => ({ observe() {}, disconnect() {} }) });
+    const tiles = [...document.querySelectorAll<HTMLElement>('.dock .dock-button')];
+    // Each entry: its icon, hidden from a reader, then its name, then its count where it has one.
+    expect(tiles.map((tile) => [...tile.children].map((part) => part.className))).toEqual([['icon', 'dock-label', 'dock-count'], ['icon', 'dock-label', 'dock-count'], ['icon', 'dock-label'], ['icon', 'dock-label']]);
+    expect(tiles.map((tile) => tile.textContent)).toEqual(['Star Atlas3', 'Compendium19', 'Settings', 'Missions']);
+    const rect = (el: Element, left: number, top: number, width: number, height: number): void => {
+      Object.defineProperty(el, 'getBoundingClientRect', { configurable: true, value: () => ({ left, top, width, height, right: left + width, bottom: top + height }) });
+    };
+    /** Lays the tiles out: `rows` is how many stand on the first row; `beside` puts each icon beside its name. */
+    const lay = (rows: number, beside = false): void => {
+      tiles.forEach((tile, i) => {
+        const [x, y] = i < rows ? [4 + i * 96, 780] : [4 + (i - rows) * 96, 836];
+        rect(tile, x, y, 92, 52);
+        rect(tile.querySelector('.icon')!, beside ? x + 6 : x + 38, beside ? y + 18 : y + 6, 16, 16);
+        rect(tile.querySelector('.dock-label')!, beside ? x + 26 : x + 10, beside ? y + 18 : y + 26, 60, 16);
+      });
+    };
+    const root = document.getElementById('app')!;
+    lay(4);
+    expect(dockArrangement(root, 'compact')).toBeNull();
+    // Three and one, as it was: the fourth entry alone on a second row.
+    lay(3);
+    expect(dockArrangement(root, 'compact')).toBe('the dock is not one row: its entry 4 of 4 stands at 4, 836, the one before it at 196, 780');
+    lay(2);
+    expect(dockArrangement(root, 'compact')).toBe('the dock is not one row: its entry 3 of 4 stands at 4, 836, the one before it at 100, 780');
+    // One row, but the icon beside the name.
+    lay(4, true);
+    expect(dockArrangement(root, 'compact')).toBe('the dock\'s entry 1 does not stand its icon above its name');
+    // The rule is the compact view's: a medium dock is a row of icons beside names, a wide one a column.
+    expect([dockArrangement(root, 'medium'), dockArrangement(root, 'wide')]).toEqual([null, null]);
+    panels.dispose();
+  });
+
   it('the dock shows exactly the registered screens that ask for a dock entry', () => {
     document.body.innerHTML = '<div id="app"></div>';
     const registry = createScreenRegistry();

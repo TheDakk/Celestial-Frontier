@@ -9,7 +9,7 @@ import { browserClocks } from './platform/clock';
 import { devicePreferences } from './platform/preferences';
 import { UPDATE_WORDS, type UpdateControl } from './offline';
 import { REGISTRY } from './save';
-import { browserShellEnv, startShell } from './screens';
+import { browserShellEnv, dockArrangement, startShell } from './screens';
 import placeholderParts from '../../../packages/art-testparts/src/quadruped.txt?raw';
 import './shell.css';
 
@@ -157,7 +157,12 @@ async function show(): Promise<readonly string[]> {
 
 /** What the state drawn says of its own arrangement, when its screen has authored one for each view. */
 let arrangement: () => LayoutProblem[] = () => [];
-const measured = (): LayoutProblem[] => [...arrangement(), ...checkLayout(collectBoxes(host), { w: innerWidth, h: innerHeight }, input), ...checkScrollCues(collectScrollAreas(host))];
+/** What the chrome about every state says of its own arrangement: the dock's. */
+const chrome = (): LayoutProblem[] => {
+  const wrong = dockArrangement(host, document.documentElement.dataset['sizeClass'] ?? '');
+  return wrong === null ? [] : [{ kind: 'arrangement', ids: ['dock'], detail: wrong }];
+};
+const measured = (): LayoutProblem[] => [...arrangement(), ...chrome(), ...checkLayout(collectBoxes(host), { w: innerWidth, h: innerHeight }, input), ...checkScrollCues(collectScrollAreas(host))];
 window.__cfLayoutProblems = async () => {
   const problems = measured();
   const known = new Set(problems.map((problem) => `${problem.kind} ${problem.ids.join(' + ')}`));

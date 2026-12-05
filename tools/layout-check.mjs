@@ -1,7 +1,8 @@
 // The layout check: builds the page of the layout check, serves it on this machine only, opens it in a Chromium-family
 // browser already installed here (headless), and lays out every screen state at six sizes, under touch and mouse, at
 // the smallest and largest text size, in English and the pseudo-locale. It fails on clipped text, overlapping
-// controls, a control under 44 px under touch, text with no solid surface under it, anything off the screen,
+// controls, a control under 44 px under touch, text with no solid surface under it, anything off the screen, a dock
+// of a phone that is not one row of tiles,
 // words of the map wider than the view, and a scroll area with content below its foot that does not show it. Every
 // scroll area is checked as it opens and again scrolled to its middle and to its foot.
 // Usage: node tools/layout-check.mjs [--selftest] [--plant <fault>]
@@ -31,9 +32,10 @@ const BROWSERS = [
 ];
 // The sizes of LAYOUT_SIZES in apps/game/src/layoutcheck/check.ts: two for each size class.
 const SIZES = [[360, 640], [390, 844], [844, 390], [768, 1024], [1280, 800], [1920, 1080]];
-// LAYOUT_NARROWEST and narrowestState of the same file: the top bar's states, and the map's, at the narrowest view.
+// LAYOUT_NARROWEST and narrowestState of the same file: the top bar's states, the map's, and the two in which the
+// dock's entries wear their counts, at the narrowest view.
 const NARROWEST = [340, 640];
-const narrowestState = (fixture) => fixture === 'map' || fixture.startsWith('hud-');
+const narrowestState = (fixture) => fixture === 'map' || fixture.startsWith('hud-') || fixture === 'atlas-three' || fixture === 'compendium-nineteen';
 /** Each planted fault and the kind of problem it must be reported as (FAULT_KINDS in layoutcheck/faults.ts). */
 const FAULTS = { clipped: 'clipped-text', overlap: 'overlap', small: 'small-target', 'see-through': 'see-through', 'wide-caption': 'wide-caption', 'no-scroll-cue': 'scroll-cue', 'faint-scroll-cue': 'scroll-cue', 'covered-row': 'overlap' };
 const HELD_SAVES = ['newer', 'unavailable'];
@@ -201,7 +203,7 @@ try {
       console.error(`${nameOf(cases[i])}`);
       for (const problem of result.problems) console.error(`  ${lineOf(problem)}`);
     });
-    const summary = `${cases.length} cases: ${fixtures.length} screen states and ${HELD_SAVES.length} held-save notices at ${SIZES.length} sizes, and the top bar's states at ${NARROWEST[0]} px wide`;
+    const summary = `${cases.length} cases: ${fixtures.length} screen states and ${HELD_SAVES.length} held-save notices at ${SIZES.length} sizes, and the top bar's and the dock's states at ${NARROWEST[0]} px wide`;
     if (problems > 0) {
       console.error(`layout check: ${problems} problems in ${results.filter((result) => result.problems.length > 0).length} of ${summary} (${elapsed()})`);
       exitCode = 1;

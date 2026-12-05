@@ -91,8 +91,10 @@ describe('the layout check', () => {
     // And the top bar's states, with the map's, at the narrowest view: narrower than every size above, and compact.
     expect(JSON.parse(/const NARROWEST = (\[.*\]);/.exec(job)?.[1] ?? 'null')).toEqual([LAYOUT_NARROWEST.w, LAYOUT_NARROWEST.h]);
     const jobState = new Function(`return ${/const narrowestState = (.*);/.exec(job)?.[1]}`)() as (fixture: string) => boolean;
-    const states = ['map', 'map-card', 'hud-objective', 'hud-charter-card', 'settings-nameplate', 'atlas-three'];
-    expect([states.filter(jobState), states.filter(narrowestState)]).toEqual([['map', 'hud-objective', 'hud-charter-card'], ['map', 'hud-objective', 'hud-charter-card']]);
+    // And the two states in which the dock's entries wear their counts: the dock is one row of tiles there too.
+    const states = ['map', 'map-card', 'hud-objective', 'hud-charter-card', 'settings-nameplate', 'atlas-three', 'atlas-empty', 'compendium-nineteen', 'compendium-detail-civet'];
+    const narrowest = ['map', 'hud-objective', 'hud-charter-card', 'atlas-three', 'compendium-nineteen'];
+    expect([states.filter(jobState), states.filter(narrowestState)]).toEqual([narrowest, narrowest]);
     expect([LAYOUT_NARROWEST.w < Math.min(...LAYOUT_SIZES.map((size) => size.w)), sizeClass(LAYOUT_NARROWEST.w, LAYOUT_NARROWEST.h), /fixtures\.filter\(narrowestState\)/.test(job)]).toEqual([true, 'compact', true]);
     const faults = /const FAULTS = (\{.*\});/.exec(job)?.[1];
     expect(new Function(`return ${faults}`)()).toEqual(FAULT_KINDS);

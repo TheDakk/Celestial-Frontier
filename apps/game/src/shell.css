@@ -50,9 +50,16 @@ input[type="range"] { min-height: var(--target-min, 44px); flex: 1 1 120px; max-
 [data-size-class="medium"] .dock { justify-content: flex-start; flex-wrap: wrap; }
 /* Beside an open side sheet the dock keeps to what the sheet leaves. */
 [data-size-class="medium"] body.panel-open .dock { right: calc(var(--safe-right) + min(400px, 62%)); }
-/* On a compact view the buttons share the row and wrap onto another when their words need it. */
-[data-size-class="compact"] .dock { flex-wrap: wrap; }
-[data-size-class="compact"] .dock-button { flex: 1 1 auto; justify-content: center; padding: 0 var(--cf-space-2); }
+/* On a compact view the dock is one row of tiles, each its icon above its name (Dakk's decision of 2026-12-05; the
+   legacy game's phone chips caption themselves so, 1739-1745), a count beside the icon. The tiles share the row by
+   what their names need, so the dock keeps one height; a name too long for its tile breaks inside it. */
+[data-size-class="compact"] .dock { flex-wrap: nowrap; gap: var(--cf-space-1); padding: var(--cf-space-2) var(--cf-space-1); }
+[data-size-class="compact"] .dock-button {
+  flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, auto) minmax(0, auto); justify-content: center; justify-items: center;
+  align-content: center; align-items: center; gap: 2px var(--cf-space-1); padding: var(--cf-space-1) 2px; font-size: var(--cf-type-caption);
+}
+[data-size-class="compact"] .dock-label { grid-column: 1 / -1; grid-row: 2; min-width: 0; max-width: 100%; text-align: center; overflow-wrap: anywhere; }
+[data-size-class="compact"] .dock-button:not(:has(.dock-count)) > .icon { grid-column: 1 / -1; }
 [data-size-class="wide"] .dock {
   top: var(--safe-top); right: auto; flex-direction: column; justify-content: center;
 }
@@ -274,10 +281,6 @@ select {
   [data-size-class="wide"] .missions[data-missions="board"] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--cf-space-5); align-items: start; }
   [data-size-class="wide"] .mission-chronicle h3 { margin-top: 0; padding-top: 0; border-top: 0; }
 }
-/* With a third entry the dock of a compact view keeps each name on one line, so the dock keeps its height and the
-   sheet above it its foot. */
-[data-size-class="compact"] .dock { gap: var(--cf-space-1); padding: var(--cf-space-2) var(--cf-space-1); }
-[data-size-class="compact"] .dock-button { white-space: nowrap; gap: var(--cf-space-1); padding: 0 var(--cf-space-2); }
 /* A button of the board that cannot be pressed stays solid, so its words keep a surface under them: it is told apart
    by its dashed edge and its fainter words, and the reason stands in words beside it. */
 .missions button:disabled { opacity: 1; color: var(--cf-color-faint); border-style: dashed; }
