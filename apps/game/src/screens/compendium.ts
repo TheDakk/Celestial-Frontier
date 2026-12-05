@@ -72,8 +72,8 @@ export const SHORT_SHEET_REM = 30;
 type Rect = Pick<DOMRect, 'top' | 'bottom'>;
 /** For the layout check: what is wrong with the list of a filled Compendium, in words, or null. `sheet` is the room
  *  the sheet gives the list, `note` the note, `rows` the window of the rows and `rem` the root's text size. On a short
- *  sheet the note stands after the rows. `first` is the first species' name where the Compendium stands as it opened,
- *  at the smallest text: there a species' name is in sight on every view. */
+ *  sheet the note stands after the rows. `first` is the first species' name where the Compendium stands as it opened:
+ *  there a species' name is in sight on every view. */
 export function listArrangement(at: { sheet: Rect; note: Rect; rows: Rect; rem: number; first?: Rect | null }): string | null {
   const short = at.sheet.bottom - at.sheet.top <= SHORT_SHEET_REM * at.rem;
   if (short && at.note.top < at.rows.bottom - 1) return 'on a short sheet the note stands before the rows, and pushes the species out of sight';
@@ -125,8 +125,10 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
         if (alone !== null) return alone;
       }
       const rem = parseFloat(view.getComputedStyle(root.ownerDocument.documentElement).fontSize);
-      // As it opened: nothing of the list scrolled yet. Judged at the smallest text, where the chips leave it room.
-      const opened = rem <= TEXT_SIZE_PX[''] && [rows, root.querySelector('.codex-list')!].every((pane) => pane.scrollTop === 0);
+      // As it opened: nothing of the list scrolled yet. Judged at every text size in English. In the pseudo-locale
+      // at the smallest only: at the largest, on a tablet on its side under touch, its chips are four lines of 44 px
+      // and the 330 px sheet has no room for a species under them (a known limit).
+      const opened = (ports.locale === 'en' || rem <= TEXT_SIZE_PX['']) && [rows, root.querySelector('.codex-list')!].every((pane) => pane.scrollTop === 0);
       return listArrangement({
         sheet: root.getBoundingClientRect(), note: note.getBoundingClientRect(), rows: rows.getBoundingClientRect(), rem,
         ...(opened ? { first: root.querySelector('.codex-row .codex-row-name')?.getBoundingClientRect() ?? null } : {}),

@@ -364,9 +364,31 @@ describe('the list', () => {
     body.querySelector('.codex-rows')!.scrollTop = 120;
     expect(nineteen!.arranged?.(body, ctx)).toBeNull();
     body.querySelector('.codex-rows')!.scrollTop = 0;
+    // In English it is asked at every text size, the largest included (a sheet of 273 px is short there too).
+    document.documentElement.style.fontSize = '17px';
+    expect(nineteen!.arranged?.(body, ctx)).toBe('no species is in sight as the Compendium opens: the first one\'s name ends at 440, the sheet at 390');
+    document.documentElement.style.fontSize = '13px';
     lay(520, 248);
     at(body.querySelector('.codex-chip-row:last-child .codex-chip:last-child')!, 173, 44);
     expect(nineteen!.arranged?.(body, ctx)).toBe('a chip stands alone on a line of its row: its 4 chips stand 3 and 1 to a line');
+    document.documentElement.style.fontSize = '';
+    page.button.click();
+    // In the pseudo-locale it is asked at the smallest text and not at the largest (the one known case).
+    const long = await withCompendium({ closed: true, search: '?locale=qps-ploc' });
+    const filled = long.registry.screens().find((one) => one.id === 'compendium')!.fixtures[1]!;
+    filled.setup(ctx);
+    long.button.click();
+    const sheet = long.body() as HTMLElement;
+    const under = (size: string): string | null | undefined => {
+      document.documentElement.style.fontSize = size;
+      at(sheet, 117, 273);
+      at(sheet.querySelector('.codex-note')!, 700, 68);
+      at(sheet.querySelector('.codex-rows')!, 380, 240);
+      for (const chip of sheet.querySelectorAll('.codex-chip')) at(chip, 125, 44);
+      at(sheet.querySelector('.codex-row .codex-row-name')!, 420, 20);
+      return filled.arranged?.(sheet, ctx);
+    };
+    expect([under('13px'), under('17px')]).toEqual(['no species is in sight as the Compendium opens: the first one\'s name ends at 440, the sheet at 390', null]);
     document.documentElement.style.fontSize = '';
   });
 });
