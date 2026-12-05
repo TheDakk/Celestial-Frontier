@@ -3,8 +3,9 @@
    LEGACY celestial-frontier.html, v1.8.9:
    - the plate (`#rank`) is the first thing of the top bar's one row, at its left, with the search field at the
      right of the same row; the bar shows no title (`#brand` is not shown, 79); the plate is one line, at most
-     `min(38vw, 340px)` wide, cut with an ellipsis (93-96, 104); on a narrow screen it is smaller, at most 58% of
-     the width, still one line and still cut, and the search field takes what is left, 56 px at least (1505-1512);
+     `min(38vw, 340px)` wide, cut with an ellipsis (93-96, 104); on a screen up to 900 px wide it is smaller, at most
+     58% of the width, still one line and still cut, and the search field takes what is left, 56 px at least
+     (1503-1512);
      the larger text sizes are held down there so it never leaves its row (1516-1521);
    - the chip (`#chchip`, `_chBadge` 24981-25079) is fixed at the left under the top bar (1846): the first accepted
      Charter, else the chapter's next goal, with its count "p / n" and how many more are accepted; with no
@@ -16,7 +17,8 @@
    Here: the plate is the first thing of the bar, at its left, and the search field ends it: its room is measured,
    and a name too long for it is cut with an ellipsis. The bar draws no title at any size, as the legacy bar draws
    none (Dakk's decision of 2026-12-05): the page's heading is kept for a reader and not drawn. The plate is at most
-   58% of a compact view and at most `min(38vw, 340px)` of any other, the legacy game's two rules. The chip stands
+   58% of a view up to 900 px wide and at most `min(38vw, 340px)` of a wider one, the legacy game's two rules at the
+   legacy game's own breakpoint (not this game's size classes). The chip stands
    under the bar at the left and is not shown while something lies over that corner: the survey card or a sheet on a
    compact view, a standing notice on a compact or a medium one.
 
@@ -58,18 +60,27 @@ const LONGEST_NAME = 'Wwwwwwww Mmmmmmmm Wwwwww';
 const HUD_WITH_CARD = 'hud-charter-card';
 /** The room kept between the plate and the search field. */
 const PLATE_GAP = 12;
-/** The most of a compact view's width the plate takes (LEGACY 1508: `max-width:58vw`), and the most of any other
- *  view's (LEGACY 95: `max-width:min(38vw,340px)`). */
-export const PLATE_MOST_COMPACT = 0.58;
+/** The plate's two legacy rules, keyed on the view's width as the legacy stylesheet keys them: on a view up to
+ *  900 px wide at most 58% of it (LEGACY 1511, `max-width:58vw` inside `@media (max-width:900px)`, 1503); on a wider
+ *  one at most the lesser of 38% and 340 px (LEGACY 96, `max-width:min(38vw,340px)`). */
+export const PLATE_NARROW = { upTo: 900, share: 0.58 } as const;
 export const PLATE_MOST = { share: 0.38, px: 340 } as const;
 
-/** What is wrong with the plate's width on this view, in words; null when it keeps the legacy game's rule for it. */
-export function plateTooWide(sizeClass: string, plateWidth: number, viewWidth: number): string | null {
-  if (sizeClass === 'compact') {
-    return plateWidth > viewWidth * PLATE_MOST_COMPACT + 1 ? `the plate is ${Math.round(plateWidth)} px wide, over 58% of a view of ${Math.round(viewWidth)}` : null;
+/** What is wrong with the plate's width on a view this wide, in words; null when it keeps the legacy game's rule. */
+export function plateTooWide(plateWidth: number, viewWidth: number): string | null {
+  if (viewWidth <= PLATE_NARROW.upTo) {
+    return plateWidth > viewWidth * PLATE_NARROW.share + 1 ? `the plate is ${Math.round(plateWidth)} px wide, over 58% of a view of ${Math.round(viewWidth)}` : null;
   }
   return plateWidth > Math.min(viewWidth * PLATE_MOST.share, PLATE_MOST.px) + 1
     ? `the plate is ${Math.round(plateWidth)} px wide, over the lesser of 38% and 340 px of a view of ${Math.round(viewWidth)}` : null;
+}
+/** The most the legacy rule gives the plate on a view this wide, in pixels. */
+const plateMost = (viewWidth: number): number => (viewWidth <= PLATE_NARROW.upTo ? viewWidth * PLATE_NARROW.share : Math.min(viewWidth * PLATE_MOST.share, PLATE_MOST.px));
+/** What is wrong when a name is cut short of what the legacy rule and the bar's own room (to the search field) both
+ *  allow it, in words: a tablet must not cut a name the legacy game shows whole. */
+export function plateCutEarly(plateWidth: number, wordsWidth: number, room: number, viewWidth: number): string | null {
+  const most = Math.min(plateMost(viewWidth), room);
+  return wordsWidth > plateWidth + 1 && plateWidth < most - 2 ? `the plate is cut at ${Math.round(plateWidth)} px where a view of ${Math.round(viewWidth)} gives it ${Math.round(most)}` : null;
 }
 /** What is wrong when the bar draws the game's title, in words: the legacy bar draws none at any size (79). The
  *  heading is kept for a reader, cut to a point. */
@@ -89,11 +100,16 @@ export function hudScreen(ports: HudPorts): ScreenDef {
       change(live);
       refresh?.();
     },
-    arranged(root, ctx) {
+    arranged(root) {
       const doc = root.ownerDocument;
       const title = doc.querySelector('#app > h1')?.getBoundingClientRect();
-      return titleDrawn(title?.width ?? 0, title?.height ?? 0)
-        ?? plateTooWide(ctx.sizeClass(), doc.querySelector('.hud .nameplate')?.getBoundingClientRect().width ?? 0, doc.defaultView!.innerWidth);
+      const plate = doc.querySelector<HTMLElement>('.hud .nameplate');
+      const width = plate?.getBoundingClientRect().width ?? 0;
+      const view = doc.defaultView!;
+      // The bar's own room for it, measured to the search field (`place`); not a number where nothing ends the plate.
+      const room = parseFloat(plate?.parentElement?.style.maxWidth ?? '');
+      return titleDrawn(title?.width ?? 0, title?.height ?? 0) ?? plateTooWide(width, view.innerWidth)
+        ?? plateCutEarly(width, width + (plate?.scrollWidth ?? 0) - (plate?.clientWidth ?? 0), Number.isFinite(room) ? room : Infinity, view.innerWidth);
     },
   });
   return {

@@ -303,8 +303,9 @@ select {
   max-width: calc(100% - var(--safe-left) - var(--safe-right) - 2 * var(--cf-space-3));
 }
 .hud-plate .nameplate { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
-[data-size-class="compact"] .hud-plate .nameplate { max-width: min(100%, 58vw); }
-[data-size-class="medium"] .hud-plate .nameplate, [data-size-class="wide"] .hud-plate .nameplate { max-width: min(100%, 38vw, 340px); }
+/* Its most is the legacy game's, at the legacy game's own breakpoint (96; 1511 inside 900 px), not the size classes'. */
+.hud-plate .nameplate { max-width: min(100%, 38vw, 340px); }
+@media (max-width: 900px) { .hud-plate .nameplate { max-width: min(100%, 58vw); } }
 .hud-chip-slot {
   position: absolute; z-index: 2; top: calc(var(--safe-top) + var(--top-bar) + var(--cf-space-2)); left: calc(var(--safe-left) + var(--cf-space-3));
   max-width: calc(100% - var(--safe-left) - var(--safe-right) - 2 * var(--cf-space-3));

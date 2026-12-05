@@ -7,7 +7,7 @@ import { createMemoryBackend, initializeFreshV5, type SaveStateV2 } from '@cf/pe
 import { ASC_CHAPTERS_DATA } from '@cf/scene';
 import type { GameEvents } from '../src/events';
 import { REGISTRY, bootSave } from '../src/save/index';
-import { chipOf, hudScreen, plateTooWide, titleDrawn } from '../src/screens/hud';
+import { chipOf, hudScreen, plateCutEarly, plateTooWide, titleDrawn } from '../src/screens/hud';
 import { HUD_CATALOG, SETTINGS_CATALOG } from '../src/screens/strings';
 import { iconOrStandIn } from '@cf/art-interface';
 import { LOCALIZED_ATTRIBUTES, PANEL_LAYOUT_EVENT, currentSheet, interfaceGaps, pseudoLocalize, sheetColours } from '../src/ui';
@@ -402,13 +402,18 @@ describe('the objective chip', () => {
     expect([pseudo.chip()!.querySelector('.chip-count')!.textContent, pseudo.chip()!.querySelector('.chip-text')!.textContent]).toEqual(['0 / 1', english.chip()!.querySelector('.chip-text')!.textContent]);
   });
 
-  it('on a compact view the plate takes at most 58% of the width, and each state says so to the layout check (LEGACY 1508)', async () => {
-    expect([plateTooWide('compact', 208, 360), plateTooWide('compact', 209, 360), plateTooWide('compact', 198, 340)]).toEqual([null, null, null]);
-    expect([plateTooWide('compact', 211, 360), plateTooWide('compact', 340, 340)]).toEqual(['the plate is 211 px wide, over 58% of a view of 360', 'the plate is 340 px wide, over 58% of a view of 340']);
-    // On any other view: at most the lesser of 38% of the width and 340 px (LEGACY 95).
-    expect([plateTooWide('medium', 292, 768), plateTooWide('wide', 341, 1280), plateTooWide('wide', 341, 1920)]).toEqual([null, null, null]);
-    expect([plateTooWide('medium', 294, 768), plateTooWide('wide', 343, 1280)])
-      .toEqual(['the plate is 294 px wide, over the lesser of 38% and 340 px of a view of 768', 'the plate is 343 px wide, over the lesser of 38% and 340 px of a view of 1280']);
+  it('the plate takes at most 58% of a view up to 900 px wide and the lesser of 38% and 340 px of a wider one, and each state says so to the layout check (LEGACY 1511 inside 1503, and 96)', async () => {
+    expect([plateTooWide(208, 360), plateTooWide(209, 360), plateTooWide(198, 340)]).toEqual([null, null, null]);
+    expect([plateTooWide(211, 360), plateTooWide(340, 340)]).toEqual(['the plate is 211 px wide, over 58% of a view of 360', 'the plate is 340 px wide, over 58% of a view of 340']);
+    // The rule changes at the legacy game's breakpoint, 900 px, not with the size class: a tablet keeps the 58%.
+    expect([[446, 768], [490, 844], [523, 900], [341, 901], [341, 1280], [341, 1920]].map(([plate, view]) => plateTooWide(plate!, view!))).toEqual([null, null, null, null, null, null]);
+    expect([[448, 768], [492, 844], [525, 900], [343, 901], [343, 1280]].map(([plate, view]) => plateTooWide(plate!, view!))).toEqual([
+      'the plate is 448 px wide, over 58% of a view of 768', 'the plate is 492 px wide, over 58% of a view of 844', 'the plate is 525 px wide, over 58% of a view of 900',
+      'the plate is 343 px wide, over the lesser of 38% and 340 px of a view of 901', 'the plate is 343 px wide, over the lesser of 38% and 340 px of a view of 1280']);
+    // A name cut short of what the rule and the bar's room both give it is said too: (plate, its words, room, view).
+    expect([plateCutEarly(445, 520, 600, 768), plateCutEarly(300, 520, 300, 768), plateCutEarly(292, 292, 600, 768), plateCutEarly(340, 520, 900, 1280)]).toEqual([null, null, null, null]);
+    expect([plateCutEarly(292, 520, 600, 768), plateCutEarly(321, 520, 600, 844), plateCutEarly(340, 520, 600, 900)])
+      .toEqual(['the plate is cut at 292 px where a view of 768 gives it 445', 'the plate is cut at 321 px where a view of 844 gives it 490', 'the plate is cut at 340 px where a view of 900 gives it 522']);
     // Each state of the bar measures the plate that is drawn, on the view it is drawn in.
     const page = await bootPage();
     const hud = page.registry.screens().find((screen) => screen.id === 'hud')!;
@@ -421,6 +426,14 @@ describe('the objective chip', () => {
       expect([state.id, state.arranged?.(document.querySelector<HTMLElement>('.stage')!, compact)]).toEqual([state.id, null]);
       wide(300);
       expect([state.id, state.arranged?.(document.querySelector<HTMLElement>('.stage')!, compact)]).toEqual([state.id, 'the plate is 300 px wide, over 58% of a view of 360']);
+      // On a tablet, the same plate with its words cut where the desktop's rule would cut them.
+      vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(768);
+      wide(292);
+      expect([state.id, state.arranged?.(document.querySelector<HTMLElement>('.stage')!, compact)]).toEqual([state.id, null]);
+      vi.spyOn(plate, 'scrollWidth', 'get').mockReturnValue(120);
+      expect([state.id, state.arranged?.(document.querySelector<HTMLElement>('.stage')!, compact)]).toEqual([state.id, 'the plate is cut at 292 px where a view of 768 gives it 445']);
+      vi.spyOn(plate, 'scrollWidth', 'get').mockReturnValue(0);
+      vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(360);
     }
   });
 
