@@ -9,6 +9,7 @@ import { worldDescriptorAt } from '../src/world';
 import { EARTH } from './capture-support';
 import { bondWith, earthId, heldPage, worldDeposits } from './care-support';
 import { SOL, solWorld } from './landing-support';
+import { badgeAlone, missionsArrangement } from '../src/screens/missions-fixtures';
 import { MINUTE, missionsPage, type MissionsPage } from './screen-missions-support';
 import { pretendLayout, settled } from './shell-support';
 import { recordCanvasPainting } from './support/fake-canvas';
@@ -36,6 +37,40 @@ async function sendCivet(page: MissionsPage): Promise<void> {
   page.send().click();
   await settled();
 }
+
+describe('a mission\'s badge and its row', () => {
+  const rect = (left: number, top: number, width: number, height = 20) => ({ left, top, width, right: left + width, bottom: top + height });
+  it('the layout check is told when a badge stands alone under its row, and not when the row\'s last name stands with it or one line cannot hold both', () => {
+    const line = rect(16, 100, 356, 40);
+    // The name and the badge on one line, the first of the row or the second.
+    expect(badgeAlone(line, rect(200, 100, 50), rect(254, 100, 110))).toBeNull();
+    expect(badgeAlone(line, rect(16, 120, 50), rect(70, 120, 180))).toBeNull();
+    // As it was: the row ends on its dash and the badge is alone beneath, though the two would fit one line.
+    expect(badgeAlone(line, rect(300, 100, 50), rect(16, 120, 180))).toBe('a mission\'s badge stands alone on the line under its row, 20 px below the row\'s last name');
+    // A name and a badge too long for one line of the row together: they part, and that is no fault.
+    expect(badgeAlone(line, rect(16, 120, 240), rect(16, 140, 180))).toBeNull();
+    // A row without its badge beside a name is not a row.
+    expect(badgeAlone(line, undefined, rect(16, 120, 180))).toBe('a mission\'s row has no badge beside its last name');
+  });
+  it('every state of the board hands its rows to that rule', async () => {
+    const page = await missionsPage();
+    page.choose('companion', 'Platypus');
+    page.send().click();
+    await settled();
+    const row = page.body().querySelector('.mission-row')!;
+    const box = (el: Element, at: ReturnType<typeof rect>): void => { Object.defineProperty(el, 'getBoundingClientRect', { configurable: true, value: () => at }); };
+    const panel = page.body().closest('.panel')!;
+    box(panel, { left: 0, top: 200, width: 1024, right: 1024, bottom: 700 });
+    Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, value: 1024 });
+    box(row.querySelector('.mission-line')!, rect(16, 100, 356, 40));
+    box(row.querySelector('.mission-where')!, rect(300, 100, 50));
+    box(row.querySelector('.mission-badge')!, rect(354, 100, 0));
+    for (const picker of page.body().querySelectorAll('.mission-pickers select')) box(picker, rect(16, 300 + 50 * [...picker.parentElement!.children].indexOf(picker), 300));
+    expect(missionsArrangement(page.body() as HTMLElement, 'compact')).toBeNull();
+    box(row.querySelector('.mission-badge')!, rect(16, 120, 180));
+    expect(missionsArrangement(page.body() as HTMLElement, 'compact')).toBe('a mission\'s badge stands alone on the line under its row, 20 px below the row\'s last name');
+  });
+});
 
 describe('the Missions screen', () => {
   it('is in the dock under its own name and opens as the painted port\'s board, in its order', async () => {
@@ -143,6 +178,12 @@ describe('the Missions screen', () => {
     await settled();
     expect(page.rows()).toEqual(['Platypus · Prospect (Short) · Earth — Away — 10 min of play left']);
     expect(page.body().querySelector('.mission-badge')!.textContent).toBe('Away — 10 min of play left');
+    // The row's last name and its dash are one piece of the line with the badge: a row too long for its line breaks
+    // before the name, and the badge does not stand alone under it.
+    const line = page.body().querySelector('.mission-line')!;
+    const tail = line.querySelector('.mission-tail')!;
+    expect([...line.childNodes].map((node) => (node instanceof HTMLElement && node.className !== '' ? `<${node.className}>` : node.textContent))).toEqual(['Platypus', ' · Prospect (Short) · ', '<mission-tail>']);
+    expect([...tail.children].map((part) => [part.className, part.textContent])).toEqual([['mission-where', 'Earth — '], ['mission-badge', 'Away — 10 min of play left']]);
     expect([page.slots(), page.message()]).toEqual(['Field slots: 1 of 2 in use', 'Platypus set out. It returns after 10 min of play.']);
     expect([page.claim().textContent, page.claim().disabled, page.claim().title, page.recall().textContent, page.recall().title, page.claimWhy()])
       .toEqual(['Claim', true, 'Still away.', 'Recall', 'Recall any time: it comes home unhurt, with nothing.', []]);

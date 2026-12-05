@@ -70,10 +70,20 @@ const three = (gone: number, held: Refusal = null): MissionCompanion[] => [PLATY
   .map((name, index) => companion(index + 1, name, index === 1, index < gone ? held ?? 'creature-assigned' : held));
 const FAR_SURVEY = { type: 'survey', length: 'long', worldName: FAR.worldName } as const;
 
+type Rect = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom' | 'width'>;
+/** What is wrong when a mission's badge stands alone on a line under its row, in words, or null: the row's last name
+ *  and its dash stand on the badge's line, unless one line of the row cannot hold the three. */
+export function badgeAlone(line: Rect | undefined, where: Rect | undefined, badge: Rect | undefined): string | null {
+  if (line === undefined || where === undefined || badge === undefined) return 'a mission\'s row has no badge beside its last name';
+  const under = badge.top >= where.bottom - 1;
+  return under && where.width + badge.width + 8 <= line.width ? `a mission's badge stands alone on the line under its row, ${Math.round(badge.top - where.top)} px below the row's last name` : null;
+}
+
 /** What is wrong with the arrangement of a drawn board for this view, or null. The three authored layouts: on a
     compact view the panel is a sheet across the foot and the four pickers are stacked; on a medium view it is a
     sheet down the right side and the pickers stand two by two; on a wide view it stands beside the map, and from
-    1,280 px the Chronicle stands beside the rest of the board, under it otherwise. */
+    1,280 px the Chronicle stands beside the rest of the board, under it otherwise. On every view no badge stands
+    alone under its row. */
 export function missionsArrangement(root: HTMLElement, sizeClass: 'compact' | 'medium' | 'wide'): string | null {
   const view = root.ownerDocument.documentElement.clientWidth;
   const panel = root.closest('.panel')!.getBoundingClientRect();
@@ -84,6 +94,10 @@ export function missionsArrangement(root: HTMLElement, sizeClass: 'compact' | 'm
   const lines = new Set([...root.querySelectorAll('.mission-pickers select')].map((picker) => Math.round(picker.getBoundingClientRect().top))).size;
   const wanted = sizeClass === 'compact' ? 4 : 2;
   if (lines !== 0 && lines !== wanted) return `the four pickers stand on ${lines} lines; a ${sizeClass} view has them on ${wanted}`;
+  for (const row of root.querySelectorAll('.mission-row')) {
+    const alone = badgeAlone(row.querySelector('.mission-line')?.getBoundingClientRect(), row.querySelector('.mission-where')?.getBoundingClientRect(), row.querySelector('.mission-badge')?.getBoundingClientRect());
+    if (alone !== null) return alone;
+  }
   const [main, chronicle] = [root.querySelector('.missions-main')?.getBoundingClientRect(), root.querySelector('.mission-chronicle')?.getBoundingClientRect()];
   if (main === undefined || chronicle === undefined) return null;
   const beside = chronicle.left >= main.right - 1;

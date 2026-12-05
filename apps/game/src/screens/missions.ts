@@ -104,8 +104,14 @@ export function missionsScreen(ports: MissionsPorts): MissionsScreen {
         const rows = board.active.map((mission) => {
           const why = mission.claimRefusal === null ? null : missionClaimReason(mission.claimRefusal);
           const isArmed = armed === mission.missionId;
+          // The row's last name and the dash after it stand with the badge: a row too long for its line breaks before
+          // them, so the badge never stands alone under it.
+          const line = rowPieces(mission);
+          const last = line.map((piece) => piece.kind).lastIndexOf('data');
           return el('div', { class: 'mission-row', 'data-mission': mission.missionId },
-            el('p', { class: 'mission-line' }, ...show(rowPieces(mission)), el('span', { class: 'mission-badge', 'data-badge': mission.status }, ...show(badgePieces(mission)))),
+            el('p', { class: 'mission-line' }, ...show(line.slice(0, Math.max(last, 0))),
+              el('span', { class: 'mission-tail' }, el('span', { class: 'mission-where' }, ...show(line.slice(Math.max(last, 0)))),
+                el('span', { class: 'mission-badge', 'data-badge': mission.status }, ...show(badgePieces(mission))))),
             el('div', { class: 'mission-acts' },
               el('button', { type: 'button', 'data-claim': mission.missionId, disabled: mission.claimRefusal !== null, title: why }, MISSION_WORDS.claim),
               el('button', { type: 'button', 'data-recall': mission.missionId, 'data-armed': String(isArmed), title: MISSION_WORDS.recallTip }, isArmed ? MISSION_WORDS.recallArmed : MISSION_WORDS.recall)),
