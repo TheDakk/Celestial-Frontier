@@ -107,6 +107,9 @@ export function landingScreen(ports: LandingPorts): LandingScreen {
   let shown: LandingScreen['shown'] = () => null;
   /** The seconds a state of the layout check is drawn at; null for the clock's own. */
   let heldSeconds: number | null = null;
+  /** A state of the layout check is drawn past training, so its full-size control is laid out. */
+  let pastTraining = false;
+  const trained = (): boolean => pastTraining || ports.tutDone();
 
   /** A state of the layout check: a world of home's system, its region, and the first second the scene is as asked. */
   const state = (id: string, seed: number, regionKey: string | null, is: (scene: LandingScene) => boolean): ScreenDef['fixtures'][number] => ({
@@ -119,6 +122,7 @@ export function landingScreen(ports: LandingPorts): LandingScreen {
       const key = typeof region === 'string' ? region : null;
       const route = landingSceneRoute(world.planet.type, key);
       heldSeconds = 0;
+      pastTraining = true;
       for (let s = 0; s < 50_000; s++) {
         if (!is(landingScene({ planet: world.planet, band: world.band, regionKey: key, route, worldName: world.name, rows: world.rows, seconds: s, stage: 'wide' }))) continue;
         heldSeconds = s;
@@ -138,6 +142,10 @@ export function landingScreen(ports: LandingPorts): LandingScreen {
       state('landing-earth-night-aurora', 133, 'temperate', (scene) => scene.aurora),
       state('landing-mars-dust', 134, null, (scene) => scene.weather === 'dust' && scene.time === 'day'),
       state('landing-jupiter-deck', 135, null, (scene) => scene.time === 'day'),
+      // Earth's riverbank again in the three lights the first state does not show: dusk, a storm by day, and deep winter's lying snow.
+      state('landing-earth-dusk', 133, 'temperate', (scene) => scene.light === 'dusk' && scene.weather === null),
+      state('landing-earth-storm', 133, 'temperate', (scene) => scene.light === 'storm'),
+      state('landing-earth-winter', 133, 'temperate', (scene) => scene.light === 'snow' && scene.weather === null),
       {
         id: 'landing-descent-mars',
         setup() {
@@ -202,7 +210,7 @@ export function landingScreen(ports: LandingPorts): LandingScreen {
       title.replaceChildren(el('span', {}, scene.header.lead), ' — ', el('span', { 'data-l10n-skip': true }, rest));
       caption.replaceChildren(...scene.caption.flatMap((part, i) => (i === 0 ? [el('span', {}, part)] : [' · ', el('span', {}, part)])),
         ...(kit === null ? [' · ', el('span', {}, LANDING_WORDS_UI.noKit)] : []));
-      const training = !ports.tutDone();
+      const training = !trained();
       picture.setAttribute('aria-label', training ? LANDING_WORDS_UI.pictureTraining : LANDING_WORDS_UI.picture);
       // In training the press of the picture continues, so no control offers a full size that would do nothing.
       actions.replaceChildren(...(training ? [] : [el('button', { type: 'button', 'data-act': 'zoom', 'aria-pressed': String(view.dataset.zoom === 'true'), title: LANDING_WORDS_UI.zoomTip }, LANDING_WORDS_UI.zoom)]));
@@ -285,6 +293,7 @@ export function landingScreen(ports: LandingPorts): LandingScreen {
       open = null;
       drawn = null;
       heldSeconds = null;
+      pastTraining = false;
       view.hidden = true;
       view.setAttribute('aria-hidden', 'true');
       delete view.dataset.zoom;
@@ -340,7 +349,7 @@ export function landingScreen(ports: LandingPorts): LandingScreen {
       if (target.closest('[data-landing-close]') || target.closest('[data-act="stay"]')) { close(); return; }
       if (target.closest('[data-act="zoom"]') || target.closest('[data-act="zoom-picture"]')) {
         // In training the press of the picture continues: it closes the view.
-        if (!ports.tutDone()) { close(); return; }
+        if (!trained()) { close(); return; }
         if (view.dataset.zoom === 'true') delete view.dataset.zoom; else view.dataset.zoom = 'true';
         card.querySelector('[data-act="zoom"]')?.setAttribute('aria-pressed', String(view.dataset.zoom === 'true'));
         fit();

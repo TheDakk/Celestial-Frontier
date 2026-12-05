@@ -43,7 +43,7 @@ export interface SceneLayers {
 
 const AURORA = 0;
 const SETTLEMENT = 1;
-const AURORA_COLOURS: readonly number[] = [0, 0x1c6b5c, 0x35b58c, 0x9af2c6];
+const AURORA_COLOURS: readonly number[] = [0, 0x25545f, 0x2f7f78, 0x58b99a];
 /** A settlement's four shades, dark to light, by the light: the lightest is its windows. */
 const SETTLEMENT_COLOURS: Readonly<Record<SceneLight, readonly number[]>> = Object.freeze({
   day: [0, 0x3b3f4c, 0x676c7a, 0x9a9faa, 0xc9ccd2], dusk: [0, 0x33303f, 0x5b5263, 0x857686, 0xf2c36b],
@@ -51,24 +51,23 @@ const SETTLEMENT_COLOURS: Readonly<Record<SceneLight, readonly number[]>> = Obje
   snow: [0, 0x474c5a, 0x7a808e, 0xb3b8c3, 0xe6e9ee],
 });
 
-/** Curtains of light across the sky, `w` wide: three solid bands, light above dark, on a slow wave of the world's own. */
+/** The aurora's height: it hangs in the upper half of the sky, its foot no lower than half way to the horizon. */
+const AURORA_HEIGHT = 44;
+/** A ribbon of light across the sky, `w` wide: three solid bands, light above dark, on a wandering edge of the world's own. */
 function auroraPicture(w: number, seed: number): { w: number; h: number; pixels: Uint8Array } {
-  const h = 44;
+  const h = AURORA_HEIGHT;
   const pixels = new Uint8Array(w * h);
   const draw = mulberry32((seed ^ 0xa0a0) >>> 0);
-  const step = 8;
-  const tops: number[] = [];
-  let top = 6 + Math.floor(draw() * 10);
-  for (let x = 0; x <= w; x += step) {
-    tops.push(top);
-    top = Math.max(0, Math.min(20, top + Math.floor(draw() * 9) - 4));
-  }
-  for (let x = 0; x < w; x++) {
-    // A curtain is cut into columns of the step's width; every third column is left dark.
-    const column = Math.floor(x / step);
-    if (column % 3 === 2) continue;
-    const y0 = tops[column]!;
-    for (let y = y0; y < Math.min(h, y0 + 22); y++) pixels[y * w + x] = y - y0 < 5 ? 3 : y - y0 < 13 ? 2 : 1;
+  // A ribbon in columns four pixels wide: its upper edge wanders a step at a time, and each column trails a ray of its own length.
+  const step = 4;
+  let top = 4 + Math.floor(draw() * 8);
+  for (let x = 0; x < w; x += step) {
+    top = Math.max(0, Math.min(14, top + Math.floor(draw() * 5) - 2));
+    const ray = 12 + Math.floor(draw() * 18);
+    for (let y = top; y < Math.min(h, top + ray); y++) {
+      const value = y - top < 3 ? 3 : y - top < 9 ? 2 : 1;
+      for (let dx = 0; dx < step && x + dx < w; dx++) pixels[y * w + x + dx] = value;
+    }
   }
   return { w, h, pixels };
 }
@@ -113,7 +112,7 @@ export function sceneLayers(scene: ComposedScene, input: Readonly<{
   const cut = scene.steps.findIndex((step) => step.kind === 'insert' && step.name === 'swimmers');
   const behind = flattenScene({ ...scene, steps: scene.steps.slice(0, cut) }, (point, picture: ScenePicture) => {
     if (point === 'sky-bodies' && aurora && scene.horizon !== null) {
-      standPicture(picture, auroraPicture(w, seed), { x: w >> 1, ground: Math.max(0, scene.horizon - 24) }, AURORA);
+      standPicture(picture, auroraPicture(w, seed), { x: w >> 1, ground: Math.max(AURORA_HEIGHT, scene.horizon >> 1) }, AURORA);
     }
     if (point === 'midground' && era !== 'none') {
       const place = scene.slots.settlement[0];

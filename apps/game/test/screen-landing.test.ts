@@ -269,15 +269,16 @@ describe('the descent prompt', () => {
 });
 
 describe('the states the layout check draws', () => {
-  it('each of the six opens its scene, by its route, and the prompt its own', async () => {
+  it('each of the nine opens its scene, by its route, and the prompt its own', async () => {
     const booted = await page({ backend: await pastTraining(), width: 1280, height: 800 });
     const ctx = { bus: booted.env.bus, sizeClass: () => 'wide' as const, inputMode: () => 'mouse' as const };
     const fixtures = screen(booted).fixtures;
     expect(fixtures.map((one) => one.id)).toEqual([
-      'landing-earth-temperate-day', 'landing-earth-opensea-rain', 'landing-earth-coral', 'landing-earth-night-aurora', 'landing-mars-dust', 'landing-jupiter-deck', 'landing-descent-mars',
+      'landing-earth-temperate-day', 'landing-earth-opensea-rain', 'landing-earth-coral', 'landing-earth-night-aurora', 'landing-mars-dust', 'landing-jupiter-deck',
+      'landing-earth-dusk', 'landing-earth-storm', 'landing-earth-winter', 'landing-descent-mars',
     ]);
     const seen: Record<string, unknown> = {};
-    for (const fixture of fixtures.slice(0, 6)) {
+    for (const fixture of fixtures.slice(0, 9)) {
       fixture.setup(ctx);
       const { scene, gaps } = screen(booted).shown()!;
       seen[fixture.id] = [scene.route, scene.light, scene.weather, scene.aurora];
@@ -294,8 +295,11 @@ describe('the states the layout check draws', () => {
       'landing-earth-night-aurora': ['land', 'night', null, true],
       'landing-mars-dust': ['land', 'storm', 'dust', false],
       'landing-jupiter-deck': ['deck', 'day', null, false],
+      'landing-earth-dusk': ['land', 'dusk', null, false],
+      'landing-earth-storm': ['land', 'storm', 'rain', false],
+      'landing-earth-winter': ['land', 'snow', null, false],
     });
-    fixtures[6]!.setup(ctx);
+    fixtures[9]!.setup(ctx);
     expect([view().dataset.state, q('.landing-title')!.textContent]).toEqual(['prompt', 'Begin descent — Mars?']);
   });
 });
