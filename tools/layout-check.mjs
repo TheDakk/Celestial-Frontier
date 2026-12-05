@@ -11,7 +11,9 @@
 //   --plant <fault>  plant a fault (clipped, overlap, small, see-through, wide-caption, no-scroll-cue, faint-scroll-cue,
 //                    covered-row, dock-beside, sheet-over-map, world-lost) in every case of the run
 // The browser is CF_BROWSER, else the first of the usual Edge, Chrome and Chromium places.
-// Exit 0: no problem. Exit 1: problems, each printed with its case. Exit 2: no browser, or the run could not start.
+// Exit 0: no problem. Exit 1: problems, each printed with its case; a fault of the map beside a sheet that the game
+// itself has on the screen its proof is planted on is one of them: that proof is skipped, said so, and the run goes on.
+// Exit 2: no browser, the run could not start, or the check did not prove itself.
 // It uses no network beyond 127.0.0.1, downloads nothing, and is not part of `npm run gate`.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -175,16 +177,24 @@ try {
   const proofs = [...clean, ...Object.keys(FAULTS).map((fault) => proofOf(fault, { fault }))];
   const proved = await layOut(proofs, pages);
   const failures = [];
+  let unproved = 0;
   proved.slice(clean.length).forEach((result, i) => {
     const fault = proofs[i + clean.length].query.fault;
-    const unplanted = new Set(proved[FAULT_STATES[fault] === undefined ? 0 : 1 + Object.keys(FAULT_STATES).indexOf(fault)].problems.map(lineOf));
+    const without = proved[FAULT_STATES[fault] === undefined ? 0 : 1 + Object.keys(FAULT_STATES).indexOf(fault)].problems;
+    const unplanted = new Set(without.map(lineOf));
     const added = result.problems.filter((problem) => !unplanted.has(lineOf(problem)));
     const named = added.filter((problem) => problem.kind === FAULTS[fault] && problem.ids.some((id) => id.includes(`[data-fault="${fault}"]`) || id.includes('a planted caption')
       || (problem.kind === 'arrangement' && id === FAULT_PARTS[fault]?.[0] && problem.detail.includes(FAULT_PARTS[fault][1]))));
     const others = added.filter((problem) => !named.includes(problem));
-    const already = result.problems.find((problem) => problem.kind === 'arrangement' && problem.ids[0] === FAULT_PARTS[fault]?.[0] && problem.detail.includes(FAULT_PARTS[fault][1]) && unplanted.has(lineOf(problem)));
-    if (already !== undefined) failures.push(`the planted fault "${fault}" cannot be told from a fault its screen has without it — ${lineOf(already)}`);
-    else if (named.length === 0) failures.push(`the planted fault "${fault}" was not reported as ${FAULTS[fault]} (reported: ${added.map(lineOf).join('; ') || 'nothing'})`);
+    // A screen whose own part is at fault with nothing planted cannot prove a fault planted on that part: the fault is
+    // the game's, not the check's. It is said, the proof is skipped, and the run lists every case that has it.
+    const already = FAULT_STATES[fault] === undefined ? undefined : without.find((problem) => problem.kind === 'arrangement' && problem.ids[0] === FAULT_PARTS[fault][0]);
+    if (already !== undefined) {
+      console.error(`selftest: planted "${fault}" is NOT proved: ${nameOf(proofOf(fault))} is at fault with nothing planted — ${lineOf(already)}`);
+      unproved += 1;
+      return;
+    }
+    if (named.length === 0) failures.push(`the planted fault "${fault}" was not reported as ${FAULTS[fault]} (reported: ${added.map(lineOf).join('; ') || 'nothing'})`);
     else console.log(`selftest: planted "${fault}" is reported — ${lineOf(named[0])}`);
     if (others.length > 0) failures.push(`the planted fault "${fault}" was also reported as: ${others.map(lineOf).join('; ')}`);
   });
@@ -194,7 +204,10 @@ try {
     clean.forEach((one, i) => { for (const problem of proved[i].problems) console.error(`selftest: ${nameOf(one)}, nothing planted — ${lineOf(problem)}`); });
     throw new Error('the check did not prove itself');
   }
-  console.log(`selftest: ${Object.keys(FAULTS).length} planted faults are each reported as themselves, and the same screen without them reports none of them (${elapsed()})`);
+  if (unproved > 0) {
+    console.error(`selftest: ${Object.keys(FAULTS).length - unproved} of ${Object.keys(FAULTS).length} planted faults are proved; ${unproved} could not be, for a fault the game itself has (${elapsed()})`);
+    exitCode = 1;
+  } else console.log(`selftest: ${Object.keys(FAULTS).length} planted faults are each reported as themselves, and the same screen without them reports none of them (${elapsed()})`);
 
   if (!selftestOnly) {
     const fixtures = proved[0].fixtures;

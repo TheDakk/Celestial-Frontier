@@ -33,7 +33,8 @@ export function plantFault(fault: Fault, host: HTMLElement): void {
     return;
   }
   if (fault === 'world-lost') {
-    [...host.querySelectorAll('.stage .map-captions canvas[data-caption]')].at(-1)?.remove();
+    // Home's own name: Sol's opening view names it at every size.
+    host.querySelector('.stage .map-captions canvas[data-caption="Earth"]')!.remove();
     return;
   }
   if (fault === 'wide-caption') {

@@ -90,6 +90,8 @@ async function show(): Promise<readonly string[]> {
   const fixture = params.get('fixture') ?? 'map';
   // What the map names in sight before the state's sheet opens: beside the sheet it must name them still.
   namedBefore = mapNames(host);
+  // A map that names nothing would have nothing to lose: the rule must never pass for want of names.
+  if (namedBefore.length === 0) throw new Error('the map names nothing in sight before the state opens');
   const ctx = { bus, sizeClass: () => document.documentElement.dataset['sizeClass'] as 'compact' | 'medium' | 'wide', inputMode: () => input };
   const screen = docked.find((candidate) => candidate.fixtures.some((state) => state.id === fixture));
   /** A state of a screen drawn on the stage, which is mounted from the start: its setup brings it there. A state of
