@@ -15,7 +15,7 @@ import { paintPixels } from '../platform/canvas';
 import { PICK_PADDING, escapeTarget, mountGestures, mountMapKeys, pick, type Gesture, type MapKeyTarget } from '../input';
 import type { NavController, NavOutcome } from '../nav';
 import {
-  ascentCamera, descentCamera, diveIntent, entryZoom, everyBody, inPressOrder, lowestStay, mapPicture, minSideOf, orbitClock, parkBelowTrigger, pickFloor, pickRadius, placedLabels, ringUnder, showSpace,
+  ascentCamera, descentCamera, diveIntent, entryZoom, everyBody, inPressOrder, mapPicture, minSideOf, orbitClock, parkBelowTrigger, pickFloor, pickRadius, placedLabels, ringUnder, showSpace,
   smallBodies, supernovaBodies, toScreen, visibleBodies, zoomAbout, zoomLimits, type Camera, type CameraMove, type Lettered, type MapBody, type MapFrame, type Viewport,
 } from '../space';
 import { PANEL_LAYOUT_EVENT, createFrameCoalescer, currentSheet, drawLines, edged, interfaceGaps, sheetColours, type Toast } from '../ui';
@@ -103,36 +103,41 @@ export function mapScreen(ports: MapPorts): ScreenDef {
         const mode = nav.nav.mode;
         return zoomLimits(mode, minSide(), mode === 'galaxy' || mode === 'system' ? entryZoom(mode, minSide()) : 0);
       };
-      /* Beside a sheet that narrows the map the zoom is fitted to the room that is left, so what was in sight before
-         the sheet opened stays in sight, as far as the map's own zoom allows: never under the zoom that would leave
-         the map. When the sheet closes the zoom the player had is given back exactly. A zoom by hand while the sheet
-         is open (the wheel, the keyboard) is the player's own: nothing is given back, the view stays as they set it.
-         A press on the map closes the sheet first, so a drag pans the view already given back. A journey made while
-         the sheet is open arrives fitted, and is given the zoom the whole view enters at when the sheet closes.
+      /* Beside a sheet that narrows the map the zoom is fitted to the room that is left: by the ratio of the room's
+         shorter side to the whole map's, which is the side every zoom of the map is measured by. A system or a galaxy
+         is so drawn as large in its room as it was in the whole map, and as many steps of zoom from leaving it; where
+         the shorter side is the same, nothing changes. When the sheet closes the zoom the player had is given back
+         exactly. A zoom by hand while the sheet is open (the wheel, the keyboard) is the player's own: nothing is
+         given back, and a sheet opened straight from that one fits it from the room it was made in: on the same room
+         it is left as it is. A press on the map
+         closes the sheet first, so a drag pans the view already given back. A journey made while the sheet is open
+         arrives fitted, and is given the zoom the whole view enters at when the sheet closes.
          A named improvement over the legacy game, whose sheets lie over its map. */
-      /** The map's size as last drawn or fitted. */
+      /** The map's size when a sheet last opened or closed: the whole map's between sheets, the room's beside one. */
       let lastView = view();
       /** The map's size before the open sheet narrowed it; null while no sheet narrows it. */
       let whole: Viewport | null = null;
       /** The zoom to give back when the sheet closes, and the fitted zoom lent in its place; null once the player has zoomed by hand. */
       let lent: { back: number; held: number } | null = null;
-      const lend = (back: number): void => {
-        const now = view();
-        const fitted = Math.min(back, Math.max(lowestStay(nav.nav.mode, minSide(), limits()[0]), back * Math.min(1, now.w / whole!.w, now.h / whole!.h)));
-        cam = { ...cam, z: cam.z * fitted / camT.z };
-        camT = { ...camT, z: fitted };
-        lent = { back, held: fitted };
-      };
+      /** The room a zoom by hand was made in, from its sheet's closing until the map is next drawn: another sheet
+       *  opened in that same turn, as the player goes from one to the next, takes the hand's zoom as that room's.
+       *  Once the map is drawn whole the zoom is the whole map's, and the next sheet is fitted from it. */
+      let handRoom: Viewport | null = null;
       const fitBesideSheet = (): void => {
         const now = view();
         const sheet = ports.panels.openId() !== null;
         if (!sheet && whole !== null) {
           if (lent !== null) { cam = { ...cam, z: cam.z === lent.held ? lent.back : cam.z * lent.back / lent.held }; camT = { ...camT, z: lent.back }; }
+          else handRoom = lastView;
           whole = null;
           lent = null;
-        } else if (sheet && whole === null && (now.w < lastView.w || now.h < lastView.h)) {
+        } else if (sheet && whole === null && now.w < lastView.w) {
           whole = lastView;
-          lend(camT.z);
+          // From the whole map's zoom, lent; or from the hand's own, by the room it was made in, and the hand's still.
+          const ratio = minSide() / minSideOf(handRoom ?? whole);
+          lent = handRoom === null ? { back: camT.z, held: camT.z * ratio } : null;
+          cam = { ...cam, z: cam.z * ratio };
+          camT = { ...camT, z: camT.z * ratio };
         }
         lastView = now;
       };
@@ -329,7 +334,6 @@ export function mapScreen(ports: MapPorts): ScreenDef {
       const onSize = (): void => {
         if (root.dataset.pair !== undefined && !pairs() && ports.live().tutDone) card.hide(false);
         arrange();
-        if (whole === null) lastView = view();
         redraw.request();
       };
 
@@ -405,7 +409,7 @@ export function mapScreen(ports: MapPorts): ScreenDef {
       function frame(): void {
         const size = view();
         if (size.w === 0 || size.h === 0) return;
-        lastView = size;
+        handRoom = null;
         const now = ports.now();
         const dt = last === null ? 1 / 60 : Math.min(0.1, (now - last) / 1000);
         const animate = !ports.reducedMotion();

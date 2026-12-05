@@ -207,12 +207,6 @@ export function diveIntent(nav: NavState, cam: Camera, bodies: readonly MapBody[
   return { kind: 'none' };
 }
 
-/** The lowest zoom a view can be given without leaving its map: under it a zoom out of a galaxy or a system leaves
- *  it. `lowest` is the least zoom of the mode's own limits. */
-export function lowestStay(mode: NavState['mode'], minSide: number, lowest: number): number {
-  return mode === 'galaxy' || mode === 'system' ? Math.max(lowest, entryZoom(mode, minSide) * ASCEND_BELOW) : lowest;
-}
-
 /** The zoom to fall back to when a dive into `body` is refused: just below the zoom that would dive again. */
 export function parkBelowTrigger(body: Extract<MapBody, { kind: 'galaxy' | 'star' }>, minSide: number): number {
   if (body.kind === 'galaxy') return (GALAXY_FILL * minSide / Math.max(body.ref.size, 8)) * PARK;
