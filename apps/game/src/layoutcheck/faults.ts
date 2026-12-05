@@ -1,16 +1,20 @@
 /* Faults planted on a screen so the layout check can be seen to catch each one. Never part of the game. */
 import { mountScrollCue } from '../ui';
 
-export const FAULTS = ['clipped', 'overlap', 'small', 'see-through', 'wide-caption', 'no-scroll-cue', 'faint-scroll-cue', 'covered-row', 'dock-beside'] as const;
+export const FAULTS = ['clipped', 'overlap', 'small', 'see-through', 'wide-caption', 'no-scroll-cue', 'faint-scroll-cue', 'covered-row', 'dock-beside', 'sheet-over-map', 'world-lost'] as const;
 export type Fault = typeof FAULTS[number];
 /** The kind of problem each planted fault must be reported as. */
-export const FAULT_KINDS = Object.freeze({ clipped: 'clipped-text', overlap: 'overlap', small: 'small-target', 'see-through': 'see-through', 'wide-caption': 'wide-caption', 'no-scroll-cue': 'scroll-cue', 'faint-scroll-cue': 'scroll-cue', 'covered-row': 'overlap', 'dock-beside': 'arrangement' } as const);
+export const FAULT_KINDS = Object.freeze({ clipped: 'clipped-text', overlap: 'overlap', small: 'small-target', 'see-through': 'see-through', 'wide-caption': 'wide-caption', 'no-scroll-cue': 'scroll-cue', 'faint-scroll-cue': 'scroll-cue', 'covered-row': 'overlap', 'dock-beside': 'arrangement', 'sheet-over-map': 'arrangement', 'world-lost': 'arrangement' } as const);
+/** The state and the view a fault is proved on, where it is not the map of a phone: a fault of the map beside a sheet
+ *  needs the sheet, and a view on which the sheet stands beside the map. */
+export const FAULT_STATES = Object.freeze({ 'sheet-over-map': ['compendium-nineteen', 1280, 800], 'world-lost': ['settings', 768, 1024] } as const);
 
 /** Plants one fault in the app drawn in `host`: a label cut off by its box, two buttons sharing 10 pixels, a 30 pixel
  *  button, a sheet the map shows through, words of the map wider than the view, a list that scrolls and does not
  *  show it, one whose cue has no line along its foot, one whose floating control comes to lie over a row only once
- *  it is scrolled, or a phone's dock with each name beside its icon (a fault of the chrome's own arrangement, which
- *  every case is asked for). */
+ *  it is scrolled, a phone's dock with each name beside its icon (a fault of the chrome's own arrangement, which
+ *  every case is asked for), a map that keeps the whole view under an open sheet, or a map that no longer names a
+ *  world it named before its sheet opened. */
 export function plantFault(fault: Fault, host: HTMLElement): void {
   const doc = host.ownerDocument;
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text: string, style: Partial<CSSStyleDeclaration>): HTMLElementTagNameMap[K] => {
@@ -22,6 +26,14 @@ export function plantFault(fault: Fault, host: HTMLElement): void {
   };
   if (fault === 'dock-beside') {
     for (const label of host.querySelectorAll<HTMLElement>('.dock .dock-label')) Object.assign(label.style, { gridRow: '1', gridColumn: 'auto' });
+    return;
+  }
+  if (fault === 'sheet-over-map') {
+    host.querySelector<HTMLElement>('.stage .map-area')!.style.right = '0';
+    return;
+  }
+  if (fault === 'world-lost') {
+    [...host.querySelectorAll('.stage .map-captions canvas[data-caption]')].at(-1)?.remove();
     return;
   }
   if (fault === 'wide-caption') {

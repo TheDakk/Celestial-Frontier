@@ -2,13 +2,14 @@
 // browser already installed here (headless), and lays out every screen state at six sizes, under touch and mouse, at
 // the smallest and largest text size, in English and the pseudo-locale. It fails on clipped text, overlapping
 // controls, a control under 44 px under touch, text with no solid surface under it, anything off the screen, a dock
-// of a phone that is not one row of tiles, words of the map wider than the view, and a scroll area with content below
-// its foot that does not show it. Every scroll area is checked as it opens and again scrolled to its middle and to
+// of a phone that is not one row of tiles, a sheet of a wide view over the middle of the map, a world the map named
+// before a sheet opened and does not name beside it, words of the map wider than the view, and a scroll area with
+// content below its foot that does not show it. Every scroll area is checked as it opens and again scrolled to its middle and to
 // its foot.
 // Usage: node tools/layout-check.mjs [--selftest] [--plant <fault>]
 //   --selftest       only prove the check: each planted fault must be reported as itself and as nothing else
 //   --plant <fault>  plant a fault (clipped, overlap, small, see-through, wide-caption, no-scroll-cue, faint-scroll-cue,
-//                    covered-row, dock-beside) in every case of the run
+//                    covered-row, dock-beside, sheet-over-map, world-lost) in every case of the run
 // The browser is CF_BROWSER, else the first of the usual Edge, Chrome and Chromium places.
 // Exit 0: no problem. Exit 1: problems, each printed with its case. Exit 2: no browser, or the run could not start.
 // It uses no network beyond 127.0.0.1, downloads nothing, and is not part of `npm run gate`.
@@ -37,7 +38,11 @@ const SIZES = [[360, 640], [390, 844], [844, 390], [768, 1024], [1280, 800], [19
 const NARROWEST = [340, 640];
 const narrowestState = (fixture) => fixture === 'map' || fixture.startsWith('hud-') || fixture === 'atlas-three' || fixture === 'compendium-nineteen';
 /** Each planted fault and the kind of problem it must be reported as (FAULT_KINDS in layoutcheck/faults.ts). */
-const FAULTS = { clipped: 'clipped-text', overlap: 'overlap', small: 'small-target', 'see-through': 'see-through', 'wide-caption': 'wide-caption', 'no-scroll-cue': 'scroll-cue', 'faint-scroll-cue': 'scroll-cue', 'covered-row': 'overlap', 'dock-beside': 'arrangement' };
+const FAULTS = { clipped: 'clipped-text', overlap: 'overlap', small: 'small-target', 'see-through': 'see-through', 'wide-caption': 'wide-caption', 'no-scroll-cue': 'scroll-cue', 'faint-scroll-cue': 'scroll-cue', 'covered-row': 'overlap', 'dock-beside': 'arrangement', 'sheet-over-map': 'arrangement', 'world-lost': 'arrangement' };
+/** The state and the view a fault is proved on, where it is not the map of a phone (FAULT_STATES of the same file). */
+const FAULT_STATES = { 'sheet-over-map': ['compendium-nineteen', 1280, 800], 'world-lost': ['settings', 768, 1024] };
+/** The part of the chrome each fault of its arrangement is reported about, and words of the report. */
+const FAULT_PARTS = { 'dock-beside': ['dock', 'the dock'], 'sheet-over-map': ['map', 'lies over the middle of the map'], 'world-lost': ['map', 'the map has lost'] };
 const HELD_SAVES = ['newer', 'unavailable'];
 const CASE_TIMEOUT_MS = 20_000;
 const WORKERS = 6;
@@ -161,24 +166,32 @@ let exitCode = 0;
 try {
   const pages = await Promise.all(Array.from({ length: WORKERS }, openPage));
 
-  // First the check proves itself on one screen: each planted fault adds a report of its own kind that names what was
-  // planted, and adds nothing else. What the screen shows without a fault is judged with the rest of the run.
+  // First the check proves itself: each planted fault adds a report of its own kind that names what was planted, and
+  // adds nothing else to what its screen reports without it. Most are proved on the map of a phone; a fault of the map
+  // beside a sheet on a state and a view that have one. What a screen shows without a fault is judged with the rest of the run.
   const phone = [390, 844];
-  const proofs = [caseOf('map', phone, 'touch'), ...Object.keys(FAULTS).map((fault) => caseOf('map', phone, 'touch', { fault }))];
+  const proofOf = (fault, more = {}) => (FAULT_STATES[fault] === undefined ? caseOf('map', phone, 'touch', more) : caseOf(FAULT_STATES[fault][0], FAULT_STATES[fault].slice(1), 'touch', more));
+  const clean = [caseOf('map', phone, 'touch'), ...Object.keys(FAULT_STATES).map((fault) => proofOf(fault))];
+  const proofs = [...clean, ...Object.keys(FAULTS).map((fault) => proofOf(fault, { fault }))];
   const proved = await layOut(proofs, pages);
-  const unplanted = new Set(proved[0].problems.map(lineOf));
   const failures = [];
-  proved.slice(1).forEach((result, i) => {
-    const fault = proofs[i + 1].query.fault;
+  proved.slice(clean.length).forEach((result, i) => {
+    const fault = proofs[i + clean.length].query.fault;
+    const unplanted = new Set(proved[FAULT_STATES[fault] === undefined ? 0 : 1 + Object.keys(FAULT_STATES).indexOf(fault)].problems.map(lineOf));
     const added = result.problems.filter((problem) => !unplanted.has(lineOf(problem)));
-    const named = added.filter((problem) => problem.kind === FAULTS[fault] && problem.ids.some((id) => id.includes(`[data-fault="${fault}"]`) || id.includes('a planted caption') || (problem.kind === 'arrangement' && id === 'dock')));
+    const named = added.filter((problem) => problem.kind === FAULTS[fault] && problem.ids.some((id) => id.includes(`[data-fault="${fault}"]`) || id.includes('a planted caption')
+      || (problem.kind === 'arrangement' && id === FAULT_PARTS[fault]?.[0] && problem.detail.includes(FAULT_PARTS[fault][1]))));
     const others = added.filter((problem) => !named.includes(problem));
-    if (named.length === 0) failures.push(`the planted fault "${fault}" was not reported as ${FAULTS[fault]} (reported: ${added.map(lineOf).join('; ') || 'nothing'})`);
+    const already = result.problems.find((problem) => problem.kind === 'arrangement' && problem.ids[0] === FAULT_PARTS[fault]?.[0] && problem.detail.includes(FAULT_PARTS[fault][1]) && unplanted.has(lineOf(problem)));
+    if (already !== undefined) failures.push(`the planted fault "${fault}" cannot be told from a fault its screen has without it — ${lineOf(already)}`);
+    else if (named.length === 0) failures.push(`the planted fault "${fault}" was not reported as ${FAULTS[fault]} (reported: ${added.map(lineOf).join('; ') || 'nothing'})`);
     else console.log(`selftest: planted "${fault}" is reported — ${lineOf(named[0])}`);
     if (others.length > 0) failures.push(`the planted fault "${fault}" was also reported as: ${others.map(lineOf).join('; ')}`);
   });
   if (failures.length > 0) {
     for (const failure of failures) console.error(`selftest: ${failure}`);
+    // A screen at fault before anything is planted may be why: what each reports as it is.
+    clean.forEach((one, i) => { for (const problem of proved[i].problems) console.error(`selftest: ${nameOf(one)}, nothing planted — ${lineOf(problem)}`); });
     throw new Error('the check did not prove itself');
   }
   console.log(`selftest: ${Object.keys(FAULTS).length} planted faults are each reported as themselves, and the same screen without them reports none of them (${elapsed()})`);

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { sizeClass } from '../src/layout/size-class';
 import { LAYOUT_NARROWEST, LAYOUT_SIZES, checkLayout, narrowestState, type Box, type LayoutProblem } from '../src/layoutcheck/check';
-import { FAULTS, FAULT_KINDS } from '../src/layoutcheck/faults';
+import { FAULTS, FAULT_KINDS, FAULT_STATES } from '../src/layoutcheck/faults';
 import { alphaOf } from '../src/layoutcheck/probe';
 
 const VIEW = { w: 390, h: 844 };
@@ -99,5 +99,8 @@ describe('the layout check', () => {
     const faults = /const FAULTS = (\{.*\});/.exec(job)?.[1];
     expect(new Function(`return ${faults}`)()).toEqual(FAULT_KINDS);
     expect(Object.keys(FAULT_KINDS)).toEqual([...FAULTS]);
+    // A fault of the map beside a sheet is proved where a sheet stands beside the map: a wide view and a medium one.
+    expect(new Function(`return ${/const FAULT_STATES = (\{.*\});/.exec(job)?.[1]}`)()).toEqual(FAULT_STATES);
+    expect(Object.values(FAULT_STATES).map(([, w, h]) => sizeClass(w, h))).toEqual(['wide', 'medium']);
   });
 });
