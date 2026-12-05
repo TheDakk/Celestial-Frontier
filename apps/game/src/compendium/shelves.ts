@@ -113,10 +113,15 @@ export function codexChipBarV1(view: CodexListViewV1): HTMLElement {
     button.append(label);
     return button;
   };
+  // The last two chips of a row are one piece of it: where the row needs a second line they go to it together, so no
+  // chip stands alone on a line of its own.
   const row = (...chips: HTMLButtonElement[]): HTMLDivElement => {
     const div = document.createElement('div');
     div.className = 'codex-chip-row';
-    div.append(...chips);
+    const pair = document.createElement('span');
+    pair.className = 'codex-chip-pair';
+    pair.append(...chips.slice(-2));
+    div.append(...chips.slice(0, -2), pair);
     return div;
   };
   const bar = document.createElement('div');

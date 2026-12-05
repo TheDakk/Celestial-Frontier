@@ -375,7 +375,9 @@ select {
 .compendium-virtual-extent { position: relative; }
 .compendium-spacer { position: absolute; left: 0; right: 0; pointer-events: none; }
 .codex-chips { display: grid; gap: var(--cf-space-1); margin-bottom: var(--cf-space-2); }
-.codex-chip-row { display: flex; flex-wrap: wrap; gap: var(--cf-space-1); }
+.codex-chip-row, .codex-chip-pair { display: flex; flex-wrap: wrap; gap: var(--cf-space-1); }
+/* A row's last two chips go to a second line together: no chip stands alone on a line. */
+.codex-chip-pair { display: inline-flex; max-width: 100%; }
 /* The five kinds stand on one row of a phone, as the legacy game's: the chips keep their height and give up padding. */
 .codex-chip { display: inline-flex; align-items: center; gap: 2px; padding: 0 calc(var(--cf-space-1) * 1.5); border-radius: var(--cf-radius-pill); font-size: var(--cf-type-small); }
 .codex-chip.on { background: var(--cf-color-surface); border-width: 2px; }

@@ -105,6 +105,9 @@ describe('Compendium filters', () => {
     const bar = codexChipBarV1(view({ kingdom: 'Fauna', rarityFloor: 5 }));
     expect([bar.className, bar.dataset.sel, bar.getAttribute('role'), bar.getAttribute('aria-label')]).toEqual(['codex-chips', 'codex-chips', 'toolbar', 'Compendium filters']);
     expect([...bar.children].map((row) => row.className)).toEqual(['codex-chip-row', 'codex-chip-row']);
+    // The last two chips of each row are one piece of it, so neither is left alone on a second line.
+    expect([...bar.children].map((row) => [...row.children].map((part) => (part.className === 'codex-chip-pair' ? [...part.children].map((chip) => chip.textContent) : part.textContent))))
+      .toEqual([['All', 'Fauna', 'Flora', ['Fungi', 'Microbes']], ['All', 'Rare+', ['Legendary+', 'Mythic+']]]);
     const chips = [...bar.querySelectorAll('button')];
     expect(chips.every((chip) => chip.type === 'button' && chip.classList.contains('codex-chip'))).toBe(true);
     const read = (chip: HTMLButtonElement): string => `${chip.dataset.ck ?? chip.dataset.cr}=${chip.textContent}${chip.getAttribute('aria-pressed') === 'true' ? '*' : ''}`;

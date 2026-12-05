@@ -7,6 +7,7 @@ import { captureCardModel, captureGateV1, captureSnapshotV1, settleCaptureV1 } f
 import { bioscanFenceV1, settleBioscanV1 } from '../src/care';
 import { CODEX_SHELF_ORDER_V1 } from '../src/compendium';
 import { stageStarterCharterEventV1 } from '../src/guidance';
+import { chipAlone } from '../src/screens/compendium';
 import { DOCK_FLASH_MS, flashOnCatch } from '../src/screens/compendium-ports';
 import { describeSpecies, ecologyRole, realmBiome, realmModifiers, type Genome } from '@cf/domain-genome';
 import { testPartsText } from '@cf/art-testparts';
@@ -297,5 +298,33 @@ describe('the list', () => {
     page.button.click();
     page.button.click();
     expect(page.button.textContent).toBe('Compendium0');
+  });
+
+  it('the layout check is told when a chip stands alone on a line of its row', () => {
+    // One line; three and two; two and two.
+    expect([chipAlone([100, 100, 100, 100, 100]), chipAlone([100, 100, 100, 148, 148]), chipAlone([100, 100, 148, 148]), chipAlone([])]).toEqual([null, null, null, null]);
+    // As it was: "Microbes" alone under the other four, "Mythic+" alone under the other three.
+    expect(chipAlone([100, 100, 100, 100, 148])).toBe('a chip stands alone on a line of its row: its 5 chips stand 4 and 1 to a line');
+    expect(chipAlone([100, 100, 100, 161])).toBe('a chip stands alone on a line of its row: its 4 chips stand 3 and 1 to a line');
+    expect(chipAlone([100, 148, 148, 148])).toBe('a chip stands alone on a line of its row: its 4 chips stand 1 and 3 to a line');
+  });
+
+  it('the filled states hand their chips to that rule', async () => {
+    const page = await withCompendium({ closed: true });
+    const screen = page.registry.screens().find((one) => one.id === 'compendium')!;
+    const ctx = { bus: page.env.bus, sizeClass: () => 'medium' as const, inputMode: () => 'touch' as const };
+    const [empty, nineteen] = screen.fixtures;
+    const at = (el: Element, top: number, height: number): void => { Object.defineProperty(el, 'getBoundingClientRect', { configurable: true, value: () => ({ top, bottom: top + height, left: 0, right: 300, width: 300, height }) }); };
+    empty!.setup(ctx);
+    page.button.click();
+    expect(empty!.arranged?.(page.body() as HTMLElement, ctx)).toBeNull();
+    page.button.click();
+    nineteen!.setup(ctx);
+    page.button.click();
+    const body = page.body() as HTMLElement;
+    for (const chip of body.querySelectorAll('.codex-chip')) at(chip, 125, 44);
+    expect(nineteen!.arranged?.(body, ctx)).toBeNull();
+    at(body.querySelector('.codex-chip-row:last-child .codex-chip:last-child')!, 173, 44);
+    expect(nineteen!.arranged?.(body, ctx)).toBe('a chip stands alone on a line of its row: its 4 chips stand 3 and 1 to a line');
   });
 });

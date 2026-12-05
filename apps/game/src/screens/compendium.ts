@@ -67,6 +67,14 @@ const SAMPLE_AWAY: NonNullable<MissionPageWay['away']> = {
   status: 'away', remainingMinutes: 25, claimRefusal: 'mission-not-ready',
 };
 
+/** For the layout check: what is wrong with a row of chips, in words, or null. `tops` is where each chip of the row
+ *  stands, in the row's order: a row on two lines or more has no line of one chip. */
+export function chipAlone(tops: readonly number[]): string | null {
+  const lines = new Map<number, number>();
+  for (const top of tops) lines.set(Math.round(top), (lines.get(Math.round(top)) ?? 0) + 1);
+  return lines.size > 1 && [...lines.values()].includes(1) ? `a chip stands alone on a line of its row: its ${tops.length} chips stand ${[...lines.values()].join(' and ')} to a line` : null;
+}
+
 export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
   // The sifting, the shelves opened and the card shown are the session's (LEGACY 15308, 15323).
   let view: CodexListViewV1 = DEFAULT_CODEX_LIST_VIEW_V1;
@@ -89,6 +97,13 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
       // A filled Compendium is drawn with every shelf open.
       for (const [, entry] of codex) openShelves.add(codexShelfOfV1(entry));
       selected = pick === null ? null : codex.find(([, entry]) => entry.name === pick)?.[0] ?? null;
+    },
+    arranged(root) {
+      for (const chips of root.querySelectorAll('.codex-chip-row')) {
+        const alone = chipAlone([...chips.querySelectorAll('.codex-chip')].map((chip) => chip.getBoundingClientRect().top));
+        if (alone !== null) return alone;
+      }
+      return null;
     },
   });
 
