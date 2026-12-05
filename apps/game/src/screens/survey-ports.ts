@@ -19,7 +19,7 @@ import { captureCardModel, captureGateV1, captureSnapshotV1 } from '../capture';
 import { bioscanDangerV1, discoverLifeRow } from '../care';
 import type { GameEvents } from '../events';
 import { stageStarterCharterEventV1 } from '../guidance';
-import { createLandingViews, settleLandingV1, throughTheFireNotice, waveOffNotice, type LandingDoorV1 } from '../landing';
+import { createLandingViews, descentPromptV1, settleLandingV1, throughTheFireNotice, waveOffNotice, type DescentPrompt, type LandingDoorV1 } from '../landing';
 import { translate, type LocaleId, type Toast } from '../ui';
 import { LAND_BUTTON, canonicalWorldRoster, landButtonStep, settleSurveyV1, surveyWorld, worldDescriptorAt, worldRulesAt, type SurveyDoorV1, type SurveyRow, type SurveyWorld } from '../world';
 import { READ_ONLY_WORDS } from './read-only';
@@ -50,6 +50,8 @@ export interface SurveyJoin {
   wallNow(): number;
   toast: Toast;
   locale: LocaleId;
+  /** Shows the descent prompt; `go` is called when the player begins the descent. */
+  promptDescent?(prompt: DescentPrompt, go: () => void): void;
 }
 
 /** Earth's seed: home (LEGACY 133). */
@@ -96,7 +98,7 @@ export function surveyCardPorts(join: SurveyJoin): CardPorts & { /** A card was 
     join.toast.show(words(notice.title), notice.message.filter((part): part is string => typeof part === 'string').join(''), true);
   };
 
-  async function land(d: Descriptor): Promise<void> {
+  async function land(d: Descriptor, confirmed = false): Promise<void> {
     const address = worldOf(d);
     if (address === null) return;
     const step = landButtonStep({
@@ -104,6 +106,15 @@ export function surveyCardPorts(join: SurveyJoin): CardPorts & { /** A card was 
       landed: world(d, address).landed, cleared: false,
     });
     if (step === 'notice') { join.toast.show(words(LAND_BUTTON.awayTitle), words(LAND_BUTTON.awayText), true); return; }
+    /* A descent that is rolled is asked first: the prompt says its odds, the storm and what a wave-off costs, and
+       "Begin descent" makes the roll. NOT THE LEGACY GAME'S for this button: there the prompt is asked of a dive by
+       zoom (main.js 3498-3501, `openDescentBox` 11154) and a press of Land rolls at once (`flyDown` 11206-11211,
+       "pressing Land IS the intent"). This game's map has no dive onto a world yet, so the plan of milestone 4 (task
+       27) asks the prompt here; remove this block and Land rolls at once again. */
+    if (step === 'roll-descent' && !confirmed && join.promptDescent !== undefined) {
+      const prompt = descentPromptV1({ address, worldName: d.title, rules: worldRulesAt, state: join.live(), extensions: join.extensions(), activePlayMs: join.activePlayMs() });
+      if (prompt !== null) { join.promptDescent(prompt, () => { void land(d, true); }); return; }
+    }
     // The landing itself reads whether this descent is rolled, from the save it is stored on.
     const outcome = join.settled('landing', await settleLandingV1(
       { door: join.door, bus: join.bus, views, charters: stageStarterCharterEventV1, rules: worldRulesAt },

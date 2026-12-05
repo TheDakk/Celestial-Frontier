@@ -18,6 +18,7 @@ import {
   HEARTBEAT_MS, LEASE_TTL_MS, REGISTRY, bootSave, createSaveLoop, createSaveRuntime, createWriteGate,
   replaceExpedition, resetExpedition, retryHeldRead, watchCarriers, type BootResult, type CarrierWatch, type SaveLoop, type SaveRuntime, type WriteGate,
 } from '../save';
+import { createWeatherClock, readSceneKits } from '../scenery';
 import { GESTURE_EVENTS, countsAsGesture, createShellSound, readAudioAccessibilityPrefs, writeAudioAccessibilityPrefs, type ShellSound } from '../sound';
 import {
   DISPLAY_HEADINGS, TooltipOwner, applyDisplayScale, applyMotion, applyTextPrefs, applyTokens, createPanelManager,
@@ -28,6 +29,8 @@ import { mountChrome, type Chrome } from './chrome';
 import { compendiumScreen } from './compendium';
 import { compendiumPictures, flashOnCatch } from './compendium-ports';
 import { hudScreen } from './hud';
+import { landingScreen } from './landing';
+import { landingPorts } from './landing-ports';
 import { mapScreen } from './map';
 import { NOTICE_WORDS, mountNotices } from './notices';
 import { READ_ONLY_WORDS } from './read-only';
@@ -72,6 +75,8 @@ export interface ShellEnv {
   build: string;
   /** The verified text of each parts pack, once the packs have loaded: what creature pictures are drawn from. */
   partsTexts: Promise<readonly string[]>;
+  /** The verified text of each scenery kit, once the packs have loaded: what a landing's scene is drawn from. */
+  sceneTexts: Promise<readonly string[]>;
   /** The offline and update control, given the reload it asks for; null where the page has no offline shell. */
   update: ((reload: () => void) => UpdateControl) | null;
 }
@@ -119,6 +124,9 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
     creatures = picturesOf(texts);
     bus.emit('creature:catalogue', { packs: texts.length });
   });
+  // Scenery kits: none until the packs have loaded; a landing before then says so.
+  let kits = readSceneKits([]);
+  void env.sceneTexts.then((texts) => { kits = readSceneKits(texts); });
   let started = false;
   let routeSaveWanted = false;
 
@@ -221,6 +229,12 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
   };
   const atlasChange = (change: AtlasChange) =>
     settleAtlasChangeV1({ door: loop, bus, live: () => live, codecNow: clocks.wallNow }, change).then((outcome) => settled('atlas', outcome));
+  // The landing screen. No battle can open yet: when one can, the weather clock is told here, and holds while it is open.
+  const landing = landingScreen(landingPorts({
+    live: () => live, epoch: () => loop.publishedEpoch(), pictures: () => creatures.pictures, catalogue: () => creatures.catalogue, kits: () => kits,
+    clock: createWeatherClock({ activePlayMs: () => runtime.activePlayMs(), battleOpen: () => false }),
+    now: clocks.monotonicNow, frames: env.frames, dpr: env.dpr, reducedMotion: () => motionReduced(live.motionMode, env.reducedMotion.matches()), bus, locale,
+  }));
   registry.registerScreen(mapScreen({
     nav, sound, toast, panels,
     card: surveyCardPorts({
@@ -228,6 +242,7 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
       systemInView: () => (nav.nav.mode === 'system' ? nav.nav.star.seed : null),
       door: loop, readOnly, atlas: atlasChange, settled, bus, wallNow: clocks.wallNow, toast, locale,
       foldsChanged() { bus.emit('settings:changed', { field: 'cardExpand' }); void loop.request('settings'); },
+      promptDescent: (prompt, go) => { landing.promptDescent(prompt, go); },
     }),
     live: () => live,
     epoch: () => loop.publishedEpoch(),
@@ -237,6 +252,7 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
     reducedMotion: () => motionReduced(live.motionMode, env.reducedMotion.matches()),
     covers: () => [...env.host.querySelectorAll('.top-bar, .dock-button, .nameplate, .hud-chip')].map((cover) => cover.getBoundingClientRect()),
   }));
+  registry.registerScreen(landing);
   // The nameplate and the objective chip. Presses are not counted toward a stall until the Charters board is wired.
   registry.registerScreen(hudScreen({ live: () => live, activePlayMs: () => runtime.activePlayMs(), stalled: () => false, locale }));
   registry.registerScreen(atlasScreen({

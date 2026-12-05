@@ -24,8 +24,9 @@ export interface GameEvents {
    *  colon and its own reason where it has one: `pre-draw-refused:capacity`, `declined:current`). */
   'outcome:refused': { kind: string; reason: string };
   /** A landing is stored: the explorer stands on the world, in the region this landing rolled, shown by `route`.
+   *  `salt` is the landing view's own, the one its region was rolled by: who stands in the scene is drawn by it.
    *  `firstLanding`: the world was never stood on before. A wave-off says nothing here. */
-  'landing:arrived': { address: CanonicalCF1WorldAddress; regionKey: string | null; route: SceneRoute; firstLanding: boolean };
+  'landing:arrived': { address: CanonicalCF1WorldAddress; regionKey: string | null; route: SceneRoute; salt: number; firstLanding: boolean };
   /** A star or a world was surveyed (its card locked, or stood on), whether or not that showed anything new. */
   'survey:done': { address: CanonicalCF1StarAddress | CanonicalCF1WorldAddress };
   /** A place was charted in the Star Atlas: `id` is the id of its card (`p133` is Earth). The legacy game's
@@ -53,6 +54,9 @@ export interface GameEvents {
   'pack:status': { name: string; state: 'ready' | 'standin' | 'refused'; detail: string | null };
   /** A creature's picture showed a gap no picture had shown before: `key` is that creature's, `gap` the gap's words. */
   'creature:gap': { key: string; gap: string };
+  /** A landing's scene showed a gap its view had not shown before: a stand-in kit (`kit:<region>`), a route the kit
+   *  lacks, too few places, a pose a pack lacks, or no kit at all (`scene:no-kit`). */
+  'scene:gap': { gap: string };
   'protect:persist': { state: PersistState };
   'protect:backup': { at: number };
 }

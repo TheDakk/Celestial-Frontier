@@ -7,6 +7,7 @@ import { cacheStoragePackCache, loadPacks, localFolderSource, parseManifest } fr
 import { openSaveBackend } from './save';
 import { browserShellEnv, startShell } from './screens';
 import './shell.css';
+import './landing.css';
 
 // The composition root: it gathers what the browser gives and hands it to the join of the systems. No
 // system's own code lives here.
@@ -28,7 +29,8 @@ const packs = loadPacks(parseManifest(manifest), {
   status: (status) => bus.emit('pack:status', status),
 });
 const partsTexts = packs.then((report) => report.partsTexts, () => []);
-startShell({ ...browserShellEnv(window, { bus, host, backend: openSaveBackend(), build: `${version} (${import.meta.env.MODE})`, partsTexts }), update }).catch((error: unknown) => {
+const sceneTexts = packs.then((report) => report.sceneTexts, () => []);
+startShell({ ...browserShellEnv(window, { bus, host, backend: openSaveBackend(), build: `${version} (${import.meta.env.MODE})`, partsTexts, sceneTexts }), update }).catch((error: unknown) => {
   host.textContent = 'Celestial Frontier could not start.';
   throw error;
 });

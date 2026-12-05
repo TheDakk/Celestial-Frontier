@@ -56,7 +56,7 @@ describe('a world has one name', () => {
   it('planetfall charts a renamed world under the explorer\'s name, and the board calls it the same', async () => {
     const MARS = solWorld(SOL.mars);
     const page = await missionsPage({ closed: true, landed: [[MARS, null]], change: (state) => { state.customNames = [['p134', 'Rust']]; } });
-    page.env.bus.emit('landing:arrived', { address: MARS, regionKey: null, route: 'land', firstLanding: true });
+    page.env.bus.emit('landing:arrived', { address: MARS, regionKey: null, route: 'land', salt: 0, firstLanding: true });
     await settled();
     expect((await page.stored()).state.logMap.map(([id, entry]) => [id, entry['title']])).toEqual([['p134', 'Rust']]);
     page.dock().click();

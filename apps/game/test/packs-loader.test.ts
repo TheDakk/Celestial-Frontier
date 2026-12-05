@@ -265,6 +265,16 @@ describe('loading the manifest', () => {
     expect(packsIn(cache)).toEqual([ENTRY.sha256]);
   });
 
+  it('the verified text of each scenery kit is handed on apart from the parts packs, in the order of the manifest', async () => {
+    const [kitA, kitB, parts] = [entryOf('kit-a', utf8('scene a\n'), 'scene'), entryOf('kit-b', utf8('scene b\n'), 'scene'), entryOf('parts', utf8('palette\n'))];
+    const files = { [kitA.file]: utf8('scene a\n'), [parts.file]: utf8('palette\n'), [kitB.file]: utf8('scene b\n') };
+    const report = await loadPacks(manifestOf(kitB, parts, kitA), { cache: memoryCache(), sources: [fakeSource(files)], status: () => {} });
+    expect(report.sceneTexts).toEqual(['scene b\n', 'scene a\n']);
+    expect(report.partsTexts).toEqual(['palette\n']);
+    // A kit that did not load is not handed on.
+    expect((await loadPacks(manifestOf(kitA), { cache: memoryCache(), sources: [fakeSource({})], status: () => {} })).sceneTexts).toEqual([]);
+  });
+
   it('the verified text of each parts pack is handed on in the order of the manifest, without the interface pack or a pack that did not load', async () => {
     const texts = ['palette text\n', 'second pack\n', 'third pack\n', 'absent pack\n'];
     const [palette, second, third, absent] = texts.map((text, i) => entryOf(`pack${i}`, utf8(text))) as [PackEntry, PackEntry, PackEntry, PackEntry];

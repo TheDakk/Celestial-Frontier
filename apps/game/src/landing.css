@@ -1,0 +1,40 @@
+/* The landing screen: a full view over the game. While it is open the map, the bar, the dock and the notices are
+   not shown; the toast still is. Its three arrangements: a column on a compact view (the tall cut), a column on a
+   medium or a wide view (the wide cut), and the picture with its words beside it on a view too short for both. */
+body.landing-open #app > :not(.stage):not(.toast), body.landing-open .stage > :not(.landing) { visibility: hidden; }
+.landing {
+  position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center;
+  padding: calc(var(--safe-top) + var(--cf-space-3)) calc(var(--safe-right) + var(--cf-space-3)) calc(var(--safe-bottom) + var(--cf-space-3)) calc(var(--safe-left) + var(--cf-space-3));
+  background: #05070d;
+}
+.landing-card {
+  display: flex; flex-direction: column; max-width: 100%; padding: 0 var(--cf-space-3) var(--cf-space-3);
+  background: var(--cf-color-surface); border: 1px solid var(--cf-color-border); border-radius: var(--cf-radius-panel);
+}
+.landing-head { display: flex; align-items: center; justify-content: space-between; gap: var(--cf-space-2); padding: var(--cf-space-2) 0; }
+.landing-title { margin: 0; min-width: 0; font-size: var(--cf-type-section); font-weight: 600; color: var(--cf-color-accent-teal); overflow-wrap: anywhere; }
+.landing-body { display: flex; flex-direction: column; gap: var(--cf-space-2); min-width: 0; }
+.landing-picture { align-self: center; flex: none; padding: 0; border-radius: 0; line-height: 0; cursor: zoom-in; }
+.landing-canvas { display: block; image-rendering: pixelated; }
+.landing-words { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--cf-space-2); min-width: 0; }
+.landing-words p { margin: 0; overflow-wrap: anywhere; }
+.landing-caption { flex: 1 1 160px; color: var(--cf-color-muted); font-size: var(--cf-type-small); text-transform: uppercase; letter-spacing: 0.08em; }
+.landing-actions { display: flex; flex-wrap: wrap; gap: var(--cf-space-2); }
+/* At full size the picture has the view: its words are put away, its header stays. */
+.landing[data-zoom="true"] { padding: 0; }
+.landing[data-zoom="true"] .landing-card { padding: 0; border: 0; border-radius: 0; }
+.landing[data-zoom="true"] .landing-head { padding: var(--cf-space-1) var(--cf-space-3); }
+.landing[data-zoom="true"] .landing-words { display: none; }
+.landing[data-zoom="true"] .landing-picture { cursor: zoom-out; }
+/* The descent prompt: its lines in a column. */
+.landing[data-state="prompt"] .landing-card { width: min(420px, 100%); }
+.landing[data-state="prompt"] .landing-words { flex-direction: column; align-items: stretch; }
+.landing[data-state="prompt"] .landing-title { color: var(--cf-color-text); }
+.descent-storm { color: var(--cf-color-warn); }
+.descent-cost { color: var(--cf-color-muted); font-size: var(--cf-type-small); }
+/* A view too short for the picture over its words: the words stand beside it. */
+@media (max-height: 520px) and (min-width: 600px) {
+  .landing[data-state="scene"]:not([data-zoom="true"]) .landing-body { flex-direction: row; align-items: flex-start; }
+  .landing[data-state="scene"]:not([data-zoom="true"]) .landing-words { flex: 1 1 220px; flex-direction: column; align-items: flex-start; }
+  .landing[data-state="scene"]:not([data-zoom="true"]) .landing-caption { flex: none; }
+}

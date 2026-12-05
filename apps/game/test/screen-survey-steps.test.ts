@@ -22,6 +22,9 @@ pretendLayout();
 pretendSize(800, 600);
 beforeEach(() => { vi.restoreAllMocks(); recordCanvasPainting(); });
 
+/** Begins the descent the prompt asks. */
+const begin = async (): Promise<void> => { document.querySelector<HTMLElement>('.landing [data-act="descend"]')?.click(); await settled(); };
+
 describe('planetfall and the Atlas', () => {
   const seeded = (seed: number) => prepareF4AuthorityUpdate({}, { activePlayMs: 0 }, createSessionRNG(seed).state()).extensions;
 
@@ -29,11 +32,13 @@ describe('planetfall and the Atlas', () => {
     const page = await withCard('Mars', { backend: await pastTraining(seeded(landingSession())) });
     control('land').click();
     await settled();
+    await begin();
     expect([(await stored(page)).logMap.map(([id]) => id), page.added]).toEqual([['p134'], [{ id: 'p134' }]]);
     control('del').click();
     await settled();
     control('land').click();
     await settled();
+    await begin();
     expect(page.arrived.map((event) => event.firstLanding)).toEqual([true, false]);
     expect([(await stored(page)).logMap, page.added.length, control('add').textContent]).toEqual([[], 1, '+ Add to Star Atlas']);
   });
@@ -44,16 +49,16 @@ describe('planetfall and the Atlas', () => {
     page.env.bus.on('atlas:add', (event) => { added.push(event); });
     const mars = solWorld(SOL.mars);
     // Said by some other screen's landing, with no card open; then a later landing on the same world, and one in training.
-    page.env.bus.emit('landing:arrived', { address: mars, regionKey: null, route: 'land', firstLanding: true });
+    page.env.bus.emit('landing:arrived', { address: mars, regionKey: null, route: 'land', salt: 0, firstLanding: true });
     await settled();
     const row = (await stored(page)).logMap.map(([id, entry]) => [id, entry['title'], entry['sub'], (entry['where'] as { type: string; pseed: number }).pseed]);
     expect([row, added]).toEqual([[['p134', 'Mars', biomeFor(worldFacts(mars).planet, worldFacts(mars).band)!['n'], 134]], [{ id: 'p134' }]]);
-    page.env.bus.emit('landing:arrived', { address: solWorld(SOL.venus), regionKey: null, route: 'land', firstLanding: false });
-    page.env.bus.emit('landing:arrived', { address: solWorld(SOL.earth), regionKey: null, route: 'land', firstLanding: true });
+    page.env.bus.emit('landing:arrived', { address: solWorld(SOL.venus), regionKey: null, route: 'land', salt: 0, firstLanding: false });
+    page.env.bus.emit('landing:arrived', { address: solWorld(SOL.earth), regionKey: null, route: 'land', salt: 0, firstLanding: true });
     await settled();
     expect((await stored(page)).logMap.map(([id]) => id)).toEqual(['p134']);
     const training = await bootPage({ width: 800, height: 600 });
-    training.env.bus.emit('landing:arrived', { address: mars, regionKey: null, route: 'land', firstLanding: true });
+    training.env.bus.emit('landing:arrived', { address: mars, regionKey: null, route: 'land', salt: 0, firstLanding: true });
     await settled();
     expect((await stored(training)).logMap).toEqual([]);
   });
@@ -61,7 +66,7 @@ describe('planetfall and the Atlas', () => {
   it('a world the explorer renamed is charted under that name, as its card is titled (LEGACY 5525, 13771, 14418)', async () => {
     const renamed = await pastTraining(seeded(landingSession()), (state) => { state.customNames = [['p134', 'Rust']]; });
     const page = await bootPage({ backend: renamed, width: 800, height: 600 });
-    page.env.bus.emit('landing:arrived', { address: solWorld(SOL.mars), regionKey: null, route: 'land', firstLanding: true });
+    page.env.bus.emit('landing:arrived', { address: solWorld(SOL.mars), regionKey: null, route: 'land', salt: 0, firstLanding: true });
     await settled();
     expect((await stored(page)).logMap.map(([id, entry]) => [id, entry['title']])).toEqual([['p134', 'Rust']]);
   });
@@ -70,6 +75,7 @@ describe('planetfall and the Atlas', () => {
     const page = await withCard('Venus', { backend: await pastTraining(seeded(landingSession())) });
     control('land').click();
     await settled();
+    await begin();
     expect(page.arrived.map((event) => event.address.planet.seed)).toEqual([132]);
     expect(page.chrome.toast.textContent).toBe('Through the FireVenus let you in — few explorers ever stand here.');
   });

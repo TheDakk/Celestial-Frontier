@@ -46,7 +46,7 @@ describe('a landing is one committed receipt', () => {
     // The page sees it and hears of it.
     expect(page.live.landed).toEqual([SOL.earth]);
     expect(page.outcomes.committed).toEqual([{ kind: 'landing', receiptOrdinal: before.ordinal }]);
-    expect(page.arrived).toEqual([{ address: earth, regionKey: outcome.facts.landed!.region.key, route: outcome.facts.landed!.region.route, firstLanding: true }]);
+    expect(page.arrived).toEqual([{ address: earth, regionKey: outcome.facts.landed!.region.key, route: outcome.facts.landed!.region.route, salt: outcome.facts.landed!.region.salt, firstLanding: true }]);
   });
 
   it('a first landing on Mars pays 3 + 2 × its tier and a second pays nothing', async () => {

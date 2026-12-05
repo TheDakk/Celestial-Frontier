@@ -38,6 +38,9 @@ export interface DescentPrompt {
 export const DESCENT_PROMPT_BUTTONS = Object.freeze({ go: 'Begin descent', stay: 'Stay in orbit' });
 export const DESCENT_STORM_LINE = 'storm in progress −5';
 
+/** Every word the odds can be given. */
+export const DESCENT_TIER_LABELS: readonly string[] = Object.freeze(['Calm approach', 'Steady approach', 'Rough descent', 'Hazardous descent', 'Extreme descent', 'Hostile descent']);
+
 export function descentTierLabel(successPercent: number): string {
   return successPercent >= 100 ? 'Calm approach' : successPercent >= 90 ? 'Steady approach'
     : successPercent >= 75 ? 'Rough descent' : successPercent >= 55 ? 'Hazardous descent'

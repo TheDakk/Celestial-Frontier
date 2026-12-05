@@ -65,8 +65,8 @@ describe('what enters the Compendium', () => {
     expect([page.button.dataset.flash, DOCK_FLASH_MS]).toEqual(['true', 450]);
     await new Promise((resolve) => { setTimeout(resolve, DOCK_FLASH_MS + 30); });
     expect(page.button.dataset.flash).toBeUndefined();
-    // And nothing stands over the page: no dialog of any kind was opened by the catch.
-    expect(document.querySelector('[role="dialog"], dialog')).toBeNull();
+    // And nothing stands over the page: no dialog of any kind was opened by the catch (the landing's own view apart).
+    expect(document.querySelector('[role="dialog"]:not(.landing), dialog')).toBeNull();
   });
 
   it('the dock\'s light is for a catch that stored a page: a miss lights nothing, and a second catch keeps the light its own moment', async () => {
@@ -99,7 +99,7 @@ describe('what enters the Compendium', () => {
   it('a survey alone adds nothing: a card opened, a landing made and a biosphere scanned leave the Compendium empty', async () => {
     const mars = solWorld(SOL.mars);
     const page = await withCompendium({ closed: true, change: (state) => { state.surveyedSet = []; state.landed = [SOL.mars]; } });
-    page.env.bus.emit('landing:arrived', { address: mars, regionKey: null, route: 'land', firstLanding: true });
+    page.env.bus.emit('landing:arrived', { address: mars, regionKey: null, route: 'land', salt: 0, firstLanding: true });
     await settled();
     const scan = await settleBioscanV1({ door: page.loop, charters: stageStarterCharterEventV1 }, { address: EARTH, shown: bioscanFenceV1(page.live, EARTH), codecNow: NOW });
     expect([scan.kind, (await page.stored()).surveyedSet.map(Number)]).toEqual(['committed', [SOL.earth]]);

@@ -127,7 +127,7 @@ describe('a fauna-free region', () => {
 
   it('there are regions whose profile lists no fauna, and none is Earth\'s', () => {
     expect(free.length).toBeGreaterThan(0);
-    for (const share of earthLandingComposition()) expect(free).not.toContain(share.key);
+    for (const share of earthLandingComposition()) expect(free).not.toContain(share.biome.k);
   });
 
   it('a fauna-free region stands no resident', () => {

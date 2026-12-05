@@ -1,6 +1,7 @@
 /* The page of the layout check (`npm run layout`): the whole app on a save held in memory, brought to one state the
    address names, then measured. Address: ?fixture=<id>&save=ok|newer|unavailable&input=touch|mouse&text=|fs-lg|fs-xl
-   &locale=en|qps-ploc&fault=<a planted fault>. Never part of the game's own page. */
+   &locale=en|qps-ploc&fault=<a planted fault>&kits=<address>,...&parts=<address>,... (the last two: scenery kits and
+   parts packs fetched from this page's own server in place of the placeholder ones, for a still of real art). Never part of the game's own page. */
 import { V5_SCHEMA_KEY, createMemoryBackend, importSaveV2, initializeFreshV5, type StorageBackend } from '@cf/persistence';
 import { createBus } from './bus';
 import type { GameEvents, InputMode } from './events';
@@ -11,7 +12,13 @@ import { UPDATE_WORDS, type UpdateControl } from './offline';
 import { REGISTRY } from './save';
 import { browserShellEnv, chromeArrangement, mapNames, startShell } from './screens';
 import placeholderParts from '../../../packages/art-testparts/src/quadruped.txt?raw';
+import kitAbyss from '../../../packages/art-testparts/src/scene-test-abyss.txt?raw';
+import kitDeck from '../../../packages/art-testparts/src/scene-test-deck.txt?raw';
+import kitIsland from '../../../packages/art-testparts/src/scene-test-island.txt?raw';
+import kitLand from '../../../packages/art-testparts/src/scene-test-land.txt?raw';
+import kitReef from '../../../packages/art-testparts/src/scene-test-reef.txt?raw';
 import './shell.css';
+import './landing.css';
 
 declare global {
   interface Window {
@@ -60,12 +67,24 @@ const press = (target: EventTarget, key: string): void => {
   target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 };
 
+/** The texts at these addresses of the page's own server, in order; the placeholder ones when none is named. */
+async function textsOf(name: string, placeholder: readonly string[]): Promise<readonly string[]> {
+  const named = (params.get(name) ?? '').split(',').filter((address) => address !== '');
+  if (named.length === 0) return placeholder;
+  return Promise.all(named.map(async (address) => {
+    const answer = await fetch(new URL(address, location.origin));
+    if (!answer.ok) throw new Error(`${name}: ${address} answered ${answer.status}`);
+    return answer.text();
+  }));
+}
+
 async function show(): Promise<readonly string[]> {
   const bus = createBus<GameEvents>();
   const rows = new Map<string, string>();
   const shell = await startShell({
     // Creatures are drawn from the placeholder parts pack, so a picture has its real size in every state.
-    ...browserShellEnv(window, { bus, host, backend: await backendFor(params.get('save')), build: 'layout check', partsTexts: Promise.resolve([placeholderParts]) }),
+    ...browserShellEnv(window, { bus, host, backend: await backendFor(params.get('save')), build: 'layout check',
+      partsTexts: textsOf('parts', [placeholderParts]), sceneTexts: textsOf('kits', [kitLand, kitIsland, kitReef, kitAbyss, kitDeck]) }),
     // The same on every run: nothing of the device, no motion, and no reload.
     preferences: devicePreferences({ getItem: (key) => rows.get(key) ?? null, setItem: (key, value) => { rows.set(key, value); } }),
     storage: undefined,
@@ -108,6 +127,8 @@ async function show(): Promise<readonly string[]> {
       return wrong === null ? [] : [{ kind: 'arrangement', ids: [fixture], detail: wrong }];
     };
   } else if (staged !== undefined) {
+    // The packs are read before a state that draws from them is set.
+    await frames(2);
     staged.setup(ctx);
     arrangement = () => {
       const wrong = staged.arranged?.(host, ctx) ?? null;
@@ -144,6 +165,7 @@ async function show(): Promise<readonly string[]> {
   if ((fixture === 'map-card' || chipCarded || carded) && !yielded && !shown('.stage .card [data-sel="title"]')) throw new Error('no survey card opened');
   if (chipCarded && host.querySelector('.hud .hud-chip') === null) throw new Error(`the state of ${fixture} has no chip`);
   if (carded && !yielded && !shown('.stage .card [data-act="land"]')) throw new Error(`the card of ${fixture} is not a world's`);
+  if (stagedOn?.id === 'landing' && !shown('.landing .landing-words')) throw new Error(`the landing view of ${fixture} did not open`);
   if (staged !== undefined && !carded && !shown('.hud .nameplate, .hud .hud-chip')) throw new Error(`the state of ${fixture} is not drawn`);
   // A plate squeezed to nothing is no box at all: it must never pass for a plate cut with an ellipsis.
   if (staged !== undefined && !carded && (host.querySelector('.hud .nameplate')?.getBoundingClientRect().width ?? 0) <= 1) throw new Error(`the plate of ${fixture} is cut to nothing`);

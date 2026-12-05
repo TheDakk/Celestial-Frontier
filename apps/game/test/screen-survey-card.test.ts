@@ -35,6 +35,9 @@ function shownStrings(root: Element): Set<string> {
   return out;
 }
 
+/** Begins the descent the prompt asks. */
+const begin = async (): Promise<void> => { document.querySelector<HTMLElement>('.landing [data-act="descend"]')?.click(); await settled(); };
+
 describe('the survey card of Earth', () => {
   it('shows the Atlas row and Land, the grade, the environment and census folded, the scan\'s row, the Now line and how the world is known', async () => {
     await withCard('Earth');
@@ -136,6 +139,7 @@ describe('the survey card of Earth', () => {
     const page = await withCard('Earth');
     control('land').click();
     await settled();
+    await begin();
     expect(page.arrived.map((event) => [event.address.planet.seed, event.firstLanding])).toEqual([[133, true]]);
     const state = await stored(page);
     expect(state.landed).toEqual([133]);
@@ -148,6 +152,7 @@ describe('the survey card of Earth', () => {
     const page = await withCard('Earth', { backend: await pastTraining() });
     control('land').click();
     await settled();
+    await begin();
     expect([page.arrived.map((event) => event.address.planet.seed), (await stored(page)).logMap, page.added]).toEqual([[133], [], []]);
   });
 
@@ -186,6 +191,7 @@ describe('the survey card of Earth', () => {
     for (const text of shownStrings(card())) shown.add(text);
     control('land').click();
     await settled();
+    await begin();
     for (const text of shownStrings(card())) shown.add(text);
     await withCard('Mars');
     for (const text of shownStrings(card())) shown.add(text);
@@ -230,6 +236,7 @@ describe('the survey card of a world read from orbit', () => {
       page.chrome.toast.replaceChildren();
       control('land').click();
       await settled();
+      await begin();
       if (page.arrived.length === 0) {
         waveOffs += 1;
         expect(page.chrome.toast.textContent).toMatch(/^Wave-offThe descent went sour and you pulled back to orbit.*next attempt \d+%\.$/);

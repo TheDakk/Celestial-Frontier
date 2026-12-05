@@ -33,7 +33,8 @@ import type { CanonicalCF1WorldAddress } from '@cf/scene';
 import type { Bus } from '../bus';
 import type { GameEvents } from '../events';
 import { DESCENT_OUTCOME_DOMAINS_V1, projectDescentApproachV1, resolveDescentAttemptV1, type DescentOutcomeDrawV1 } from './descent-policy';
-import { descentStormActive, type WeatherRules } from './descent-weather';
+import { descentPrompt, type DescentPrompt } from './descent-prompt';
+import { descentStormActive, descentWeather, type WeatherRules } from './descent-weather';
 import { LandingRefusal, stageLanded, stageWaveOff, type LandingCharterStagerV1, type LandingStageInputV1 } from './landing-mirror';
 import {
   LANDING_RECEIPT_KIND_V1,
@@ -131,6 +132,23 @@ function approach(address: CanonicalCF1WorldAddress, rulesOf: LandingWorldRulesV
   return { opportunity, stage: { identity: identity.state, landing, waveOffs: waveOffs.state, policy } };
 }
 
+/** What the descent prompt of this world says at this moment of active play: the odds the roll would be made at, in
+    the weather the scene would show. Null when the descent is not rolled (home, training, a world stood on) or a
+    carrier it reads cannot be read: there is then nothing to ask. Reads only; rolls nothing. */
+export function descentPromptV1(input: Readonly<{
+  address: CanonicalCF1WorldAddress; worldName: string | null; rules: LandingWorldRulesV1; state: SaveStateV2; extensions: V5Extensions; activePlayMs: number;
+}>): DescentPrompt | null {
+  try {
+    const { opportunity, stage: { policy } } = approach(input.address, input.rules, input.state, input.extensions, input.activePlayMs);
+    if (policy.safeReason !== null) return null;
+    const { planetType, climateBand } = opportunity.source;
+    const weather = descentWeather({ seed: input.address.planet.seed, type: planetType }, climateBand, input.activePlayMs / 1000, 'repaired', input.rules(input.address));
+    return descentPrompt(input.worldName, policy, weather);
+  } catch {
+    return null;
+  }
+}
+
 /** Commits one press of Land. Everything is decided on the receipt's own draft; the caller's state is not touched. */
 export async function commitLandingActionV1(input: LandingActionInputV1): Promise<LandingActionOutcomeV1> {
   const { address } = input;
@@ -222,7 +240,7 @@ export async function settleLandingV1(
     deps.views.next();
     try {
       deps.bus.emit('landing:arrived', {
-        address: input.address, regionKey: landed.region.key, route: landed.region.route,
+        address: input.address, regionKey: landed.region.key, route: landed.region.route, salt: landed.region.salt,
         firstLanding: landed.permanent && outcome.facts.landing === 'first',
       });
     } catch { /* the listener's own fault: the landing is stored */ }

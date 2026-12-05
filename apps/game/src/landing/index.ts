@@ -33,7 +33,7 @@ export type {
 export { descentStormActive, descentWeather } from './descent-weather';
 export type { DescentWeather, DescentWeatherRule, WeatherRules } from './descent-weather';
 export {
-  DESCENT_PROMPT_BUTTONS, DESCENT_STORM_LINE, descentPrompt, descentTierLabel, throughTheFireNotice, waveOffNotice,
+  DESCENT_PROMPT_BUTTONS, DESCENT_STORM_LINE, DESCENT_TIER_LABELS, descentPrompt, descentTierLabel, throughTheFireNotice, waveOffNotice,
 } from './descent-prompt';
 export type { DescentCopyPart, DescentNotice, DescentPrompt } from './descent-prompt';
 export { FIELD_SAMPLE_CARGO_MAX, FIELD_SAMPLE_STARDUST_MAX, deriveFieldSamples } from './field-samples';
@@ -47,5 +47,5 @@ export type {
 } from './landing-receipt';
 export { JOURNAL_MAX_ROWS, JOURNAL_NAME_MAX, JOURNAL_REGION_MAX } from './landing-mirror';
 export type { LandingCharterStageV1, LandingCharterStagerV1 } from './landing-mirror';
-export { LANDING_ACTION, commitLandingActionV1, operationForLandingV1, settleLandingV1 } from './landing-action';
+export { LANDING_ACTION, commitLandingActionV1, descentPromptV1, operationForLandingV1, settleLandingV1 } from './landing-action';
 export type { LandingActionInputV1, LandingActionOutcomeV1, LandingAuthorityV1, LandingDoorV1, LandingSettleDepsV1, LandingWorldRulesV1 } from './landing-action';

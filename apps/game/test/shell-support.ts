@@ -58,6 +58,9 @@ export async function bootPage(options: {
   update?: (reload: () => void) => UpdateControl;
   /** The parts packs the page loads its creature pictures from. */
   parts?: readonly string[] | Promise<readonly string[]>;
+  /** The scenery kits the page loads. */
+  scenes?: readonly string[];
+  reducedMotion?: boolean;
 } = {}): Promise<Page> {
   document.body.className = '';
   document.body.innerHTML = '<div id="app"></div>';
@@ -88,7 +91,7 @@ export async function bootPage(options: {
     viewport: { read: () => ({ width: options.width ?? 390, height: options.height ?? 844 }), subscribe: () => () => undefined },
     panelObserver: () => ({ observe() {}, disconnect() {} }),
     initialInput: 'mouse',
-    reducedMotion: { matches: () => false, onChange() {} },
+    reducedMotion: { matches: () => options.reducedMotion === true, onChange() {} },
     files: {
       saveTextFile: (name, text) => { page.files.push({ name, text }); },
       pickTextFile: () => (page.chooser.answer === 'never' ? new Promise(() => undefined) : Promise.resolve(page.chooser.answer)),
@@ -100,6 +103,7 @@ export async function bootPage(options: {
     search: options.search ?? '',
     build: 'test-build',
     partsTexts: Promise.resolve(options.parts ?? []),
+    sceneTexts: Promise.resolve(options.scenes ?? []),
     update: options.update ?? null,
   };
   const shell = await startShell(env);

@@ -1,10 +1,12 @@
-import { WEATHER_WORD } from '@cf/domain-landing';
+import { WEATHER_EVENT_WORD, WEATHER_WORD } from '@cf/domain-landing';
 import { RARITY_V17 } from '@cf/domain-speciestraits';
 import { STAT_NAMES } from '@cf/domain-combatcore';
 import { ATLAS_EMPTY, ATLAS_FILTERS, atlasEmptyLens } from '../atlas';
 import { CODEX_KINGDOM_CHIPS_V1, CODEX_RARITY_CHIPS_V1, CODEX_SHELF_ORDER_V1, COMPENDIUM_WORDS, codexShelfLabelV1 } from '../compendium';
 import { NAMEPLATE_WORDS } from '../explorer';
+import { DESCENT_PROMPT_BUTTONS, DESCENT_STORM_LINE, DESCENT_TIER_LABELS } from '../landing';
 import { UPDATE_WORDS } from '../offline';
+import { LANDING_WORDS } from '../scenery';
 import { catalog, type StringCatalog } from '../ui';
 import { LAND_BUTTON, SURVEY_NOW_WORDS, SURVEY_SEASONS } from '../world';
 import { missionFixedWords, missionPageWords } from './missions-words';
@@ -118,4 +120,14 @@ export const COMPENDIUM_CATALOG: StringCatalog = catalog('compendium', [...new S
   COMPENDIUM_WORDS.travel.tip, COMPENDIUM_WORDS.travel.title, COMPENDIUM_WORDS.travel.returning, COMPENDIUM_WORDS.travel.where,
   // The way to the Missions screen, and the row of the creature's own mission.
   ...missionPageWords(),
+])]);
+
+/** Every string the landing screen and the descent prompt show that is the interface's own. A world's name, its
+ *  region's, the prompt's title and its numbers are the game's generated text: the screen marks them as data. */
+export const LANDING_CATALOG: StringCatalog = catalog('landing', [...new Set([
+  ...Object.values(LANDING_WORDS.lead), ...Object.values(LANDING_WORDS.time), LANDING_WORDS.abyss, LANDING_WORDS.reef, '—', '·',
+  ...Object.values(WEATHER_WORD), ...Object.values(WEATHER_EVENT_WORD),
+  'Close Planetside', 'Full screen', 'See the view at full size', 'The view from the ground — press for full size',
+  'The view from the ground — press to continue', 'The scenery of this world has not loaded.',
+  ...DESCENT_TIER_LABELS, '% success', DESCENT_STORM_LINE, DESCENT_PROMPT_BUTTONS.go, DESCENT_PROMPT_BUTTONS.stay,
 ])]);
