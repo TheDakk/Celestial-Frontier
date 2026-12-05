@@ -27,7 +27,7 @@ registerHooks({
   },
 });
 
-const { parseInterfaceSheet, codePointLabel, tierOf, subjectOf, planetOfClouds, REQUIRED_GLYPHS, REQUIRED_RAMPS, ICON_NAMES, ELEMENT_NAMES, OPTIONAL_ELEMENT_NAMES } = await import('@cf/art-interface');
+const { parseInterfaceSheet, codePointLabel, tierOf, subjectOf, planetOfClouds, REQUIRED_GLYPHS, REQUIRED_RAMPS, ICON_NAMES, OPTIONAL_ICON_NAMES, ELEMENT_NAMES, OPTIONAL_ELEMENT_NAMES } = await import('@cf/art-interface');
 
 /** The side of every interface icon, in art pixels. */
 export const ICON_SIZE = 16;
@@ -35,7 +35,8 @@ export const ICON_SIZE = 16;
 /**
  * The faults of a sheet, each as one line; `ok` only when there is none. A sheet that does not parse has only its
  * parse error. Otherwise: a required ramp, glyph, icon or element the sheet lacks; an icon or element name that is
- * not in the shared lists; an icon that is not ICON_SIZE by ICON_SIZE. An
+ * not in the shared lists; an icon that is not ICON_SIZE by ICON_SIZE. An optional icon may be there or not: the
+ * ones the sheet does not draw are named in `undrawnIcons` and are no fault (the app shows the stand-in for each). An
  * optional element (a planet by its type, and the cloud deck of one) may be there or not; a cloud deck needs its
  * planet, at the planet's own size and with the planet's own tiers. A size tier (`<element>/x<width>`) of any listed
  * element is accepted; reported are a tier of a name that is not listed, a tier of an optional element the sheet does
@@ -48,14 +49,14 @@ export function checkInterface(text) {
   try {
     sheet = parseInterfaceSheet(text);
   } catch (error) {
-    return { ok: false, parseError: error instanceof Error ? error.message : String(error), problems: [], summary: null };
+    return { ok: false, parseError: error instanceof Error ? error.message : String(error), problems: [], undrawnIcons: [], summary: null };
   }
   const problems = [];
   for (const name of REQUIRED_RAMPS) if (!Object.hasOwn(sheet.palette.ramps, name)) problems.push(`missing ramp ${name}`);
   for (const codePoint of REQUIRED_GLYPHS) if (!sheet.font.glyphs.has(codePoint)) problems.push(`missing glyph ${codePointLabel(codePoint)}`);
   for (const name of ICON_NAMES) if (!sheet.icons.has(name)) problems.push(`missing icon ${name}`);
   for (const [name, icon] of sheet.icons) {
-    if (!ICON_NAMES.includes(name)) problems.push(`unknown icon ${name}`);
+    if (!ICON_NAMES.includes(name) && !OPTIONAL_ICON_NAMES.includes(name)) problems.push(`unknown icon ${name}`);
     if (icon.w !== ICON_SIZE || icon.h !== ICON_SIZE) problems.push(`icon ${name} is ${icon.w} by ${icon.h}, not ${ICON_SIZE} by ${ICON_SIZE}`);
   }
   for (const name of ELEMENT_NAMES) if (!sheet.elements.has(name)) problems.push(`missing element ${name}`);
@@ -93,14 +94,17 @@ export function checkInterface(text) {
     }
   }
   const summary = { glyphs: sheet.font.glyphs.size, icons: sheet.icons.size, elements: sheet.elements.size - tiers, tiers, line: sheet.font.line };
-  return { ok: problems.length === 0, parseError: null, problems, summary };
+  const undrawnIcons = OPTIONAL_ICON_NAMES.filter((name) => !sheet.icons.has(name));
+  return { ok: problems.length === 0, parseError: null, problems, undrawnIcons, summary };
 }
 
-/** The report as text: a first line `check-interface: OK` or `check-interface: FAILED`, then one line per fault. */
+/** The report as text: a first line `check-interface: OK` or `check-interface: FAILED`, then one line per fault, then one
+ *  `info:` line naming the optional icons the sheet does not draw (when there is one), then the summary. */
 export function formatInterfaceReport(report) {
   const lines = [`check-interface: ${report.ok ? 'OK' : 'FAILED'}`];
   if (report.parseError !== null) lines.push(`error: ${report.parseError}`);
   for (const problem of report.problems) lines.push(`error: ${problem}`);
+  if (report.undrawnIcons.length > 0) lines.push(`info: ${report.undrawnIcons.length} optional icons not drawn (the app shows the stand-in): ${report.undrawnIcons.join(', ')}`);
   if (report.summary !== null) {
     const s = report.summary;
     lines.push(`summary: ${s.glyphs} glyphs (line ${s.line}), ${s.icons} icons, ${s.elements} elements, ${s.tiers} size tiers`);

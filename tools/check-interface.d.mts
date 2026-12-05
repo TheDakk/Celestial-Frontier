@@ -5,6 +5,8 @@ export interface InterfaceReport {
   /** One line per fault: `missing ramp|glyph|icon|element <name>`, `unknown icon|element <name>`, `icon <name> is <w> by <h>, not 16 by 16`,
    *  the tier faults, `tiers of <name> differ from <sibling>: <widths> against <widths>`. */
   problems: string[];
+  /** The optional icons the sheet does not draw, in the shared list's order: no fault. */
+  undrawnIcons: string[];
   summary: { glyphs: number; icons: number; elements: number; tiers: number; line: number } | null;
 }
 /** The side of every interface icon, in art pixels. */

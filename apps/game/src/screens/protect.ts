@@ -10,7 +10,7 @@ import { wallDateParts, type Clocks } from '../platform/clock';
 import {
   backupFileName, checkRestoreText, createBackupText, readLastBackupAt, recordBackup, restoreBackup, type RestoreCheck,
 } from '../protect';
-import { icon, type Toast } from '../ui';
+import { icon, type IconName, type Toast } from '../ui';
 import { el, row } from './dom';
 
 export interface ProtectPorts {
@@ -34,7 +34,7 @@ export interface ProtectPorts {
   toast: Toast;
 }
 
-const PERSIST_WORDS: Readonly<Record<PersistState, { words: string; icon: string }>> = {
+const PERSIST_WORDS: Readonly<Record<PersistState, { words: string; icon: IconName }>> = {
   kept: { words: 'Kept by this browser', icon: 'ok' },
   'not-kept': { words: 'This browser may clear it when the device runs short of space', icon: 'warn' },
   unsupported: { words: 'This browser cannot promise to keep it', icon: 'warn' },

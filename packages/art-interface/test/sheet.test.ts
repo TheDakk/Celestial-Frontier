@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_PALETTE_COLOURS } from '@cf/art-format';
 import { testInterfaceSheetText } from '@cf/art-testparts';
-import { ELEMENT_NAMES, ICON_NAMES, parseInterfaceSheet, REQUIRED_GLYPHS, REQUIRED_RAMPS } from '../src/index';
+import { ELEMENT_NAMES, ICON_NAMES, OPTIONAL_ICON_NAMES, parseInterfaceSheet, REQUIRED_GLYPHS, REQUIRED_RAMPS } from '../src/index';
 
 /** The smallest sheet the parser accepts, as lines; tests change one thing in it. */
 const SMALL = [
@@ -135,7 +135,7 @@ describe('parseInterfaceSheet', () => {
 
 describe('the placeholder sheet', () => {
   const sheet = parseInterfaceSheet(testInterfaceSheetText());
-  it('the placeholder sheet has a glyph for every required code point and a drawing for every icon name', () => {
+  it('the placeholder sheet has a glyph for every required code point and a drawing for every icon a sheet must draw', () => {
     expect(REQUIRED_GLYPHS.filter((cp) => !sheet.font.glyphs.has(cp))).toEqual([]);
     expect(ICON_NAMES.filter((name) => !sheet.icons.has(name))).toEqual([]);
     expect(ELEMENT_NAMES.filter((name) => !sheet.elements.has(name))).toEqual([]);
@@ -158,6 +158,11 @@ describe('the placeholder sheet', () => {
 });
 
 describe('names', () => {
+  it('a sheet must draw six icons, and the sheet format can carry every optional name', () => {
+    expect(ICON_NAMES).toEqual(['missing', 'settings', 'close', 'warn', 'ok', 'search']);
+    const text = sheetOf([...SMALL, ...OPTIONAL_ICON_NAMES.flatMap((name) => ['', `icon ${name} size=1`, '1'])]);
+    expect([...parseInterfaceSheet(text).icons.keys()]).toEqual(['missing', ...OPTIONAL_ICON_NAMES]);
+  });
   it('the required glyphs are printable Basic Latin, the em dash and the box, each once', () => {
     expect(REQUIRED_GLYPHS.slice(0, 95)).toEqual(Array.from({ length: 95 }, (_, i) => 0x20 + i));
     expect(REQUIRED_GLYPHS.slice(95)).toEqual([0x2014, 0xfffd]);
@@ -166,6 +171,7 @@ describe('names', () => {
   it('the stand-in icon is always a required name, and no name repeats', () => {
     expect(ICON_NAMES).toContain('missing');
     expect(new Set(ICON_NAMES).size).toBe(ICON_NAMES.length);
+    expect(new Set([...ICON_NAMES, ...OPTIONAL_ICON_NAMES]).size).toBe(ICON_NAMES.length + OPTIONAL_ICON_NAMES.length);
     expect(new Set(ELEMENT_NAMES).size).toBe(ELEMENT_NAMES.length);
   });
 });

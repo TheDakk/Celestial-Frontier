@@ -7,8 +7,26 @@ export const REQUIRED_GLYPHS: readonly number[] = Object.freeze([...Array.from({
 /** The palette ramps a sheet must name: the ramp display text and icons are drawn in, and the second ramp of an icon. */
 export const REQUIRED_RAMPS: readonly string[] = Object.freeze(['ink', 'accent']);
 
-/** The interface icons, by name. `missing` is the stand-in drawn for a name the sheet lacks. */
-export const ICON_NAMES: readonly string[] = Object.freeze(['missing', 'settings', 'close', 'warn', 'ok', 'search']);
+const REQUIRED_ICONS = ['missing', 'settings', 'close', 'warn', 'ok', 'search'] as const;
+const OPTIONAL_ICONS = [
+  // The dock, the nameplate and what several screens share.
+  'atlas', 'compendium', 'missions', 'rank', 'lock', 'back', 'fold-open', 'fold-closed', 'stardust', 'heart',
+  // The Star Atlas.
+  'list', 'chart', 'visited', 'settled', 'trash',
+  // The Compendium: the kinds and shelves of life, and where a species is from.
+  'travel', 'paw', 'flora', 'fungi', 'microbe', 'frog', 'cave', 'volcano', 'mind', 'hive', 'colony', 'fish', 'bird', 'gas-giant', 'mammoth',
+  'crystal', 'anomaly',
+  // Guidance: the next step, the objective chip and the starter board.
+  'charter', 'compass', 'up', 'idea', 'ascent', 'jump-drive',
+  // Notices: capture, landing and care.
+  'tame', 'scavenge', 'sample', 'world', 'trophy', 'blood', 'landing', 'meal', 'shield', 'rest', 'scout', 'skull', 'wound', 'heal',
+] as const;
+/** A name of the shared icon list: the only names the app may ask the icon component for. */
+export type IconName = (typeof REQUIRED_ICONS)[number] | (typeof OPTIONAL_ICONS)[number];
+/** The interface icons a sheet must draw, by name. `missing` is the stand-in drawn for a name the sheet lacks. */
+export const ICON_NAMES: readonly string[] = Object.freeze([...REQUIRED_ICONS]);
+/** The interface icons a sheet may draw or leave out, by name: the app shows the stand-in for each one a sheet lacks. */
+export const OPTIONAL_ICON_NAMES: readonly string[] = Object.freeze([...OPTIONAL_ICONS]);
 
 const ORIENTATIONS: readonly string[] = ['v0', 'v1', 'v2', 'v3'];
 const oriented = (name: string): string[] => ORIENTATIONS.map((orientation) => `${name}/${orientation}`);

@@ -18,9 +18,10 @@ import {
   COMPANION_MISSION_LORE_V1, type CompanionMissionLengthV1, type CompanionMissionOfferV1, type CompanionMissionTypeV1,
 } from '@cf/domain-acquisition/missions-internal';
 import type { Arc5MissionClaimRefusalV1, Arc5MissionDispatchRefusalV1, Arc5MissionLogRowV1 } from '@cf/persistence';
+import type { IconName } from '../ui';
 
 /** Words with icons among them, as `CareCopyPart`; an icon here also carries the word a screen reader says. */
-export type MissionCopyPart = string | Readonly<{ icon: string; label: string }>;
+export type MissionCopyPart = string | Readonly<{ icon: IconName; label: string }>;
 const STARDUST: MissionCopyPart = Object.freeze({ icon: 'stardust', label: 'Stardust' });
 
 /** The words the painted port did not have, approved by Dakk (2026-12-04). Kept here and nowhere else. */

@@ -8,6 +8,7 @@
    the same functions asked for every kind of mission and return. */
 import { COMPANION_MISSION_LORE_V1, MISSION_RATES_V1, type CompanionMissionLengthV1, type CompanionMissionTypeV1 } from '@cf/domain-acquisition/missions-internal';
 import type { Arc5MissionLogRowV1 } from '@cf/persistence';
+import type { IconName } from '../ui';
 import {
   MISSION_LENGTH_NAMES, MISSION_NEW_WORDS, MISSION_TYPE_NAMES, MISSION_WORDS, missionAwayBadge, missionClaimReason, missionDisclosure, missionRefusedLine,
   missionReturnLine, missionRowLine, missionSendReason, missionSetOutLine, missionSlotsLine,
@@ -15,7 +16,7 @@ import {
 } from '../care';
 
 /** One piece of a line: the interface's words, the expedition's data, or an icon with the word a reader hears. */
-export type Piece = Readonly<{ kind: 'words' | 'data'; text: string }> | Readonly<{ kind: 'icon'; icon: string; label: string }>;
+export type Piece = Readonly<{ kind: 'words' | 'data'; text: string }> | Readonly<{ kind: 'icon'; icon: IconName; label: string }>;
 
 /** The marks that stand for names while a line is made: private-use characters no name or word holds. */
 const MARK_BASE = 0xE000;

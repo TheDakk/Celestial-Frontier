@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { OPTIONAL_ICON_NAMES } from '@cf/art-interface';
 import { checkInterface, formatInterfaceReport } from '../tools/check-interface.mjs';
 import { checkPurity } from '../tools/purity-check.mjs';
 
@@ -20,16 +21,18 @@ function without(header: string): string {
   return [...lines.slice(0, at), ...lines.slice(end === -1 ? lines.length : end + 1)].join('\n');
 }
 const BLOCK_16 = Array.from({ length: 16 }, () => '1'.repeat(16)).join('\n');
+/** The line that names the optional icons the placeholder does not draw: all of them. */
+const INFO = `info: ${OPTIONAL_ICON_NAMES.length} optional icons not drawn (the app shows the stand-in): ${OPTIONAL_ICON_NAMES.join(', ')}\n`;
 
 describe('checkInterface', () => {
   it('the placeholder sheet checks OK', () => {
     const report = checkInterface(PLACEHOLDER);
-    expect(report).toEqual({ ok: true, parseError: null, problems: [], summary: { glyphs: 97, icons: 6, elements: 60, tiers: 0, line: 12 } });
-    expect(formatInterfaceReport(report)).toBe('check-interface: OK\nsummary: 97 glyphs (line 12), 6 icons, 60 elements, 0 size tiers\n');
+    expect(report).toEqual({ ok: true, parseError: null, problems: [], undrawnIcons: OPTIONAL_ICON_NAMES, summary: { glyphs: 97, icons: 6, elements: 60, tiers: 0, line: 12 } });
+    expect(formatInterfaceReport(report)).toBe(`check-interface: OK\n${INFO}summary: 97 glyphs (line 12), 6 icons, 60 elements, 0 size tiers\n`);
   });
   it('a sheet that does not parse reports the parser\'s line and nothing else', () => {
     const report = checkInterface(PLACEHOLDER.replace('interface 1', 'interface 3'));
-    expect(report).toEqual({ ok: false, parseError: 'line 7: expected interface 1', problems: [], summary: null });
+    expect(report).toEqual({ ok: false, parseError: 'line 7: expected interface 1', problems: [], undrawnIcons: [], summary: null });
     expect(formatInterfaceReport(report)).toBe('check-interface: FAILED\nerror: line 7: expected interface 1\n');
   });
   it.each([
@@ -49,14 +52,54 @@ describe('checkInterface', () => {
   });
 });
 
+describe('optional icons in the checker', () => {
+  const drawn = (name: string, size = 16): string => `\nicon ${name} size=${size}\n${Array.from({ length: size }, () => '1'.repeat(size)).join('\n')}\n`;
+  it('the screens ask for more icons than a sheet must draw', () => {
+    expect(OPTIONAL_ICON_NAMES).toEqual(expect.arrayContaining(['atlas', 'compendium', 'missions', 'rank', 'charter', 'jump-drive', 'stardust']));
+  });
+  it('a sheet may draw an optional icon: it passes, is counted, and is no longer named as not drawn', () => {
+    const report = checkInterface(PLACEHOLDER + drawn('atlas') + drawn('rank'));
+    expect([report.ok, report.problems, report.summary?.icons]).toEqual([true, [], 8]);
+    expect(report.undrawnIcons).toEqual(OPTIONAL_ICON_NAMES.filter((name) => name !== 'atlas' && name !== 'rank'));
+    const lines = formatInterfaceReport(report).split('\n');
+    expect(lines[0]).toBe('check-interface: OK');
+    expect(lines[1]).toMatch(new RegExp(`^info: ${OPTIONAL_ICON_NAMES.length - 2} optional icons not drawn `));
+    expect(lines[1]!.split(': ')[2]!.split(', ')).toEqual(report.undrawnIcons);
+  });
+  it('a sheet that draws every optional icon has no info line', () => {
+    const report = checkInterface(PLACEHOLDER + OPTIONAL_ICON_NAMES.map((name) => drawn(name)).join(''));
+    expect([report.ok, report.undrawnIcons]).toEqual([true, []]);
+    expect(formatInterfaceReport(report)).toBe(`check-interface: OK\nsummary: 97 glyphs (line 12), ${6 + OPTIONAL_ICON_NAMES.length} icons, 60 elements, 0 size tiers\n`);
+  });
+  it('a name in neither list is still refused beside an optional one, and an optional icon must be 16 by 16 too', () => {
+    expect(checkInterface(PLACEHOLDER + drawn('atlas') + drawn('rocket')).problems).toEqual(['unknown icon rocket']);
+    expect(checkInterface(PLACEHOLDER + drawn('atlas', 8)).problems).toEqual(['icon atlas is 8 by 8, not 16 by 16']);
+  });
+  it('the command exits 0 on a sheet with an optional icon and 1 on one with an unknown icon', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'check-interface-'));
+    try {
+      const file = join(dir, 'interface.txt');
+      const run = () => spawnSync(process.execPath, [TOOL, file], { encoding: 'utf8' });
+      writeFileSync(file, PLACEHOLDER + drawn('atlas'));
+      const good = run();
+      expect([good.status, good.stdout.split('\n')[0]]).toEqual([0, 'check-interface: OK']);
+      writeFileSync(file, PLACEHOLDER + drawn('rocket'));
+      const bad = run();
+      expect([bad.status, bad.stdout.split('\n').slice(0, 2)]).toEqual([1, ['check-interface: FAILED', 'error: unknown icon rocket']]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('size tiers in the checker', () => {
   /** A drawing `w` wide and two rows high. */
   const tier = (name: string, w: number): string => `\nelement ${name} anchor=0,0\n${'1'.repeat(w)}\n${'2'.repeat(w)}\n`;
   // The placeholder's black hole is 9 wide; it has no other form, so its tiers answer to no sibling.
   it('any tier of a listed element is accepted when it is drawn at the width its name gives, and is counted apart', () => {
     const report = checkInterface(PLACEHOLDER + tier('black-hole/x32', 32) + tier('black-hole/x64', 64) + tier('deco/neb/x128', 128) + tier('companion/x24', 24));
-    expect(report).toEqual({ ok: true, parseError: null, problems: [], summary: { glyphs: 97, icons: 6, elements: 60, tiers: 4, line: 12 } });
-    expect(formatInterfaceReport(report)).toBe('check-interface: OK\nsummary: 97 glyphs (line 12), 6 icons, 60 elements, 4 size tiers\n');
+    expect(report).toEqual({ ok: true, parseError: null, problems: [], undrawnIcons: OPTIONAL_ICON_NAMES, summary: { glyphs: 97, icons: 6, elements: 60, tiers: 4, line: 12 } });
+    expect(formatInterfaceReport(report)).toBe(`check-interface: OK\n${INFO}summary: 97 glyphs (line 12), 6 icons, 60 elements, 4 size tiers\n`);
   });
   it.each([
     ['a tier drawn at another width than its name gives', tier('black-hole/x32', 31), ['tier black-hole/x32 is 31 wide, not 32']],
@@ -113,7 +156,7 @@ describe('planet drawings in the checker', () => {
   const drawing = (name: string, w: number): string => `\nelement ${name} anchor=0,0\n${'1'.repeat(w)}\n`;
   it('a planet type may have a drawing, and tiers of it, or none: none is required', () => {
     const report = checkInterface(PLACEHOLDER + drawing('planet/gas', 8) + drawing('planet/gas/x16', 16) + drawing('planet/lava', 8));
-    expect(report).toEqual({ ok: true, parseError: null, problems: [], summary: { glyphs: 97, icons: 6, elements: 62, tiers: 1, line: 12 } });
+    expect(report).toEqual({ ok: true, parseError: null, problems: [], undrawnIcons: OPTIONAL_ICON_NAMES, summary: { glyphs: 97, icons: 6, elements: 62, tiers: 1, line: 12 } });
   });
   it('a planet of no type the game makes is unknown, and a tier of a planet the sheet does not draw is reported', () => {
     expect(checkInterface(PLACEHOLDER + drawing('planet/mud', 8)).problems).toEqual(['unknown element planet/mud']);
@@ -127,7 +170,7 @@ describe('the clouds of a planet in the checker', () => {
   it('a planet may have clouds or none; with the planet\'s own size and tiers they pass', () => {
     expect(checkInterface(PLACEHOLDER + terran).problems).toEqual([]);
     const report = checkInterface(PLACEHOLDER + terran + drawing('planet/terran/clouds', 8) + drawing('planet/terran/clouds/x16', 16));
-    expect(report).toEqual({ ok: true, parseError: null, problems: [], summary: { glyphs: 97, icons: 6, elements: 62, tiers: 2, line: 12 } });
+    expect(report).toEqual({ ok: true, parseError: null, problems: [], undrawnIcons: OPTIONAL_ICON_NAMES, summary: { glyphs: 97, icons: 6, elements: 62, tiers: 2, line: 12 } });
   });
   it('clouds without the tiers of their planet, or with tiers it has not, are reported: they would not sit on the globe', () => {
     expect(checkInterface(PLACEHOLDER + terran + drawing('planet/terran/clouds', 8)).problems).toEqual(['tiers of planet/terran/clouds differ from planet/terran: none against 16']);

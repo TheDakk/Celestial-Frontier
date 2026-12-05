@@ -14,21 +14,22 @@
 
    The painted port's `capture-card.ts` also held a press lock, focus handling and its own words; the save loop
    is the lock here, and the words are the legacy game's. */
+import type { IconName } from '../ui';
 import { preflightCaptureV1, type AcquisitionSnapshotV1, type AcquisitionVerbV1 } from '@cf/domain-acquisition';
 import { captureFenceV1, type CaptureFactsV1, type CaptureGateV1 } from './action';
 
 export const CAPTURE_VERBS = Object.freeze(['tame', 'scavenge', 'sample'] as const);
 
 /** Words with icons among them: each part is text, or the name of an icon drawn in its place in the line. */
-export type CaptureCopyPart = string | Readonly<{ icon: string }>;
+export type CaptureCopyPart = string | Readonly<{ icon: IconName }>;
 export interface CaptureNotice {
   /** Drawn before the title; null when the legacy game drew none. */
-  readonly icon: string | null;
+  readonly icon: IconName | null;
   readonly title: string;
   readonly message: readonly CaptureCopyPart[];
 }
 
-export const CAPTURE_VERB_COPY: Readonly<Record<AcquisitionVerbV1, Readonly<{ icon: string; label: string; tip: string; empty: string }>>> = Object.freeze({
+export const CAPTURE_VERB_COPY: Readonly<Record<AcquisitionVerbV1, Readonly<{ icon: IconName; label: string; tip: string; empty: string }>>> = Object.freeze({
   tame: Object.freeze({
     icon: 'tame', label: 'Tame',
     tip: 'Try to tame one of this world’s uncaught beasts — rarer creatures resist harder; crafted gear tips the hand.',

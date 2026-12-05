@@ -32,10 +32,16 @@ describe('icon', () => {
     expect(new Set(paintedBy(canvas)).size).toBeGreaterThan(3);
     expect(interfaceGaps.icons).toEqual([]);
   });
-  it('an icon name with no drawing shows the stand-in and adds one gap', () => {
-    const el = icon('rocket', { label: 'Launch' });
+  it('a listed icon the sheet does not draw shows the stand-in and adds one gap', () => {
+    const el = icon('atlas', { label: 'Star Atlas' });
     expect(paintedBy(el.querySelector('canvas')!)).toEqual(shown('missing'));
-    expect(el.getAttribute('aria-label')).toBe('Launch');
+    expect(el.getAttribute('aria-label')).toBe('Star Atlas');
+    expect(interfaceGaps.icons).toEqual(['atlas']);
+  });
+  it('a name outside the shared list is refused by the type check, and would show the stand-in', () => {
+    // @ts-expect-error 'rocket' is not in the shared icon list: a screen that asks for an unlisted name does not compile.
+    const el = icon('rocket', { decorative: true });
+    expect(paintedBy(el.querySelector('canvas')!)).toEqual(shown('missing'));
     expect(interfaceGaps.icons).toEqual(['rocket']);
   });
 });

@@ -20,16 +20,17 @@ import { FLAVOUR_NAMES, type Taste } from './meals';
 import type { RenameFactsV1 } from './rename-action';
 import type { RestFactsV1 } from './rest-action';
 import type { ScoutFactsV1 } from './scout-action';
+import type { IconName } from '../ui';
 
 /** Words with icons among them: each part is text, or the name of an icon drawn in its place in the line. */
-export type CareCopyPart = string | Readonly<{ icon: string }>;
+export type CareCopyPart = string | Readonly<{ icon: IconName }>;
 export interface CareNotice {
   /** Drawn before the title; null when the legacy game drew none. */
-  readonly icon: string | null;
+  readonly icon: IconName | null;
   readonly title: string;
   readonly message: readonly CareCopyPart[];
 }
-const notice = (icon: string | null, title: string, ...message: CareCopyPart[]): CareNotice => Object.freeze({ icon, title, message: Object.freeze(message) });
+const notice = (icon: IconName | null, title: string, ...message: CareCopyPart[]): CareNotice => Object.freeze({ icon, title, message: Object.freeze(message) });
 
 /** The Discover Life row of a grounded world not yet revealed. */
 export function discoverLifeRow(lifeForms: number, danger: BioscanDanger): Readonly<{ label: string; text: string; danger: string | null; tip: string }> {

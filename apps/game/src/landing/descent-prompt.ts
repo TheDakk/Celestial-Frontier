@@ -8,16 +8,17 @@
    The legacy game drew a small picture before each notice's title and before the health lost; here each is the
    name of an icon. The storm line reads "−5" even where the floor of 90 held some of it back, as in the legacy
    game. Which weather the prompt is told of is `descent-weather.ts`'s to say. */
+import type { IconName } from '../ui';
 import { WEATHER_EVENT_WORD } from '@cf/domain-landing';
 import type { DescentOdds } from './descent-policy';
 import type { DescentWeather } from './descent-weather';
 
 /** Words with icons among them: each part is text, or the name of an icon drawn in its place in the line. */
-export type DescentCopyPart = string | Readonly<{ icon: string }>;
+export type DescentCopyPart = string | Readonly<{ icon: IconName }>;
 
 export interface DescentNotice {
   /** Drawn before the title. */
-  readonly icon: string;
+  readonly icon: IconName;
   readonly title: string;
   readonly message: readonly DescentCopyPart[];
 }

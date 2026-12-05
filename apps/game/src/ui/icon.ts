@@ -1,9 +1,9 @@
-import { iconOrStandIn } from '@cf/art-interface';
+import { iconOrStandIn, type IconName } from '@cf/art-interface';
 import { paintPixels } from '../platform/canvas';
 import { currentSheet, interfaceGaps, sheetColours } from './sheet-source';
 
 /** A name from the shared icon list; a name the sheet lacks shows the stand-in. */
-export type IconName = string;
+export type { IconName };
 export type IconUse = { label: string } | { decorative: true };
 
 /**
