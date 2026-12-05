@@ -4,7 +4,7 @@
 // `_plateHue` 16307-16311; `_paintPlate` 16289-16305; `renderPlateBox` 24672-24681.
 import { describe, expect, it } from 'vitest';
 import {
-  EXPLORER_NAME_RECEIPT_KIND_V1, commitExplorerNameV1, nameplateOf, settleExplorerNameV1, stageExplorerNameV1,
+  EXPLORER_NAME_RECEIPT_KIND_V1, NAMEPLATE_MARK, commitExplorerNameV1, nameplateOf, settleExplorerNameV1, stageExplorerNameV1,
 } from '../src/explorer';
 import { actionPage, type ActionPageOptions } from './action-support';
 import { NOW, namedState } from './save-support';
@@ -93,12 +93,13 @@ describe('the explorer\'s name', () => {
 describe('the nameplate', () => {
   const state = (change: Partial<ReturnType<typeof namedState>> = {}) => ({ ...namedState('Vega'), ...change });
 
-  it('reads the mark, the name and the rank; with no name the plate has the rank alone and the menu says Explorer (LEGACY 16320, 24674)', () => {
-    expect([nameplateOf(state())!.line, nameplateOf(state())!.preview]).toEqual(['✪ Vega — Cadet', '✪ Vega — Cadet']);
+  it('reads the name and the rank; with no name the plate has the rank alone and the menu says Explorer (LEGACY 16320, 24674); its mark is a drawing, no part of the words', () => {
+    expect([nameplateOf(state())!.line, nameplateOf(state())!.preview]).toEqual(['Vega — Cadet', 'Vega — Cadet']);
     const unnamed = nameplateOf(state({ explorerName: '' }))!;
-    expect([unnamed.line, unnamed.preview, unnamed.rank]).toEqual(['✪ Cadet', '✪ Explorer — Cadet', 'Cadet']);
+    expect([unnamed.line, unnamed.preview, unnamed.rank]).toEqual(['Cadet', 'Explorer — Cadet', 'Cadet']);
     // A best find of tier 3 is 36 points: a Scout from 30 (LEGACY 16260-16264).
-    expect(nameplateOf(state({ stats: { ...namedState('Vega').stats, best: 3 } }))!.line).toBe('✪ Vega — Scout');
+    expect(nameplateOf(state({ stats: { ...namedState('Vega').stats, best: 3 } }))!.line).toBe('Vega — Scout');
+    expect(NAMEPLATE_MARK).toBe('rank');
   });
 
   it('wears the current rank\'s colour, or the chosen one while that rank has been reached (LEGACY 16307-16311)', () => {

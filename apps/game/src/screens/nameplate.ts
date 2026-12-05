@@ -2,6 +2,7 @@
 
    LEGACY celestial-frontier.html, v1.8.9:
    - the plate: the mark, the name and the rank on the plate's colour (`renderRank` 16320, `_paintPlate` 16289-16305);
+     the mark is the drawn icon `rank`, not a character of a font;
    - Settings has the row "Nameplate" with "Customize" (2214), which opens the Nameplate menu (26146-26150): the
      plate as it will look, "Change name", the colours, and the note under them (24660-24681);
    - a colour that is unlocked is chosen by a press and stored as a setting (24689);
@@ -16,7 +17,7 @@
    screen of a later task: the plate here takes no press. The first naming of a new expedition (the title card,
    17029, 26854) is the opening of Field Training and is not built here. */
 import type { SaveStateV2 } from '@cf/persistence';
-import { EXPLORER_NAME_MAX, NAMEPLATE_WORDS, cleanExplorerName, nameplateOf, type ExplorerNameOutcomeV1, type Nameplate, type NameplateChoice } from '../explorer';
+import { EXPLORER_NAME_MAX, NAMEPLATE_MARK, NAMEPLATE_WORDS, cleanExplorerName, nameplateOf, type ExplorerNameOutcomeV1, type Nameplate, type NameplateChoice } from '../explorer';
 import { icon, translate, type LocaleId, type Toast } from '../ui';
 import { el, row } from './dom';
 import { SETTINGS_CATALOG } from './strings';
@@ -29,6 +30,11 @@ export function paintPlate(target: HTMLElement, plate: Pick<Nameplate, 'hue' | '
   target.style.color = ('ink' in plate ? plate.ink : null) ?? '';
 }
 
+/** Writes a plate: its drawn mark, which a reader does not hear, then its words. */
+function writePlate(target: HTMLElement, words: string): void {
+  target.replaceChildren(icon(NAMEPLATE_MARK, { decorative: true }), words);
+}
+
 /** The plate itself, drawn from the save; `refresh` draws it again. The words are the explorer's: data. */
 export function createNameplate(live: () => SaveStateV2): { el: HTMLElement; refresh(): void } {
   const plate = el('div', { class: 'nameplate', 'data-l10n-skip': true });
@@ -36,7 +42,7 @@ export function createNameplate(live: () => SaveStateV2): { el: HTMLElement; ref
     const now = nameplateOf(live());
     plate.hidden = now === null;
     if (now === null) return;
-    plate.textContent = now.line;
+    writePlate(plate, now.line);
     paintPlate(plate, now);
   };
   refresh();
@@ -140,7 +146,8 @@ export function createNameplateView(ports: NameplateViewPorts, redraw: () => voi
       customize.addEventListener('click', () => { open = !open; if (!open) { editing = false; refusedName = false; } redraw(); });
       const menu = el('div', { class: 'nameplate-menu', id: 'setnameplate', 'data-set': 'nameplate-menu', role: 'group', 'aria-label': 'Nameplate', hidden: !open || plate === null });
       if (open && plate !== null) {
-        const preview = el('span', { class: 'nameplate', 'data-set': 'nameplate-preview', 'data-l10n-skip': true }, plate.preview);
+        const preview = el('span', { class: 'nameplate', 'data-set': 'nameplate-preview', 'data-l10n-skip': true });
+        writePlate(preview, plate.preview);
         paintPlate(preview, plate);
         const rename = el('button', { type: 'button', 'data-set': 'nameplate-rename', 'aria-expanded': String(editing) }, '✎ Change name');
         rename.addEventListener('click', () => {

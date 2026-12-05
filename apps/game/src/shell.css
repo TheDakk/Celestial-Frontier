@@ -311,6 +311,8 @@ select {
   border: 1px solid var(--cf-color-border); border-radius: var(--cf-radius-pill); background: var(--cf-color-elevated);
   font-size: var(--cf-type-caption); font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
 }
+/* The mark before the name is drawn: it stands on the words' middle line and adds nothing to the plate's height. */
+.nameplate .icon { vertical-align: middle; margin: -4px var(--cf-space-1) -4px 0; }
 .nameplate[data-foil="true"], .plate[data-foil="true"] {
   color: #1a1206; border-color: #c7d8ff;
   background: linear-gradient(135deg, #ffd6f5 0 20%, #c7d8ff 20% 40%, #b8f5e0 40% 60%, #fff1b8 60% 80%, #ffd6f5 80% 100%);

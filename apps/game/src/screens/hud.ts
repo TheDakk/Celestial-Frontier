@@ -142,14 +142,15 @@ export function hudScreen(ports: HudPorts): ScreenDef {
       };
       refresh = draw;
       draw();
-      // The bar is laid out again when the view, the card or a board changes what stands in it.
+      // The bar is laid out again when the view, the card or a board changes what stands in it; a pack that arrives
+      // brings its own drawing of the plate's mark, so the plate is drawn again.
       const view = doc.defaultView!;
       const watch = typeof view.ResizeObserver === 'undefined' ? null : new view.ResizeObserver(place);
       watch?.observe(root);
       const changed = new view.MutationObserver(place);
       changed.observe(root, { attributes: true, attributeFilter: ['data-card', 'data-pair'] });
       doc.addEventListener(PANEL_LAYOUT_EVENT, place);
-      const stops = [ctx.bus.on('save:committed', draw), ctx.bus.on('settings:changed', draw), ctx.bus.on('layout:size-class', place), ctx.bus.on('pack:status', place)];
+      const stops = [ctx.bus.on('save:committed', draw), ctx.bus.on('settings:changed', draw), ctx.bus.on('layout:size-class', place), ctx.bus.on('pack:status', draw)];
       return () => {
         refresh = null;
         for (const stop of stops) stop();

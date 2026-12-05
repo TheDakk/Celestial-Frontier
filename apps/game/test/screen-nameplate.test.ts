@@ -9,10 +9,11 @@ import type { GameEvents } from '../src/events';
 import { REGISTRY, bootSave } from '../src/save/index';
 import { chipOf, hudScreen, plateTooWide, titleDrawn } from '../src/screens/hud';
 import { HUD_CATALOG, SETTINGS_CATALOG } from '../src/screens/strings';
-import { LOCALIZED_ATTRIBUTES, PANEL_LAYOUT_EVENT, pseudoLocalize } from '../src/ui';
+import { iconOrStandIn } from '@cf/art-interface';
+import { LOCALIZED_ATTRIBUTES, PANEL_LAYOUT_EVENT, currentSheet, interfaceGaps, pseudoLocalize, sheetColours } from '../src/ui';
 import { NOW, SOL_ROUTE, namedState } from './save-support';
 import { answerAnotherWitness, bootPage, pretendLayout, settled } from './shell-support';
-import { recordCanvasPainting } from './support/fake-canvas';
+import { paintedBy, recordCanvasPainting } from './support/fake-canvas';
 
 recordCanvasPainting();
 pretendLayout();
@@ -66,12 +67,39 @@ function shownStrings(root: Element): Set<string> {
 }
 
 describe('the nameplate', () => {
+  it('the mark before the name is the drawn icon `rank`, on the plate of the bar and on the menu\'s: a reader hears the name and the rank alone', async () => {
+    interfaceGaps.icons.length = 0;
+    const page = await withExpedition();
+    const sheet = currentSheet();
+    /** The mark of a plate: its first child, before the words. */
+    const markOf = (plate: HTMLElement): HTMLElement => plate.firstElementChild as HTMLElement;
+    /** What a reader is given of a plate: its text outside anything hidden from it. */
+    const heard = (plate: HTMLElement): string => [...plate.childNodes].filter((node) => !(node instanceof HTMLElement && node.getAttribute('aria-hidden') === 'true')).map((node) => node.textContent).join('');
+    const drawing = (name: string): Array<number | null> => Array.from(iconOrStandIn(sheet, name, { glyphs: [], icons: [], elements: [] }).pixels, (v) => (v === 0 ? null : sheetColours(sheet)[v]!));
+    page.customize();
+    for (const plate of [page.plate(), page.set('nameplate-preview')]) {
+      const mark = markOf(plate);
+      expect([mark.className, mark.getAttribute('aria-hidden'), mark.hasAttribute('role'), mark.hasAttribute('aria-label'), mark.nextSibling?.textContent]).toEqual(['icon', 'true', false, false, 'Vega — Cadet']);
+      // The drawing asked for is `rank`: the sheet's own once it holds one, the stand-in until then.
+      expect(paintedBy(mark.querySelector('canvas')!)).toEqual(drawing('rank'));
+      expect([heard(plate), plate.textContent, plate.hasAttribute('aria-label')]).toEqual(['Vega — Cadet', 'Vega — Cadet', false]);
+      // No character of a font stands for it.
+      expect(plate.textContent).not.toMatch(/[\u2700-\u27bf]/u);
+    }
+    // While the sheet draws no `rank`, the name is among what the sheet lacks (Status counts each name once).
+    expect(new Set(interfaceGaps.icons).has('rank')).toBe(!sheet.icons.has('rank'));
+    // The plate is drawn again with its mark when the name changes.
+    page.live.explorerName = 'Nova';
+    page.env.bus.emit('settings:changed', { field: 'explorerName' });
+    expect([markOf(page.plate()).className, heard(page.plate()), page.plate().querySelectorAll('.icon').length]).toEqual(['icon', 'Nova — Cadet', 1]);
+  });
+
   it('stands on the page from the start: the mark, the name and the rank, on the rank\'s colour with its ink', async () => {
     const page = await withExpedition();
-    expect([page.plate().textContent, page.plate().style.backgroundColor, page.plate().style.color, page.plate().dataset.foil]).toEqual(['✪ Vega — Cadet', 'rgb(159, 182, 214)', 'rgb(26, 18, 6)', 'false']);
+    expect([page.plate().textContent, page.plate().style.backgroundColor, page.plate().style.color, page.plate().dataset.foil]).toEqual(['Vega — Cadet', 'rgb(159, 182, 214)', 'rgb(26, 18, 6)', 'false']);
     // A new expedition has no name yet: the plate is the rank alone (LEGACY 16320).
     const fresh = await bootPage();
-    expect(document.querySelector('.hud .nameplate')!.textContent).toBe('✪ Cadet');
+    expect(document.querySelector('.hud .nameplate')!.textContent).toBe('Cadet');
     expect(fresh.live.explorerName).toBe('');
   });
 
@@ -147,7 +175,7 @@ describe('the nameplate', () => {
     customize.focus();
     customize.click();
     expect([page.control('nameplate').getAttribute('aria-expanded'), document.activeElement === page.control('nameplate'), page.set<HTMLElement>('nameplate-menu').hidden]).toEqual(['true', true, false]);
-    expect([page.set('nameplate-preview').textContent, page.set('nameplate-rename').textContent]).toEqual(['✪ Vega — Cadet', '✎ Change name']);
+    expect([page.set('nameplate-preview').textContent, page.set('nameplate-rename').textContent]).toEqual(['Vega — Cadet', '✎ Change name']);
     const plates = [...page.panel().querySelectorAll<HTMLButtonElement>('[data-set="plate"]')];
     expect(plates.map((plate) => plate.dataset.value)).toEqual(['-1', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
     expect(plates.map((plate) => plate.disabled)).toEqual([false, false, false, false, true, true, true, true, true, true, true]);
@@ -196,7 +224,7 @@ describe('the nameplate', () => {
     await settled();
     expect([(await page.stored()).explorerName, page.live.explorerName, committed.map((event) => event.kind)]).toEqual(['Nova Prime', 'Nova Prime', ['explorer-name']]);
     expect([page.plate().textContent, page.set('nameplate-preview').textContent, page.chrome.toast.textContent])
-      .toEqual(['✪ Nova Prime — Cadet', '✪ Nova Prime — Cadet', 'Welcome, Nova PrimeThe frontier is yours. Your name rides on everything you discover and share.']);
+      .toEqual(['Nova Prime — Cadet', 'Nova Prime — Cadet', 'Welcome, Nova PrimeThe frontier is yours. Your name rides on everything you discover and share.']);
     expect([page.panel().querySelector('[data-set="nameplate-editor"]'), document.activeElement === page.set('nameplate-rename')]).toEqual([null, true]);
     // The welcome is an ordinary notice, as the legacy game's (24634): it does not push another aside.
     expect(page.chrome.toast.getAttribute('aria-live')).toBe('polite');
@@ -256,7 +284,7 @@ describe('the nameplate', () => {
     type(page.set<HTMLInputElement>('nameplate-name'), 'Nova');
     page.set('nameplate-save').click();
     await settled();
-    expect([page.chrome.toast.textContent, page.live.explorerName, (await page.stored()).explorerName, page.plate().textContent]).toEqual([READ_ONLY, 'Vega', 'Vega', '✪ Vega — Cadet']);
+    expect([page.chrome.toast.textContent, page.live.explorerName, (await page.stored()).explorerName, page.plate().textContent]).toEqual([READ_ONLY, 'Vega', 'Vega', 'Vega — Cadet']);
   });
 
   it('a name stored otherwise than it was staged stops the page: it writes no more, says so and reloads', async () => {
@@ -286,7 +314,7 @@ describe('the nameplate', () => {
     pseudo.set('nameplate-rename').click();
     expect([pseudo.control('nameplate').textContent, pseudo.set('nameplate-rename').textContent, pseudo.set('nameplate-save').textContent, pseudo.set<HTMLInputElement>('nameplate-name').placeholder, pseudo.set('plate', '4').title])
       .toEqual([pseudoLocalize('Customize'), pseudoLocalize('✎ Change name'), pseudoLocalize('Save name'), pseudoLocalize('Your explorer name'), `Pioneer ${pseudoLocalize('— reach this rank to unlock')}`]);
-    expect([pseudo.set('nameplate-preview').textContent, pseudo.plate().textContent]).toEqual(['✪ Vega — Cadet', '✪ Vega — Cadet']);
+    expect([pseudo.set('nameplate-preview').textContent, pseudo.plate().textContent]).toEqual(['Vega — Cadet', 'Vega — Cadet']);
     type(pseudo.set<HTMLInputElement>('nameplate-name'), 'Nova');
     pseudo.set('nameplate-save').click();
     await settled();
@@ -425,9 +453,9 @@ describe('the objective chip', () => {
     const ctx = { bus: page.env.bus, sizeClass: () => 'compact' as const, inputMode: () => 'touch' as const };
     // A short ordinary name, then the longest the game keeps (24 characters).
     hud.fixtures[0]!.setup(ctx);
-    expect([document.querySelector('.hud .nameplate')!.textContent, document.querySelector<HTMLElement>('.hud [data-chip]')!.dataset.chip]).toEqual(['✪ Dakk — Cadet', 'objective']);
+    expect([document.querySelector('.hud .nameplate')!.textContent, document.querySelector<HTMLElement>('.hud [data-chip]')!.dataset.chip]).toEqual(['Dakk — Cadet', 'objective']);
     hud.fixtures[1]!.setup(ctx);
-    expect([document.querySelector('.hud .nameplate')!.textContent, document.querySelector('.hud .chip-more')!.textContent]).toEqual(['✪ Wwwwwwww Mmmmmmmm Wwwwww — Cadet', '+2']);
+    expect([document.querySelector('.hud .nameplate')!.textContent, document.querySelector('.hud .chip-more')!.textContent]).toEqual(['Wwwwwwww Mmmmmmmm Wwwwww — Cadet', '+2']);
     // The same chip for the state the layout check opens a card over.
     hud.fixtures[2]!.setup(ctx);
     expect([document.querySelector('.hud .chip-more')!.textContent, document.querySelector<HTMLElement>('.hud [data-chip]')!.dataset.chip]).toEqual(['+2', 'objective']);

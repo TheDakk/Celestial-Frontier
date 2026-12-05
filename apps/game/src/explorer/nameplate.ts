@@ -2,7 +2,8 @@
 
    LEGACY celestial-frontier.html, v1.8.9:
    - the plate reads the mark, the name and a dash when there is a name, then the rank (`renderRank` 16320); the
-     Nameplate menu's own plate always shows a name, "Explorer" when there is none (24674);
+     Nameplate menu's own plate always shows a name, "Explorer" when there is none (24674); the mark is drawn
+     before the words (`NAMEPLATE_MARK`) and is no part of them;
    - its colour is the chosen rank's while that rank has been reached, else the current rank's (`_plateHue`
      16307-16311); a rank once reached stays unlocked (`applyNameplate` 16314, held here by the save's best rank);
    - its words are dark on a bright plate and light on a deep one, by the plate's luminance against 150
@@ -13,8 +14,11 @@
 import { EXPLORER_RANKS } from '@cf/domain-progression';
 import { projectArc9ProgressionStateV1, type SaveStateV2 } from '@cf/persistence';
 
+/** The mark before the name, by the name of its drawing in the interface sheet. LEGACY's is the character U+272A
+ *  (16320), which its own font does not hold, so each device drew its own; here it is drawn (Dakk's decision of
+ *  2026-12-05). It is an ornament: a reader hears the name and the rank. */
+export const NAMEPLATE_MARK = 'rank';
 export const NAMEPLATE_WORDS = Object.freeze({
-  mark: '✪',
   unnamed: 'Explorer',
   auto: 'A',
   autoTip: 'Match current rank',
@@ -38,9 +42,9 @@ export interface NameplateChoice {
   readonly selected: boolean;
 }
 export interface Nameplate {
-  /** The plate of the top bar. */
+  /** The words of the plate of the top bar, after its mark. */
   readonly line: string;
-  /** The plate of the Nameplate menu. */
+  /** The words of the plate of the Nameplate menu, after its mark. */
   readonly preview: string;
   readonly rank: string;
   /** `#rrggbb`; null for the iridescent foil. */
@@ -64,8 +68,8 @@ export function nameplateOf(state: SaveStateV2): Nameplate | null {
   const { rank, nameplate, rewards } = read.projection;
   const hue = nameplate.iridescent ? null : nameplate.hue;
   return Object.freeze({
-    line: `${NAMEPLATE_WORDS.mark} ${state.explorerName === '' ? '' : `${state.explorerName} — `}${rank.name}`,
-    preview: `${NAMEPLATE_WORDS.mark} ${state.explorerName || NAMEPLATE_WORDS.unnamed} — ${rank.name}`,
+    line: `${state.explorerName === '' ? '' : `${state.explorerName} — `}${rank.name}`,
+    preview: `${state.explorerName || NAMEPLATE_WORDS.unnamed} — ${rank.name}`,
     rank: rank.name,
     hue,
     iridescent: nameplate.iridescent,
