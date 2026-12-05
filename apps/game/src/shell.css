@@ -285,6 +285,8 @@ select {
 @media (min-width: 1280px) {
   [data-size-class="wide"] #panel-missions { width: 760px; }
   [data-size-class="wide"] body.panel-open:has(#panel-missions[aria-hidden="false"]) .stage .search { right: calc(var(--safe-right) + 760px + var(--cf-space-3)); }
+  /* The broad board would lie over the middle of the map: the map keeps to the room beside it, as beside the Compendium. */
+  [data-size-class="wide"] body.panel-open:has(#panel-missions[aria-hidden="false"]) .stage .map-area { right: calc(var(--safe-right) + 760px); }
   [data-size-class="wide"] .missions[data-missions="board"] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--cf-space-5); align-items: start; }
   [data-size-class="wide"] .mission-chronicle h3 { margin-top: 0; padding-top: 0; border-top: 0; }
 }
@@ -364,6 +366,9 @@ select {
 [data-size-class="compact"] #panel-compendium { height: calc(100% - var(--safe-top) - var(--safe-bottom) - var(--dock-size) - var(--top-bar)); }
 [data-size-class="wide"] #panel-compendium { width: min(820px, calc(100% - 460px)); }
 [data-size-class="wide"] body.codex-open .stage .search { right: calc(var(--safe-right) + min(820px, 100% - 460px) + var(--cf-space-3)); }
+/* A broad sheet of a wide view would lie over the middle of the map: the map keeps to the room beside it, so what it
+   is centred on stays in sight, and is drawn again at that width. A named improvement over the legacy game. */
+[data-size-class="wide"] body.panel-open:has(#panel-compendium[aria-hidden="false"]) .stage .map-area { right: calc(var(--safe-right) + min(820px, 100% - 460px)); }
 #panel-compendium .panel-body { flex: 1 1 auto; min-height: 0; display: flex; container-type: size; }
 .codex { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; gap: var(--cf-space-4); }
 /* The rows keep a window of 240 px at least: where the chips and the note leave less, the list scrolls as a whole. */

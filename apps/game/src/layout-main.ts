@@ -9,7 +9,7 @@ import { browserClocks } from './platform/clock';
 import { devicePreferences } from './platform/preferences';
 import { UPDATE_WORDS, type UpdateControl } from './offline';
 import { REGISTRY } from './save';
-import { browserShellEnv, chromeArrangement, startShell } from './screens';
+import { browserShellEnv, chromeArrangement, mapNames, startShell } from './screens';
 import placeholderParts from '../../../packages/art-testparts/src/quadruped.txt?raw';
 import './shell.css';
 
@@ -88,6 +88,8 @@ async function show(): Promise<readonly string[]> {
   }
 
   const fixture = params.get('fixture') ?? 'map';
+  // What the map names in sight before the state's sheet opens: beside the sheet it must name them still.
+  namedBefore = mapNames(host);
   const ctx = { bus, sizeClass: () => document.documentElement.dataset['sizeClass'] as 'compact' | 'medium' | 'wide', inputMode: () => input };
   const screen = docked.find((candidate) => candidate.fixtures.some((state) => state.id === fixture));
   /** A state of a screen drawn on the stage, which is mounted from the start: its setup brings it there. A state of
@@ -158,7 +160,8 @@ async function show(): Promise<readonly string[]> {
 /** What the state drawn says of its own arrangement, when its screen has authored one for each view. */
 let arrangement: () => LayoutProblem[] = () => [];
 /** What the chrome about every state says of its own arrangement: the bar's, the dock's, and the map's beside a sheet. */
-const chrome = (): LayoutProblem[] => chromeArrangement(host, document.documentElement.dataset['sizeClass'] ?? '')
+let namedBefore: readonly string[] = [];
+const chrome = (): LayoutProblem[] => chromeArrangement(host, document.documentElement.dataset['sizeClass'] ?? '', namedBefore)
   .map(([part, wrong]) => ({ kind: 'arrangement' as const, ids: [part], detail: wrong }));
 const measured = (): LayoutProblem[] => [...arrangement(), ...chrome(), ...checkLayout(collectBoxes(host), { w: innerWidth, h: innerHeight }, input), ...checkScrollCues(collectScrollAreas(host))];
 window.__cfLayoutProblems = async () => {

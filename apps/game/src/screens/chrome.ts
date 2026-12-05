@@ -45,21 +45,54 @@ export function titleDrawn(root: ParentNode): string | null {
   return title !== undefined && (title.width > 1 || title.height > 1) ? `the top bar draws the title, ${Math.round(title.width)} by ${Math.round(title.height)} px` : null;
 }
 
-/** For the layout check: what is wrong with the map beside an open sheet on this view, in words, or null. On a medium
- *  view a sheet stands down the right side, and the map keeps to the room it leaves: its middle, where the system's
- *  star or the place travelled to is drawn, is never under the sheet. */
-export function mapBesideSheet(root: ParentNode, sizeClass: string): string | null {
-  if (sizeClass !== 'medium') return null;
+/** The open sheet's box and the map's, where both are laid out. */
+function sheetAndMap(root: ParentNode): { sheet: DOMRect; map: DOMRect } | null {
   const sheet = root.querySelector('.panel[aria-hidden="false"]')?.getBoundingClientRect();
   const map = root.querySelector('.stage .map-area')?.getBoundingClientRect();
-  if (sheet === undefined || map === undefined || sheet.width === 0) return null;
-  return map.right > sheet.left + 1 ? `the map runs ${Math.round(map.right - sheet.left)} px under the open sheet: its middle is at ${Math.round(map.left + map.width / 2)}, the sheet begins at ${Math.round(sheet.left)}` : null;
+  return sheet === undefined || map === undefined || sheet.width === 0 ? null : { sheet, map };
+}
+
+/** For the layout check: what is wrong with the map beside an open sheet on this view, in words, or null. On a medium
+ *  view a sheet stands down the right side, and the map keeps to the room it leaves. On a wide view a sheet may lie
+ *  over the map's edge, never over its middle, where the system's star or the place travelled to is drawn: beside a
+ *  broad sheet the map keeps to the room that is left. A compact sheet lies across the foot of the whole map. */
+export function mapBesideSheet(root: ParentNode, sizeClass: string): string | null {
+  const boxes = sizeClass === 'medium' || sizeClass === 'wide' ? sheetAndMap(root) : null;
+  if (boxes === null) return null;
+  const { sheet, map } = boxes;
+  const middle = map.left + map.width / 2;
+  if (sizeClass === 'wide') return middle > sheet.left - 1 ? `the open sheet lies over the middle of the map: its middle is at ${Math.round(middle)}, the sheet begins at ${Math.round(sheet.left)}` : null;
+  return map.right > sheet.left + 1 ? `the map runs ${Math.round(map.right - sheet.left)} px under the open sheet: its middle is at ${Math.round(middle)}, the sheet begins at ${Math.round(sheet.left)}` : null;
+}
+
+/** For the layout check: the names the map shows in sight, each once: those of its words that lie wholly inside the
+ *  map's own box. Words cut by its edge are those of a world at the edge or past it: not counted. */
+export function mapNames(root: ParentNode): string[] {
+  const map = root.querySelector('.stage .map-area')?.getBoundingClientRect();
+  if (map === undefined) return [];
+  const names = [...root.querySelectorAll<HTMLElement>('.stage .map-captions canvas[data-caption]')].filter((words) => {
+    const box = words.getBoundingClientRect();
+    return box.left >= map.left - 1 && box.right <= map.right + 1 && box.top >= map.top - 1 && box.bottom <= map.bottom + 1;
+  }).map((words) => words.dataset.caption!);
+  return [...new Set(names)];
+}
+
+/** For the layout check: what the map has lost from sight beside an open sheet, in words, or null. Where the map
+ *  keeps to the room a sheet leaves, everything it named before the sheet opened (`namedBefore`) is still named in
+ *  sight: its zoom is fitted to the narrower room. A map that does not stand beside the sheet is not judged here. */
+export function lostBesideSheet(root: ParentNode, namedBefore: readonly string[]): string | null {
+  const boxes = sheetAndMap(root);
+  if (boxes === null || boxes.map.right > boxes.sheet.left + 1) return null;
+  const now = new Set(mapNames(root));
+  const lost = namedBefore.filter((name) => !now.has(name));
+  return lost.length > 0 ? `beside the open sheet the map has lost ${lost.join(', ')}: in sight before the sheet opened, out of sight in the ${Math.round(boxes.map.width)} px that are left` : null;
 }
 
 /** For the layout check: everything wrong with the chrome about a state, whatever the state: each with the part it
- *  is about. The page of the layout check asks this in every case. */
-export function chromeArrangement(root: ParentNode, sizeClass: string): Array<readonly [part: string, wrong: string]> {
-  return ([['bar', titleDrawn(root)], ['dock', dockArrangement(root, sizeClass)], ['map', mapBesideSheet(root, sizeClass)]] as const)
+ *  is about. The page of the layout check asks this in every case; `namedBefore` is what the map named in sight
+ *  before the state's sheet opened. */
+export function chromeArrangement(root: ParentNode, sizeClass: string, namedBefore: readonly string[] = []): Array<readonly [part: string, wrong: string]> {
+  return ([['bar', titleDrawn(root)], ['dock', dockArrangement(root, sizeClass)], ['map', mapBesideSheet(root, sizeClass)], ['map', lostBesideSheet(root, namedBefore)]] as const)
     .flatMap(([part, wrong]) => (wrong === null ? [] : [[part, wrong] as const]));
 }
 
