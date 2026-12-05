@@ -20,7 +20,10 @@ export function icon(name: IconName, use: IconUse): HTMLElement {
     el.setAttribute('aria-hidden', 'true');
   }
   const sheet = currentSheet();
-  const drawing = iconOrStandIn(sheet, name, interfaceGaps);
+  const lacked: string[] = [];
+  const drawing = iconOrStandIn(sheet, name, { glyphs: [], icons: lacked, elements: [] });
+  // A name the sheet lacks is recorded once, however often it is drawn: the list does not grow with every draw.
+  for (const missing of lacked) if (!interfaceGaps.icons.includes(missing)) interfaceGaps.icons.push(missing);
   const canvas = document.createElement('canvas');
   paintPixels(canvas, drawing, sheetColours(sheet));
   canvas.style.width = `${drawing.w}px`;

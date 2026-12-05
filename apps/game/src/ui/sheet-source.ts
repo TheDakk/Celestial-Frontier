@@ -24,7 +24,8 @@ export function sheetState(): 'pack' | 'standin' {
   return pack === null ? 'standin' : 'pack';
 }
 
-/** Every glyph and icon asked for that the sheet in use lacked, one entry per use. */
+/** Every glyph and icon asked for that the sheet in use lacked: an icon's name once, however often it is drawn; a
+ *  glyph of display text once per use. */
 export const interfaceGaps: Gaps = { glyphs: [], icons: [], elements: [] };
 
 /** The colour (0xRRGGBB) of each pixel value of a sheet: 1 to 4 its `ink` ramp, 5 to 8 its `accent` ramp. */

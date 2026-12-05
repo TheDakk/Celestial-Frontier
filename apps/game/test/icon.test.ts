@@ -38,6 +38,15 @@ describe('icon', () => {
     expect(el.getAttribute('aria-label')).toBe('Star Atlas');
     expect(interfaceGaps.icons).toEqual(['atlas']);
   });
+  it('a missing icon drawn many times is recorded once: the list of what the sheet lacks does not grow with every draw', () => {
+    for (let i = 0; i < 500; i++) {
+      const el = icon(i % 2 === 0 ? 'atlas' : 'missions', { decorative: true });
+      // Every one of them still shows the stand-in.
+      if (i < 4) expect(paintedBy(el.querySelector('canvas')!)).toEqual(shown('missing'));
+    }
+    for (let i = 0; i < 100; i++) icon('settings', { decorative: true });
+    expect(interfaceGaps.icons).toEqual(['atlas', 'missions']);
+  });
   it('a name outside the shared list is refused by the type check, and would show the stand-in', () => {
     // @ts-expect-error 'rocket' is not in the shared icon list: a screen that asks for an unlisted name does not compile.
     const el = icon('rocket', { decorative: true });
