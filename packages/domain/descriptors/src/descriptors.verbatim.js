@@ -219,7 +219,7 @@ function fmtBig(n){
   if(n>=1e12) return (n/1e12).toFixed(n>=1e13?0:1)+' trillion';
   if(n>=1e9)  return (n/1e9).toFixed(n>=1e10?0:1)+' billion';
   if(n>=1e6)  return (n/1e6).toFixed(0)+' million';
-  return Math.round(n).toLocaleString();
+  return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 function galaxyStats(g){
   if(g._stats) return g._stats;
@@ -244,7 +244,7 @@ function galaxyDescriptor(g){
   const rows=[
     ['Stars', '~'+fmtBig(gs.stars)+' stars'],
     ['Planets', '~'+fmtBig(gs.planets)+' worlds (est. — most stars host planets)'],
-    ['Diameter', '~'+Math.round(gs.dia).toLocaleString()+' light-years'],
+    ['Diameter', '~'+String(Math.round(gs.dia)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')+' light-years'],
     ['Mass', '~'+fmtBig(gs.mass)+' Suns — most of it unseen dark matter'],
     ['Core', 'A supermassive black hole'],
   ];
