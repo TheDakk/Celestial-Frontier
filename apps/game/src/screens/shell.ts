@@ -126,7 +126,7 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
   });
   // Scenery kits: none until the packs have loaded; a landing before then says so.
   let kits = readSceneKits([]);
-  void env.sceneTexts.then((texts) => { kits = readSceneKits(texts); });
+  void env.sceneTexts.then((texts) => { kits = readSceneKits(texts); }, () => undefined);
   let started = false;
   let routeSaveWanted = false;
 
@@ -229,10 +229,10 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
   };
   const atlasChange = (change: AtlasChange) =>
     settleAtlasChangeV1({ door: loop, bus, live: () => live, codecNow: clocks.wallNow }, change).then((outcome) => settled('atlas', outcome));
-  // The landing screen. No battle can open yet: when one can, the weather clock is told here, and holds while it is open.
+  // The landing screen. No battle can open yet: when one can, it tells this clock to hold as it opens and to release as it closes.
   const landing = landingScreen(landingPorts({
     live: () => live, epoch: () => loop.publishedEpoch(), pictures: () => creatures.pictures, catalogue: () => creatures.catalogue, kits: () => kits,
-    clock: createWeatherClock({ activePlayMs: () => runtime.activePlayMs(), battleOpen: () => false }),
+    clock: createWeatherClock(() => runtime.activePlayMs()),
     now: clocks.monotonicNow, frames: env.frames, dpr: env.dpr, reducedMotion: () => motionReduced(live.motionMode, env.reducedMotion.matches()), bus, locale,
   }));
   registry.registerScreen(mapScreen({
@@ -242,7 +242,6 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
       systemInView: () => (nav.nav.mode === 'system' ? nav.nav.star.seed : null),
       door: loop, readOnly, atlas: atlasChange, settled, bus, wallNow: clocks.wallNow, toast, locale,
       foldsChanged() { bus.emit('settings:changed', { field: 'cardExpand' }); void loop.request('settings'); },
-      promptDescent: (prompt, go) => { landing.promptDescent(prompt, go); },
     }),
     live: () => live,
     epoch: () => loop.publishedEpoch(),

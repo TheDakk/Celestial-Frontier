@@ -78,7 +78,9 @@ export function collectBoxes(host: HTMLElement): Box[] {
   const view = host.ownerDocument.defaultView!;
   const found: Array<{ el: Element; box: Box }> = [];
   const names = new Map<string, number>();
-  for (const el of host.querySelectorAll<HTMLElement>('*')) {
+  // An open modal view lies over everything else, which cannot be pressed or read through it: it alone is measured.
+  const modal = [...host.querySelectorAll<HTMLElement>('[aria-modal="true"]')].find((one) => one.checkVisibility());
+  for (const el of (modal ?? host).querySelectorAll<HTMLElement>('*')) {
     const caption = el.matches('canvas[data-caption]');
     const interactive = el.matches(CONTROLS);
     const hasText = caption || hasOwnText(el) || el.matches('.display-text') || (el instanceof view.HTMLInputElement && (el.placeholder !== '' || el.value !== ''));

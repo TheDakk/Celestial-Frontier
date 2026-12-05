@@ -6,31 +6,22 @@
 import { parseSceneKit, type SceneKit, type SceneRoute } from '@cf/art-scene';
 
 export interface SceneKits {
-  /** How many kits were read. */
-  readonly count: number;
-  /** One line for each text that is not a kit: `kit <n> of <count>: <the parser's first words>`. */
-  readonly problems: readonly string[];
   /** The kit for a landing in this region by this route, and the gap when it is a stand-in; null with no kit loaded. */
   kitFor(regionKey: string, route: SceneRoute): { readonly kit: SceneKit; readonly gap: string | null } | null;
 }
 
-/** The kits of these texts (each a scenery kit file). A text that does not parse is left out and reported; of two
- *  kits for one biome the first is kept. Never throws. */
+/** The kits of these texts (each a scenery kit file, already read once by the pack loader, which refuses and reports
+ *  one that does not parse). A text that does not parse is left out; of two kits for one biome the first is kept.
+ *  Never throws. */
 export function readSceneKits(texts: readonly string[]): SceneKits {
   const kits: SceneKit[] = [];
-  const problems: string[] = [];
-  texts.forEach((text, i) => {
+  for (const text of texts) {
     try {
       const kit = parseSceneKit(text);
-      if (kits.some((held) => held.biome === kit.biome)) problems.push(`kit ${i + 1} of ${texts.length}: a second kit for ${kit.biome}`);
-      else kits.push(kit);
-    } catch (error) {
-      problems.push(`kit ${i + 1} of ${texts.length}: ${(error instanceof Error ? error.message : String(error)).split('\n', 1)[0]!}`);
-    }
-  });
+      if (!kits.some((held) => held.biome === kit.biome)) kits.push(kit);
+    } catch { /* not a kit: left out */ }
+  }
   return {
-    count: kits.length,
-    problems,
     kitFor(regionKey, route) {
       const own = kits.find((kit) => kit.biome === regionKey);
       if (own !== undefined) return { kit: own, gap: null };

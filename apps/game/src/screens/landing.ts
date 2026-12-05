@@ -6,14 +6,24 @@
    10272-10296, `_vistaExtras` 10229-10266); its header and its caption are `showVistaBox`'s (10521-10647, in
    `scenery/landing-model.ts`); a press of the picture shows it at full size and another steps back (10283-10290),
    and in training that press closes the view instead (10284); the close control and Escape close it (10179-10200).
-   The descent prompt (`openDescentBox` 11154-11166, its two buttons 11177-11200) is drawn here too: it is asked
-   before a descent that is rolled.
+   The descent prompt (`openDescentBox` 11154-11166, its two buttons 11177-11200) is drawn here too.
 
-   A FULL VIEW: while it is open it lies over the map, the bar and the dock, and they are not shown (the root's
-   `landing-open`), as the legacy view lies over the game. Three arrangements: on a compact view the tall cut of the
-   scene (292 by 400) in a column; on a medium or a wide view the wide cut (480 by 270), its words under it, or
-   beside it where the view is too short for both. The picture is shown at a whole number of screen pixels to each of
-   its own, the largest that fits.
+   A POP-UP CARD OVER THE GAME, as the legacy view (`#vistabox`, rgba(3,5,11,0.72); the prompt's `#descbox`,
+   rgba(4,5,10,0.55) with its blur): the map, the bar, the dock and the standing notices stay in sight behind it,
+   dimmed, and cannot be pressed or reached by the keyboard while it is open (they are inert); a standing notice is
+   read through the dimming and stands clear again the moment the view closes. A press outside the card closes the
+   scene, as a tap anywhere does in the legacy game (10188-10200); the prompt is answered by its two buttons alone.
+   Three arrangements: on a compact view the tall cut of the scene (292 by 400) in a column; on a medium or a wide
+   view the wide cut (480 by 270), its words under it, or beside it where the view is too short for both. The
+   picture is shown at a whole number of screen pixels to each of its own, the largest that fits.
+
+   The descent prompt is opened by `promptDescent`. Nothing in the game calls it yet: the legacy game asks it of a
+   dive by zoom onto a world never stood on (main.js 3498-3501), and this game's map has no dive onto a world; a
+   press of Land rolls at once, as in the legacy game. Until the dive exists the prompt is drawn by the layout
+   check's state and held by its tests.
+
+   A NAMED IMPROVEMENT: where the scene is a stand-in for a kit that has not been drawn, one plain line under the
+   caption says so (the legacy game always had its own scene).
 
    The scene follows the clock while it is open: the light, the weather and the caption change as the seconds of
    active play do. Under reduced motion the lighting stays and nothing moves: no falling weather, every creature at
@@ -30,10 +40,10 @@ import type { SizeClass } from '../events';
 import { DESCENT_PROMPT_BUTTONS, type DescentPrompt } from '../landing';
 import { paintPixels } from '../platform/canvas';
 import {
-  landingScene, paintScene, planResidents, residentPose, sceneLayers, sceneTint,
+  LANDING_WORDS, landingScene, paintScene, planResidents, residentPose, sceneLayers, sceneTint,
   type ColouredPicture, type Genome, type LandingScene, type ResidentPlan, type SceneKits, type SceneLayers, type Stood, type WeatherClock,
 } from '../scenery';
-import { icon, localizeElement, type LocaleId } from '../ui';
+import { icon, localizeElement, mountScrollCue, type LocaleId } from '../ui';
 import { el } from './dom';
 import type { ScreenContext, ScreenDef } from './registry';
 import { LANDING_CATALOG } from './strings';
@@ -89,11 +99,7 @@ export interface LandingScreen extends ScreenDef {
   } | null;
 }
 
-export const LANDING_WORDS_UI = Object.freeze({
-  close: 'Close Planetside', zoom: 'Full screen', zoomTip: 'See the view at full size', picture: 'The view from the ground — press for full size',
-  pictureTraining: 'The view from the ground — press to continue', noKit: 'The scenery of this world has not loaded.',
-  success: '% success',
-});
+const WORDS = LANDING_WORDS.view;
 /** A repaint at most this often while something moves. */
 const TICK_MS = 66;
 const STAGE_OF: Readonly<Record<SizeClass, SceneStage>> = { compact: 'tall', medium: 'wide', wide: 'wide' };
@@ -168,13 +174,14 @@ export function landingScreen(ports: LandingPorts): LandingScreen {
     const canvas = el('canvas', { class: 'landing-canvas' });
     const picture = el('button', { type: 'button', class: 'landing-picture', 'data-act': 'zoom-picture' }, canvas);
     const title = el('h2', { class: 'landing-title', id: 'landing-title' });
-    const closer = el('button', { type: 'button', class: 'panel-close', 'data-landing-close': true, 'aria-label': LANDING_WORDS_UI.close }, icon('close', { decorative: true }));
+    const closer = el('button', { type: 'button', class: 'panel-close', 'data-landing-close': true, 'aria-label': WORDS.close }, icon('close', { decorative: true }));
     const caption = el('p', { class: 'landing-caption' });
     const actions = el('div', { class: 'landing-actions' });
     const body = el('div', { class: 'landing-body' });
     const card = el('section', { class: 'landing-card' }, el('header', { class: 'landing-head' }, title, closer), body);
     const view = el('aside', { class: 'landing', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'landing-title', 'aria-hidden': 'true', hidden: true }, card);
     root.append(view);
+    const cue = mountScrollCue(card);
 
     let open: { view: LandingView; world: LandingWorld } | null = null;
     let opener: HTMLElement | null = null;
@@ -187,6 +194,12 @@ export function landingScreen(ports: LandingPorts): LandingScreen {
     const told = new Set<string>();
     const tell = (gap: string): void => { if (!told.has(gap)) { told.add(gap); ports.gap(gap); } };
 
+    /** What lies behind the open view: everything of the app but the view and the toast. */
+    const behind = (): HTMLElement[] => [...(root.parentElement?.children ?? []), ...root.children]
+      .filter((other): other is HTMLElement => other instanceof doc.defaultView!.HTMLElement && other !== root && other !== view && !other.classList.contains('toast'));
+    /** When the view was last shown, and when a press last began on it: a press that began before it opened closes nothing. */
+    let shownAt = 0;
+    let pressedAt = -1;
     const stage = (): SceneStage => STAGE_OF[ctx.sizeClass()];
     /** The picture at the largest whole number of screen pixels to each of its own that the view has room for. */
     const fit = (): void => {
@@ -205,16 +218,21 @@ export function landingScreen(ports: LandingPorts): LandingScreen {
       canvas.style.height = `${Math.round(h * scale)}px`;
     };
 
-    const words = (scene: LandingScene, kit: SceneKit | null): void => {
-      const rest = scene.header.world === null ? scene.header.region : `${scene.header.world} · ${scene.header.region}`;
-      title.replaceChildren(el('span', {}, scene.header.lead), ' — ', el('span', { 'data-l10n-skip': true }, rest));
-      caption.replaceChildren(...scene.caption.flatMap((part, i) => (i === 0 ? [el('span', {}, part)] : [' · ', el('span', {}, part)])),
-        ...(kit === null ? [' · ', el('span', {}, LANDING_WORDS_UI.noKit)] : []));
+    const words = (scene: LandingScene, kit: SceneKit | null, gaps: readonly string[]): void => {
+      // The legacy header's two styles: the scene's word and the world's name lead; the region follows, subordinate.
+      const { lead, world, region } = scene.header;
+      title.replaceChildren(
+        el('span', { class: 'landing-name' }, el('span', {}, lead), ' — ', el('span', { 'data-l10n-skip': true }, world ?? region)),
+        ...(world === null ? [] : [' · ', el('span', { class: 'landing-region', 'data-l10n-skip': true }, region)]));
       const training = !trained();
-      picture.setAttribute('aria-label', training ? LANDING_WORDS_UI.pictureTraining : LANDING_WORDS_UI.picture);
+      caption.replaceChildren(...scene.caption.flatMap((part, i) => (i === 0 ? [el('span', {}, part)] : [' · ', el('span', {}, part)])),
+        ' — ', el('span', {}, WORDS.tapContinue), ...(training ? [] : [' · ', el('span', {}, WORDS.tapZoom)]));
+      const standIn = kit === null ? WORDS.noKit : gaps.some((gap) => gap.startsWith('kit:') || gap.startsWith('route:')) ? WORDS.standIn : null;
+      const note = standIn === null ? null : el('p', { class: 'landing-standin' }, standIn);
+      picture.setAttribute('aria-label', training ? WORDS.pictureTraining : WORDS.picture);
       // In training the press of the picture continues, so no control offers a full size that would do nothing.
-      actions.replaceChildren(...(training ? [] : [el('button', { type: 'button', 'data-act': 'zoom', 'aria-pressed': String(view.dataset.zoom === 'true'), title: LANDING_WORDS_UI.zoomTip }, LANDING_WORDS_UI.zoom)]));
-      body.replaceChildren(picture, el('div', { class: 'landing-words' }, caption, actions));
+      actions.replaceChildren(...(training ? [] : [el('button', { type: 'button', 'data-act': 'zoom', 'aria-pressed': String(view.dataset.zoom === 'true'), title: WORDS.zoomTip }, WORDS.zoom)]));
+      body.replaceChildren(picture, el('div', { class: 'landing-words' }, el('div', { class: 'landing-lines' }, caption, note), actions));
       localizeElement(card, LANDING_CATALOG, ports.locale);
     };
 
@@ -241,7 +259,7 @@ export function landingScreen(ports: LandingPorts): LandingScreen {
       gaps.push(...(layers?.gaps ?? []), ...plan.gaps);
       drawn = { key, scene, kit: found?.kit ?? null, composed, layers, plan, gaps };
       for (const gap of gaps) tell(gap);
-      words(scene, drawn.kit);
+      words(scene, drawn.kit, gaps);
       painted = '';
       return drawn;
     };
@@ -284,7 +302,14 @@ export function landingScreen(ports: LandingPorts): LandingScreen {
     const unhide = (): void => {
       view.hidden = false;
       view.setAttribute('aria-hidden', 'false');
-      doc.body.classList.add('landing-open');
+      for (const other of behind()) other.inert = true;
+      shownAt = ports.now();
+    };
+    /** What has the focus as the view opens; while it is already open, what opened it first. */
+    const openerNow = (): HTMLElement | null => {
+      const active = doc.activeElement;
+      if (!view.hidden) return opener;
+      return active instanceof doc.defaultView!.HTMLElement && active !== doc.body ? active : null;
     };
     close = (): void => {
       if (view.hidden) return;
@@ -297,16 +322,17 @@ export function landingScreen(ports: LandingPorts): LandingScreen {
       view.hidden = true;
       view.setAttribute('aria-hidden', 'true');
       delete view.dataset.zoom;
-      doc.body.classList.remove('landing-open');
+      for (const other of behind()) other.inert = false;
       const back = opener;
       opener = null;
-      if (back?.isConnected) back.focus();
+      // The control that opened it, where it still stands; else the card's Land control as it is now, else the map.
+      (back?.isConnected ? back : root.querySelector<HTMLElement>('.card:not([hidden]) [data-act="land"]') ?? root.querySelector<HTMLElement>('canvas.map'))?.focus();
     };
     show = (landing, from = null): void => {
       const world = ports.world(landing.address);
       if (world === null) return;
       if (handle !== null) ports.frames.cancel(handle);
-      opener = from ?? (doc.activeElement instanceof doc.defaultView!.HTMLElement && doc.activeElement !== doc.body ? doc.activeElement : null);
+      opener = from ?? openerNow();
       open = { view: landing, world };
       drawn = null;
       told.clear();
@@ -324,14 +350,15 @@ export function landingScreen(ports: LandingPorts): LandingScreen {
       handle = null;
       open = null;
       drawn = null;
-      opener = from ?? (doc.activeElement instanceof doc.defaultView!.HTMLElement && doc.activeElement !== doc.body ? doc.activeElement : null);
+      opener = from ?? openerNow();
       view.dataset.state = 'prompt';
+      delete view.dataset.zoom;
       title.replaceChildren(el('span', { 'data-l10n-skip': true }, prompt.title));
       const line = (cls: string, ...parts: Array<Node | string>): HTMLElement => el('p', { class: cls }, ...parts);
       const begin = el('button', { type: 'button', class: 'primary', 'data-act': 'descend' }, DESCENT_PROMPT_BUTTONS.go);
       body.replaceChildren(el('div', { class: 'landing-words' },
         line('descent-risk', ...(prompt.biomeName === null ? [] : [el('span', { 'data-l10n-skip': true }, prompt.biomeName), ' — ']),
-          el('b', {}, prompt.tierLabel), ' · ', el('span', { 'data-l10n-skip': true }, String(prompt.successPercent)), LANDING_WORDS_UI.success),
+          el('b', {}, prompt.tierLabel), ' · ', el('span', { 'data-l10n-skip': true }, String(prompt.successPercent)), WORDS.success),
         ...(prompt.stormLine === null ? [] : [line('descent-storm', prompt.stormLine)]),
         ...(prompt.eventLine === null ? [] : [line('descent-storm', prompt.eventLine)]),
         ...(prompt.waveOffLine === null ? [] : [line('descent-cost', el('span', { 'data-l10n-skip': true }, prompt.waveOffLine))]),
@@ -343,9 +370,12 @@ export function landingScreen(ports: LandingPorts): LandingScreen {
     };
     shown = () => (open === null || drawn === null ? null : { view: open.view, scene: drawn.scene, residents: drawn.plan, gaps: [...told], painted: last });
 
+    view.addEventListener('pointerdown', () => { pressedAt = ports.now(); });
     view.addEventListener('click', (event) => {
       const target = event.target instanceof Element ? event.target : null;
       if (target === null) return;
+      // A press outside the card closes the scene; never a press that began before the view opened (the press of Land itself).
+      if (target === view) { if (view.dataset.state === 'scene' && pressedAt >= shownAt) close(); return; }
       if (target.closest('[data-landing-close]') || target.closest('[data-act="stay"]')) { close(); return; }
       if (target.closest('[data-act="zoom"]') || target.closest('[data-act="zoom-picture"]')) {
         // In training the press of the picture continues: it closes the view.
@@ -372,6 +402,7 @@ export function landingScreen(ports: LandingPorts): LandingScreen {
       close();
       for (const stop of stops) stop();
       watch?.disconnect();
+      cue();
       doc.removeEventListener('keydown', onKey, true);
       view.remove();
       show = promptDescent = close = () => undefined;

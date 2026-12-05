@@ -1,6 +1,6 @@
 export { TINT_LIMITS, regionAtmosphere, regionFloraFamilies, regionHasFauna, regionHazard, regionTintClass, regionWeatherWord, sceneTint, vistaTintPercent } from './profile';
 export type { AtmosphereEffect, TintClass } from './profile';
-export { LANDING_WORDS, landingCard, landingHeaderText, landingLight, landingScene } from './landing-model';
+export { LANDING_WORDS, landingCard, landingLight, landingScene } from './landing-model';
 export type { LandingCard, LandingHeader, LandingInput, LandingScene, SettlementEra } from './landing-model';
 export { FAUNA_FREE_RULE, FLORA_COUNT, RESIDENT_ALERT, RESIDENT_COUNT, pickFlora, pickResidents, planResidents, residentClass, residentPose } from './residents';
 export type { Genome, Resident, ResidentClass, ResidentPlan, ResidentPose } from './residents';

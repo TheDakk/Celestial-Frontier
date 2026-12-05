@@ -22,9 +22,6 @@ pretendLayout();
 pretendSize(800, 600);
 beforeEach(() => { vi.restoreAllMocks(); recordCanvasPainting(); });
 
-/** Begins the descent the prompt asks. */
-const begin = async (): Promise<void> => { document.querySelector<HTMLElement>('.landing [data-act="descend"]')?.click(); await settled(); };
-
 describe('planetfall and the Atlas', () => {
   const seeded = (seed: number) => prepareF4AuthorityUpdate({}, { activePlayMs: 0 }, createSessionRNG(seed).state()).extensions;
 
@@ -32,13 +29,11 @@ describe('planetfall and the Atlas', () => {
     const page = await withCard('Mars', { backend: await pastTraining(seeded(landingSession())) });
     control('land').click();
     await settled();
-    await begin();
     expect([(await stored(page)).logMap.map(([id]) => id), page.added]).toEqual([['p134'], [{ id: 'p134' }]]);
     control('del').click();
     await settled();
     control('land').click();
     await settled();
-    await begin();
     expect(page.arrived.map((event) => event.firstLanding)).toEqual([true, false]);
     expect([(await stored(page)).logMap, page.added.length, control('add').textContent]).toEqual([[], 1, '+ Add to Star Atlas']);
   });
@@ -75,7 +70,6 @@ describe('planetfall and the Atlas', () => {
     const page = await withCard('Venus', { backend: await pastTraining(seeded(landingSession())) });
     control('land').click();
     await settled();
-    await begin();
     expect(page.arrived.map((event) => event.address.planet.seed)).toEqual([132]);
     expect(page.chrome.toast.textContent).toBe('Through the FireVenus let you in — few explorers ever stand here.');
   });

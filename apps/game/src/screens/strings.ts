@@ -127,7 +127,5 @@ export const COMPENDIUM_CATALOG: StringCatalog = catalog('compendium', [...new S
 export const LANDING_CATALOG: StringCatalog = catalog('landing', [...new Set([
   ...Object.values(LANDING_WORDS.lead), ...Object.values(LANDING_WORDS.time), LANDING_WORDS.abyss, LANDING_WORDS.reef, '—', '·',
   ...Object.values(WEATHER_WORD), ...Object.values(WEATHER_EVENT_WORD),
-  'Close Planetside', 'Full screen', 'See the view at full size', 'The view from the ground — press for full size',
-  'The view from the ground — press to continue', 'The scenery of this world has not loaded.',
-  ...DESCENT_TIER_LABELS, '% success', DESCENT_STORM_LINE, DESCENT_PROMPT_BUTTONS.go, DESCENT_PROMPT_BUTTONS.stay,
+  ...Object.values(LANDING_WORDS.view), ...DESCENT_TIER_LABELS, DESCENT_STORM_LINE, DESCENT_PROMPT_BUTTONS.go, DESCENT_PROMPT_BUTTONS.stay,
 ])]);

@@ -1,4 +1,5 @@
 import { parseInterfaceSheet } from '@cf/art-interface';
+import { parseSceneKit } from '@cf/art-scene';
 import type { GameEvents } from '../events';
 import { useSheet } from '../ui/sheet-source';
 import type { PackCache } from './cache';
@@ -128,6 +129,14 @@ export async function loadPacks(manifest: PackManifest, deps: PackLoadDeps): Pro
     if (entry.kind === 'interface' && result.state === 'ready') {
       try {
         useSheet(parseInterfaceSheet(result.text));
+      } catch {
+        result = { state: 'refused', reason: 'unreadable' };
+      }
+    }
+    if (entry.kind === 'scene' && result.state === 'ready') {
+      // A kit that cannot be read is refused and said so, like a sheet: the landing never meets it.
+      try {
+        parseSceneKit(result.text);
       } catch {
         result = { state: 'refused', reason: 'unreadable' };
       }

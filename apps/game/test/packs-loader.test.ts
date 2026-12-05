@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { testSceneKitText } from '@cf/art-testparts';
 import { testInterfaceSheetText } from '@cf/art-testparts';
 import type { GameEvents } from '../src/events';
 import { loadPack, prunePackCache } from '../src/packs/loader';
@@ -265,12 +266,17 @@ describe('loading the manifest', () => {
     expect(packsIn(cache)).toEqual([ENTRY.sha256]);
   });
 
-  it('the verified text of each scenery kit is handed on apart from the parts packs, in the order of the manifest', async () => {
-    const [kitA, kitB, parts] = [entryOf('kit-a', utf8('scene a\n'), 'scene'), entryOf('kit-b', utf8('scene b\n'), 'scene'), entryOf('parts', utf8('palette\n'))];
-    const files = { [kitA.file]: utf8('scene a\n'), [parts.file]: utf8('palette\n'), [kitB.file]: utf8('scene b\n') };
-    const report = await loadPacks(manifestOf(kitB, parts, kitA), { cache: memoryCache(), sources: [fakeSource(files)], status: () => {} });
-    expect(report.sceneTexts).toEqual(['scene b\n', 'scene a\n']);
+  it('the verified text of each scenery kit is handed on apart from the parts packs, in the order of the manifest; a kit that cannot be read is refused and said so', async () => {
+    const [land, reef] = [testSceneKitText('land'), testSceneKitText('reef')];
+    const [kitA, kitB, parts, broken] = [entryOf('kit-a', utf8(land), 'scene'), entryOf('kit-b', utf8(reef), 'scene'), entryOf('parts', utf8('palette\n')), entryOf('kit-c', utf8('scene nothing\n'), 'scene')];
+    const files = { [kitA.file]: utf8(land), [parts.file]: utf8('palette\n'), [kitB.file]: utf8(reef), [broken.file]: utf8('scene nothing\n') };
+    const said: Array<{ name: string; state: string; detail: string | null }> = [];
+    const report = await loadPacks(manifestOf(kitB, parts, broken, kitA), { cache: memoryCache(), sources: [fakeSource(files)], status: (status) => { said.push(status); } });
+    expect(report.sceneTexts).toEqual([reef, land]);
     expect(report.partsTexts).toEqual(['palette\n']);
+    // The kit that is no kit is refused as unreadable, counted as a stand-in, and told to whoever listens (the Settings status).
+    expect(said.find((one) => one.name === 'kit-c')).toEqual({ name: 'kit-c', state: 'refused', detail: 'unreadable' });
+    expect(report.standIns).toBe(1);
     // A kit that did not load is not handed on.
     expect((await loadPacks(manifestOf(kitA), { cache: memoryCache(), sources: [fakeSource({})], status: () => {} })).sceneTexts).toEqual([]);
   });

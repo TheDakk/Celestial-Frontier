@@ -3,10 +3,9 @@ import { composeScene, parseSceneKit, type SceneSlot, type SlotKind } from '@cf/
 import { testCatalogue, testSceneKitText } from '@cf/art-testparts';
 import { BIOME_PROFILES_V1 } from '@cf/domain-biome-profile';
 import { earthLandingComposition, landingSalt } from '@cf/domain-landing';
-import { hashInt, mulberry32 } from '@cf/domain-rand';
-import { habOf, locoOf } from '@cf/domain-speciestraits';
 import { buildTimeline } from '@cf/motion';
 import rosters from '../../../fixtures/current/rosters.json' with { type: 'json' };
+import recorded from '../../../fixtures/v1/recorded/landing-residents.json' with { type: 'json' };
 import { FAUNA_FREE_RULE, RESIDENT_ALERT, pickFlora, pickResidents, planResidents, regionHasFauna, residentClass, residentPose, type Genome } from '../src/scenery';
 
 const earth = (rosters as unknown as { earth: Genome[][] }).earth[0]!;
@@ -19,22 +18,46 @@ const plan = (change: Partial<Parameters<typeof planResidents>[0]> = {}) => plan
   roster: earth, planetSeed: 133, salt: landingSalt(0, 1, 1), route: 'land', regionKey: 'temperate', sizeClass: 'wide', places: places('wide'), vegetation: true, ...change,
 });
 
-/** The legacy game's own lines (main.js 11078-11083, 11106-11113), transcribed: the class of a creature and the
- *  three that stand on the land. */
-function legacyStandable(roster: readonly Genome[], seed: number, salt: number): Genome[] {
-  const clsOf = (gg: Genome): string => {
-    const lc = locoOf(gg as Record<string, unknown>);
-    const hb = habOf(gg as Record<string, unknown>);
-    if (/swim|filter|current/.test(lc) || /open ocean|sea shallows|vent fields/.test(hb)) return 'aqua';
-    if (/glider|floater|drift/.test(lc) || /cloud decks/.test(hb)) return 'air';
-    return 'land';
-  };
-  const fauna = roster.filter((gg) => gg['kingdom'] === 'fauna');
-  const rs = mulberry32(hashInt(seed, 0x5EED, salt + 7) >>> 0);
-  const a = fauna.filter((gg) => clsOf(gg) === 'land').slice();
-  for (let i = a.length - 1; i > 0; i--) { const j = (rs() * (i + 1)) | 0; const t = a[i]!; a[i] = a[j]!; a[j] = t; }
-  return a.slice(0, 3);
-}
+type Pick = { group: 'pick'; roster: string; seed: number; salt: number; region: string | null; output: { land: number[]; aqua: number[]; air: number[]; flora: number[] } };
+type Listed = { group: 'roster'; name: string; genomes: Genome[] };
+const legacy = (recorded as unknown as { cases: Array<Pick | Listed> }).cases;
+const listed = new Map(legacy.filter((one): one is Listed => one.group === 'roster').map((one) => [one.name, one.genomes]));
+const picks = legacy.filter((one): one is Pick => one.group === 'pick');
+
+describe('the legacy game\'s own picks, as recorded from it', () => {
+  it('every recorded landing stands the same creatures and plants here: land, deep, deck and flora', () => {
+    expect(picks.length).toBeGreaterThan(400);
+    expect(new Set(picks.map((one) => one.output.land.join())).size).toBeGreaterThan(40);
+    for (const one of picks) {
+      const roster = listed.get(one.roster)!;
+      const label = `${one.roster} seed ${one.seed} salt ${one.salt}`;
+      expect(seeds(pickResidents(roster, one.seed, one.salt, 'land')), label).toEqual(one.output.land);
+      expect(seeds(pickResidents(roster, one.seed, one.salt, 'island')), label).toEqual(one.output.land);
+      expect(seeds(pickResidents(roster, one.seed, one.salt, 'reef')), label).toEqual(one.output.aqua);
+      expect(seeds(pickResidents(roster, one.seed, one.salt, 'abyss')), label).toEqual(one.output.aqua);
+      expect(seeds(pickResidents(roster, one.seed, one.salt, 'deck')), label).toEqual(one.output.air);
+      expect(seeds(pickFlora(roster, 'land')), label).toEqual(one.output.flora);
+    }
+  });
+
+  it('the region rolled changes nothing of the pick: the legacy reorder by family never runs', () => {
+    for (const one of picks.filter((pick) => pick.region !== null)) {
+      const bare = picks.find((other) => other.region === null && other.roster === one.roster && other.seed === one.seed && other.salt === one.salt)!;
+      expect(one.output).toEqual(bare.output);
+    }
+  });
+
+  it('an aquatic and an aerial plant are passed over for the next land plants', () => {
+    const [plain, marked] = [listed.get('every')!, listed.get('every-marked')!];
+    const flora = (roster: readonly Genome[]): Genome[] => roster.filter((g) => g['kingdom'] === 'flora');
+    // The marked roster's first plant is aquatic and its second aerial; unmarked, those two are the ones stood.
+    expect([flora(marked)[0]!['aq'], flora(marked)[1]!['af']]).toEqual([1, 1]);
+    expect(seeds(pickFlora(plain, 'land'))).toEqual(seeds(flora(plain).slice(0, 2)));
+    expect(seeds(pickFlora(marked, 'land'))).toEqual(seeds(flora(marked).filter((g) => !g['aq'] && !g['af']).slice(0, 2)));
+    expect(seeds(pickFlora(marked, 'land'))).not.toEqual(seeds(pickFlora(plain, 'land')));
+    expect(seeds(pickFlora(marked, 'land'))).toEqual(picks.find((one) => one.roster === 'every-marked')!.output.flora);
+  });
+});
 
 describe('which creatures stand in a landing (the legacy game\'s picking)', () => {
   it('the land fauna, shuffled by the world and the landing\'s salt, the first three', () => {
@@ -42,7 +65,6 @@ describe('which creatures stand in a landing (the legacy game\'s picking)', () =
     for (let view = 1; view <= 12; view++) {
       const salt = landingSalt(3, 2, view);
       const picked = pickResidents(earth, 133, salt, 'land');
-      expect(seeds(picked), `view ${view}`).toEqual(seeds(legacyStandable(earth, 133, salt)));
       expect(picked).toHaveLength(3);
       expect(picked.every((g) => g['kingdom'] === 'fauna' && residentClass(g) === 'land')).toBe(true);
       if (JSON.stringify(seeds(picked)) !== JSON.stringify(seeds(pickResidents(earth, 133, landingSalt(3, 2, 1), 'land')))) different += 1;

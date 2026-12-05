@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { composeScene, parseSceneKit, stoodColours as litColours } from '@cf/art-scene';
 import { testSceneKitText } from '@cf/art-testparts';
-import { WEATHER_EVENT_WORD, landingSceneRoute, seasonAt, timeOfDayAt, weatherNow, worldEnvironment } from '@cf/domain-landing';
+import { WEATHER_EVENT_WORD, landingSceneRoute, seasonAt, timeOfDayAt, weatherEventAt, weatherNow, worldEnvironment } from '@cf/domain-landing';
+import { biomeFor } from '@cf/domain-strays';
 import recorded from '../../../fixtures/v1/recorded/landing-weather.json' with { type: 'json' };
 import {
-  createWeatherClock, landingCard, landingHeaderText, landingLight, landingScene, paintScene, readSceneKits, sceneLayers, stoodColours, type LandingInput,
+  createWeatherClock, landingCard, landingLight, landingScene, paintScene, readSceneKits, sceneLayers, stoodColours, type LandingInput,
 } from '../src/scenery';
 
 const EARTH = { seed: 133, type: 'terran' };
+const landingHeaderText = (header: { lead: string; world: string | null; region: string }): string => `${header.lead} — ${header.world === null ? header.region : `${header.world} · ${header.region}`}`;
 const ROWS: ReadonlyArray<readonly string[]> = [['Water', 'Liquid oceans and rivers'], ['Life', 'Complex biosphere'], ['Civilization', 'None detected']];
 const earth = (seconds: number, change: Partial<LandingInput> = {}): LandingInput => ({
   planet: EARTH, band: 'temperate', regionKey: 'temperate', route: 'land', worldName: 'Earth', rows: ROWS, seconds, stage: 'wide', ...change,
@@ -24,7 +26,7 @@ describe('the clock (the named improvement)', () => {
     // A reload: the module is read again, and the clock is the stored seconds of active play.
     vi.resetModules();
     const again = await import('../src/scenery');
-    const clock = again.createWeatherClock({ activePlayMs: () => 1_234_500, battleOpen: () => false });
+    const clock = again.createWeatherClock(() => 1_234_500);
     const after = again.landingScene(earth(clock.seconds()));
     expect(after).toEqual(before);
     expect(after.request).toEqual({ worldSeed: 133, regionKey: 'temperate', route: 'land', stage: 'wide', light: before.light, vegetation: true, water: before.request.water });
@@ -32,24 +34,29 @@ describe('the clock (the named improvement)', () => {
 
   it('the weather does not change while a battle is open', () => {
     let ms = 44_000;
-    let battle = false;
-    const clock = createWeatherClock({ activePlayMs: () => ms, battleOpen: () => battle });
+    const clock = createWeatherClock(() => ms);
     const calm = landingScene(earth(clock.seconds()));
-    battle = true;
-    expect(clock.seconds()).toBe(44);
+    // The battle opens at 51 s of play: that is the second held, though the clock is first read much later.
+    ms = 51_000;
+    clock.hold();
+    ms = 900_000;
+    expect(clock.seconds()).toBe(51);
+    const held = JSON.stringify(landingScene(earth(clock.seconds())));
     // The battle lasts long enough for the spell, the day and the season to turn many times over.
     const seen = new Set<string>();
     for (let step = 0; step < 400; step++) {
       ms += 7_000;
+      clock.hold();
       seen.add(JSON.stringify(landingScene(earth(clock.seconds()))));
     }
-    expect([...seen]).toEqual([JSON.stringify(calm)]);
+    expect([...seen]).toEqual([held]);
     // Without the hold the same seconds show other skies: the test can fail.
     const free = new Set<string>();
-    for (let at = 44_000; at <= ms; at += 7_000) free.add(landingScene(earth(at / 1000)).light);
+    for (let at = 900_000; at <= ms; at += 7_000) free.add(landingScene(earth(at / 1000)).light);
     expect(free.size).toBeGreaterThan(1);
-    battle = false;
+    clock.release();
     expect(clock.seconds()).toBe(ms / 1000);
+    expect(calm.request.worldSeed).toBe(133);
   });
 
   it('Earth at the recorded seconds shows the recorded token and time of day', () => {
@@ -127,6 +134,38 @@ describe('the light, in the legacy order', () => {
 
 const eventWords = (scene: ReturnType<typeof landingScene>): string[] => (scene.event === null ? [] : [WEATHER_EVENT_WORD[scene.event]]);
 
+describe('a gas world\'s deck', () => {
+  const jupiter = { seed: 135, type: 'gas' };
+  const deck = (seconds: number, planet = jupiter, band = 'cold'): LandingInput => earth(seconds, { planet, band, regionKey: 'banded', route: 'deck', worldName: 'Jupiter' });
+
+  it('shows its aurora at every hour: by day, at twilight and at night', () => {
+    expect(worldEnvironment(jupiter, 'cold').hasField).toBe(true);
+    for (const time of ['day', 'twilight', 'night'] as const) {
+      const at = secondWhere(deck, (scene) => scene.time === time);
+      expect([landingScene(deck(at)).time, landingScene(deck(at)).aurora], time).toEqual([time, true]);
+    }
+    // The land's aurora is still the night's alone.
+    const day = secondWhere((s) => earth(s), (scene) => scene.time === 'day');
+    expect(landingScene(earth(day)).aurora).toBe(false);
+  });
+
+  it('asks its weather event of the world\'s anchor biome, not of the region rolled', () => {
+    // A gas world whose anchor biome is the hot-glow deck: only that biome rains iron.
+    const band = 'hot';
+    let planet = jupiter;
+    for (let seed = 1; seed < 4000; seed++) {
+      if (biomeFor({ seed, type: 'gas' }, band)?.['k'] !== 'hotglow') continue;
+      planet = { seed, type: 'gas' };
+      break;
+    }
+    expect(biomeFor(planet, band)?.['k']).toBe('hotglow');
+    const raining = secondWhere((s) => deck(s, planet, band), (scene) => scene.event === 'ironrain');
+    expect(landingScene(deck(raining, planet, band)).event).toBe('ironrain');
+    // The region rolled is `banded`, which has no event of its own.
+    expect(weatherEventAt(planet, 'banded', null, raining)).toBeNull();
+  });
+});
+
 describe('the header and the caption', () => {
   it('the header is by route, and names the world before its region', () => {
     expect(landingHeaderText(landingScene(earth(0)).header)).toBe('Planetfall — Earth · temperate world');
@@ -187,9 +226,6 @@ describe('what the card decides', () => {
 describe('the kits loaded', () => {
   it('a region is shown with its own kit, else with a counted stand-in for its route', () => {
     const kits = readSceneKits([testSceneKitText('land'), testSceneKitText('reef'), 'not a kit']);
-    expect(kits.count).toBe(2);
-    expect(kits.problems).toHaveLength(1);
-    expect(kits.problems[0]).toMatch(/^kit 3 of 3: /);
     expect(kits.kitFor('temperate', 'land')).toMatchObject({ kit: { biome: 'temperate' }, gap: null });
     expect(kits.kitFor('savanna', 'land')).toMatchObject({ kit: { biome: 'temperate' }, gap: 'kit:savanna' });
     expect(kits.kitFor('kelp', 'reef')).toMatchObject({ kit: { biome: 'coral' }, gap: 'kit:kelp' });

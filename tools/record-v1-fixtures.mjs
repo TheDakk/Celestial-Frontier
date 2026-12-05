@@ -989,6 +989,53 @@ export const recorders = {
       return cases;
     },
   },
+  'landing-residents': {
+    test: 'apps/game/test/scenery-residents.test.ts',
+    kind: 'outputs',
+    taken: 'Who stands in a v1 landing view (openLandingVista), run with new Function over unique script slices: mulberry32; hashInt; "const EX_HABITAT=[" to the end of locoOf; FA_LOCO; FA_HABITAT; and, inside one function of (d, P, wbRoll, _vistaSalt), the statements of openLandingVista from "const roster=(d.species||[])" to the end of clsOf, the _shuf line, "const _wbFauna=" to "const standable=...standable0;", the airRoster line, the floraGenes line and the expression of aquaGenes up to ".slice(0,3)". Supplied by the recorder: _rigOfG (it throws: v1 never reaches it, because no region row has a fauna list), _allSp as d.species, and wbRoll as the region row the case names (null, or {k} alone as BIOME_SETS rows are). The rosters are those of fixtures/current/rosters.json at their first and last epoch, every genome of that file once, and that list with its first flora marked aquatic and its second aerial; each genome is written with the fields the slices read (seed, kingdom, loco, habitat, x, aq, af). Output: the seeds of the first three land fauna after the shuffle, the first three swimmers, the first two flyers and the first two land plants.',
+    record: ({ script }) => {
+      const pick = new Function(`
+        ${cutUnique(script, 'function mulberry32(a){', '/4294967296}}')}
+        ${cutUnique(script, 'function hashInt(seed,x,y){', 'return h>>>0;\n}')}
+        ${cutUnique(script, 'const EX_HABITAT=[', "function locoOf(g){ return (g&&g.x) ? EX_LOCO[(g.loco||0)%EX_LOCO.length] : (FA_LOCO[((g&&g.loco)||0)%FA_LOCO.length]||''); }")}
+        ${cutUnique(script, 'const FA_LOCO=[', '];')}
+        ${cutUnique(script, 'const FA_HABITAT=[', '];')}
+        return function (d, P, wbRoll, _vistaSalt) {
+          const _rigOfG = () => { throw new Error('v1 reached the family reorder'); };
+          const _allSp = (d.species || []);
+          ${cutUnique(script, "  const roster=(d.species||[]).filter(gg=>gg.kingdom==='fauna');", "return 'land';\n  };")}
+          ${cutUnique(script, '  const _shuf=(arr,rs)=>{', 'return a; };')}
+          ${cutUnique(script, '  const _wbFauna=(wbRoll&&wbRoll.fauna)||null;', '):standable0;')}
+          ${cutUnique(script, "  const airRoster=roster.filter(gg=>clsOf(gg)==='air'", ';')}
+          ${cutUnique(script, "  const floraGenes=_allSp.filter(gg=>gg.kingdom==='flora'", '.slice(0,2);')}
+          const aquaGenes = ${cutUnique(script, "aquaGenes:roster.filter(gg=>clsOf(gg)==='aqua')", '.slice(0,3)').slice('aquaGenes:'.length)};
+          const seeds = (list) => list.map((gg) => gg.seed);
+          return { land: seeds(standable.slice(0, 3)), aqua: seeds(aquaGenes), air: seeds(airRoster.slice(0, 2)), flora: seeds(floraGenes) };
+        };`)();
+      const recorded = JSON.parse(readFileSync(fileURLToPath(new URL('../fixtures/current/rosters.json', import.meta.url)), 'utf8'));
+      const slim = (g) => Object.fromEntries(['seed', 'kingdom', 'loco', 'habitat', 'x', 'aq', 'af'].filter((key) => g[key] !== undefined).map((key) => [key, g[key]]));
+      const rosters = {};
+      for (const [name, epochs] of Object.entries(recorded)) {
+        rosters[`${name}-first`] = epochs[0].map(slim);
+        rosters[`${name}-last`] = epochs[epochs.length - 1].map(slim);
+      }
+      const every = [...new Map(Object.values(recorded).flat(2).map((g) => [JSON.stringify(slim(g)), slim(g)])).values()];
+      rosters.every = every;
+      let marked = 0;
+      rosters['every-marked'] = every.map((g) => (g.kingdom !== 'flora' || g.aq || g.af || marked > 1 ? g : { ...g, ...(marked++ === 0 ? { aq: 1 } : { af: 1 }) }));
+      const cases = Object.entries(rosters).map(([name, genomes]) => ({ group: 'roster', name, genomes }));
+      for (const [name, genomes] of Object.entries(rosters)) {
+        for (const seed of [133, 134, 7, 1757105165]) {
+          for (const salt of [0, 1, 132, 263, 997, 4127, 120000]) {
+            for (const region of [null, 'temperate']) {
+              cases.push({ group: 'pick', roster: name, seed, salt, region, output: pick({ species: genomes }, { seed }, region === null ? null : { k: region }, () => salt) });
+            }
+          }
+        }
+      }
+      return cases;
+    },
+  },
   'landing-weather': {
     test: 'packages/domain/landing/test/weather.test.ts',
     kind: 'outputs',

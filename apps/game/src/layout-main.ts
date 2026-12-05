@@ -1,7 +1,8 @@
 /* The page of the layout check (`npm run layout`): the whole app on a save held in memory, brought to one state the
    address names, then measured. Address: ?fixture=<id>&save=ok|newer|unavailable&input=touch|mouse&text=|fs-lg|fs-xl
    &locale=en|qps-ploc&fault=<a planted fault>&kits=<address>,...&parts=<address>,... (the last two: scenery kits and
-   parts packs fetched from this page's own server in place of the placeholder ones, for a still of real art). Never part of the game's own page. */
+   parts packs fetched from this page's own server in place of the placeholder ones, for a still of real art)
+   &motion=full (what moves is drawn moving, for a still of it; every check runs without it). Never part of the game's own page. */
 import { V5_SCHEMA_KEY, createMemoryBackend, importSaveV2, initializeFreshV5, type StorageBackend } from '@cf/persistence';
 import { createBus } from './bus';
 import type { GameEvents, InputMode } from './events';
@@ -89,7 +90,7 @@ async function show(): Promise<readonly string[]> {
     preferences: devicePreferences({ getItem: (key) => rows.get(key) ?? null, setItem: (key, value) => { rows.set(key, value); } }),
     storage: undefined,
     initialInput: input,
-    reducedMotion: { matches: () => true, onChange() {} },
+    reducedMotion: { matches: () => params.get('motion') !== 'full', onChange() {} },
     reload() {},
     update: () => WIDEST_UPDATE,
   });

@@ -65,8 +65,9 @@ describe('what enters the Compendium', () => {
     expect([page.button.dataset.flash, DOCK_FLASH_MS]).toEqual(['true', 450]);
     await new Promise((resolve) => { setTimeout(resolve, DOCK_FLASH_MS + 30); });
     expect(page.button.dataset.flash).toBeUndefined();
-    // And nothing stands over the page: no dialog of any kind was opened by the catch (the landing's own view apart).
-    expect(document.querySelector('[role="dialog"]:not(.landing), dialog')).toBeNull();
+    // And nothing stands over the page: no dialog of any kind was opened by the catch, the landing view included.
+    expect(document.querySelector('[role="dialog"]:not([hidden]), dialog')).toBeNull();
+    expect(document.querySelector('.landing:not([hidden])')).toBeNull();
   });
 
   it('the dock\'s light is for a catch that stored a page: a miss lights nothing, and a second catch keeps the light its own moment', async () => {

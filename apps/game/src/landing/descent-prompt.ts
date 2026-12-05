@@ -41,10 +41,11 @@ export const DESCENT_STORM_LINE = 'storm in progress −5';
 /** Every word the odds can be given. */
 export const DESCENT_TIER_LABELS: readonly string[] = Object.freeze(['Calm approach', 'Steady approach', 'Rough descent', 'Hazardous descent', 'Extreme descent', 'Hostile descent']);
 
+/** The least odds of each word, in the order of DESCENT_TIER_LABELS; the last word is every odds below. */
+const TIER_FLOORS: readonly number[] = [100, 90, 75, 55, 30];
 export function descentTierLabel(successPercent: number): string {
-  return successPercent >= 100 ? 'Calm approach' : successPercent >= 90 ? 'Steady approach'
-    : successPercent >= 75 ? 'Rough descent' : successPercent >= 55 ? 'Hazardous descent'
-    : successPercent >= 30 ? 'Extreme descent' : 'Hostile descent';
+  const at = TIER_FLOORS.findIndex((floor) => successPercent >= floor);
+  return DESCENT_TIER_LABELS[at === -1 ? TIER_FLOORS.length : at]!;
 }
 
 /** The prompt for these odds in this weather. The odds must have been worked out for the same weather. */

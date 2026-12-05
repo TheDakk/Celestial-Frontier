@@ -10,14 +10,14 @@
      molten world, sunless either way (10564-10568); a desert in a dust storm wears the storm (10556);
    - snow lies when the token in force is snow (11142: `env.wx && effWx === 'snow'`), and the river is ice under the
      snow palette or where the card says frozen (9560);
-   - an aurora on a world with a field, at night only (9368), never through rain or snow (10623);
+   - an aurora over the land on a world with a field, at night only (9368), never through rain or snow (10623); over
+     a gas world's deck at every hour (`_hdDeckScene` 10378 has no clock test, and every gas world has a field);
    - what the card decides: the settlement's era from the Civilization and Tech era rows (11070-11076), plant life
      from the Life row (11128-11129), the river from the Water row (11130-11135).
    The deep and the reef have no sky, no clock and no weather (10591, 10606); the deck takes the clock and names the
    world's anchor biome, not the region rolled (10531-10539).
 
-   Not the legacy game's: its captions end " — tap to continue" (and "  ·  tap to zoom" after training); here the
-   view has its own controls, so the caption says the conditions alone. */
+   The caption's closing words (" — tap to continue", and "tap to zoom" after training) are added by the screen. */
 import type { SceneLight, SceneRequest, SceneStage } from '@cf/art-scene';
 import {
   WEATHER_EVENT_WORD, WEATHER_WORD, effectiveWeather, seasonAt, timeOfDayAt, weatherEventAt, weatherNow, worldEnvironment,
@@ -58,6 +58,13 @@ export const LANDING_WORDS = Object.freeze({
   time: Object.freeze({ day: 'local day', twilight: 'local twilight', night: 'local night' } satisfies Record<TimeOfDay, string>),
   abyss: 'beneath the surface',
   reef: 'beneath the shallows',
+  /** The view's own words. The caption's last two are the legacy game's (10637-10639, 10294). */
+  view: Object.freeze({
+    close: 'Close Planetside', zoom: 'Full screen', zoomTip: 'See the view at full size', picture: 'The view from the ground — press for full size',
+    pictureTraining: 'The view from the ground — press to continue', tapContinue: 'tap to continue', tapZoom: 'tap to zoom',
+    noKit: 'The scenery of this world has not loaded.', standIn: 'Stand-in scenery: this region’s own has not been drawn yet.',
+    success: '% success',
+  }),
 });
 
 export interface LandingHeader {
@@ -68,10 +75,6 @@ export interface LandingHeader {
   /** The region's name: lower case after a world's name, as written otherwise. */
   readonly region: string;
 }
-/** The header as one line: "Planetfall — Earth · temperate forest". */
-export const landingHeaderText = (header: LandingHeader): string =>
-  `${header.lead} — ${header.world === null ? header.region : `${header.world} · ${header.region}`}`;
-
 export interface LandingInput {
   readonly planet: { readonly seed: number; readonly type: string };
   /** The world's climate band. */
@@ -156,7 +159,7 @@ export function landingScene(input: LandingInput): LandingScene {
     return Object.freeze({
       route, header: Object.freeze({ lead, world: null, region: typeof anchor?.['n'] === 'string' ? anchor['n'] : typeLabel(planet.type) ?? 'Gas giant' }),
       caption: Object.freeze([LANDING_WORDS.time[time]]), time, weather: null, snowLying: false, event,
-      light, aurora: env.hasField && light === 'night', era: card.era, request: request(light, card.water),
+      light, aurora: env.hasField, era: card.era, request: request(light, card.water),
     });
   }
   const weather = weatherNow(planet, env, seconds);
