@@ -13,12 +13,12 @@
    What the chip shows is decided by the guidance rules (`objectiveChip`); a press says `guidance:quest-log`, with
    where a suggestion leads, and the quest log and the boards that hear it do the rest (25029-25051).
 
-   Here: the plate stands in the bar after the title, and the search field ends it: its room is measured, and a
-   name too long for it is cut with an ellipsis. On a compact view, and where the card and the Atlas stand together,
-   the bar has no room for the title as well, so the title is not shown there, as the legacy bar shows none; there
-   the bar is one row at every width, the plate at most 58% of it. The chip stands under the bar at the left and is
-   not shown while something lies over that corner: the survey card or a sheet on a compact view, a standing notice
-   on a compact or a medium one.
+   Here: the plate is the first thing of the bar, at its left, and the search field ends it: its room is measured,
+   and a name too long for it is cut with an ellipsis. The bar draws no title at any size, as the legacy bar draws
+   none (Dakk's decision of 2026-12-05): the page's heading is kept for a reader and not drawn. The plate is at most
+   58% of a compact view and at most `min(38vw, 340px)` of any other, the legacy game's two rules. The chip stands
+   under the bar at the left and is not shown while something lies over that corner: the survey card or a sheet on a
+   compact view, a standing notice on a compact or a medium one.
 
    Ported from the painted port's `app-chrome.ts` (the player chip and the objective chip of its status row). Not
    carried: its health bar, Prime chip, trail, context line and hint, each another task's.
@@ -56,16 +56,25 @@ const SHORT_NAME = 'Dakk';
 const LONGEST_NAME = 'Wwwwwwww Mmmmmmmm Wwwwww';
 /** The state the layout check draws with a world's card open: the chip and the card on one view. */
 const HUD_WITH_CARD = 'hud-charter-card';
-/** The room kept between the plate and what stands beside it, and the least width of a title that is shown. */
+/** The room kept between the plate and the search field. */
 const PLATE_GAP = 12;
-const TITLE_SHOWN = 8;
-/** The most of a compact view's width the plate takes (LEGACY 1508: `max-width:58vw`). */
+/** The most of a compact view's width the plate takes (LEGACY 1508: `max-width:58vw`), and the most of any other
+ *  view's (LEGACY 95: `max-width:min(38vw,340px)`). */
 export const PLATE_MOST_COMPACT = 0.58;
+export const PLATE_MOST = { share: 0.38, px: 340 } as const;
 
-/** What is wrong with the plate's width on this view, in words; null when it keeps the legacy game's narrow rule. */
+/** What is wrong with the plate's width on this view, in words; null when it keeps the legacy game's rule for it. */
 export function plateTooWide(sizeClass: string, plateWidth: number, viewWidth: number): string | null {
-  return sizeClass === 'compact' && plateWidth > viewWidth * PLATE_MOST_COMPACT + 1
-    ? `the plate is ${Math.round(plateWidth)} px wide, over 58% of a view of ${Math.round(viewWidth)}` : null;
+  if (sizeClass === 'compact') {
+    return plateWidth > viewWidth * PLATE_MOST_COMPACT + 1 ? `the plate is ${Math.round(plateWidth)} px wide, over 58% of a view of ${Math.round(viewWidth)}` : null;
+  }
+  return plateWidth > Math.min(viewWidth * PLATE_MOST.share, PLATE_MOST.px) + 1
+    ? `the plate is ${Math.round(plateWidth)} px wide, over the lesser of 38% and 340 px of a view of ${Math.round(viewWidth)}` : null;
+}
+/** What is wrong when the bar draws the game's title, in words: the legacy bar draws none at any size (79). The
+ *  heading is kept for a reader, cut to a point. */
+export function titleDrawn(titleWidth: number, titleHeight: number): string | null {
+  return titleWidth > 1 || titleHeight > 1 ? `the top bar draws the title, ${Math.round(titleWidth)} by ${Math.round(titleHeight)} px` : null;
 }
 
 export function hudScreen(ports: HudPorts): ScreenDef {
@@ -81,8 +90,10 @@ export function hudScreen(ports: HudPorts): ScreenDef {
       refresh?.();
     },
     arranged(root, ctx) {
-      const view = root.ownerDocument.defaultView!;
-      return plateTooWide(ctx.sizeClass(), root.ownerDocument.querySelector('.hud .nameplate')?.getBoundingClientRect().width ?? 0, view.innerWidth);
+      const doc = root.ownerDocument;
+      const title = doc.querySelector('#app > h1')?.getBoundingClientRect();
+      return titleDrawn(title?.width ?? 0, title?.height ?? 0)
+        ?? plateTooWide(ctx.sizeClass(), doc.querySelector('.hud .nameplate')?.getBoundingClientRect().width ?? 0, doc.defaultView!.innerWidth);
     },
   });
   return {
@@ -102,11 +113,8 @@ export function hudScreen(ports: HudPorts): ScreenDef {
       const hud = el('div', { class: 'hud' }, bar, slot);
       root.append(hud);
       const doc = root.ownerDocument;
-      /** The plate begins after the title, where the bar shows one, and ends before the search field. Measured. */
+      /** The plate begins the bar and ends before the search field. Measured. */
       const place = (): void => {
-        const title = root.parentElement?.querySelector<HTMLElement>(':scope > h1')?.getBoundingClientRect();
-        const stage = root.getBoundingClientRect();
-        bar.style.left = title !== undefined && title.width > TITLE_SHOWN ? `${title.right - stage.left + PLATE_GAP}px` : '';
         bar.style.maxWidth = '';
         const search = root.querySelector<HTMLElement>('.search')?.getBoundingClientRect();
         const mine = bar.getBoundingClientRect();

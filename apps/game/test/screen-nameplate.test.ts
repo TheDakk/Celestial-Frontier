@@ -7,7 +7,7 @@ import { createMemoryBackend, initializeFreshV5, type SaveStateV2 } from '@cf/pe
 import { ASC_CHAPTERS_DATA } from '@cf/scene';
 import type { GameEvents } from '../src/events';
 import { REGISTRY, bootSave } from '../src/save/index';
-import { chipOf, hudScreen, plateTooWide } from '../src/screens/hud';
+import { chipOf, hudScreen, plateTooWide, titleDrawn } from '../src/screens/hud';
 import { HUD_CATALOG, SETTINGS_CATALOG } from '../src/screens/strings';
 import { LOCALIZED_ATTRIBUTES, PANEL_LAYOUT_EVENT, pseudoLocalize } from '../src/ui';
 import { NOW, SOL_ROUTE, namedState } from './save-support';
@@ -75,22 +75,21 @@ describe('the nameplate', () => {
     expect(fresh.live.explorerName).toBe('');
   });
 
-  it('stands in the top bar on one line: after the title where one is shown, and ended by the search field, cut with an ellipsis', async () => {
+  it('stands in the top bar on one line: it begins the bar at every size, and is ended by the search field, cut with an ellipsis', async () => {
     const page = await withExpedition();
     const bar = document.querySelector<HTMLElement>('.stage .hud-plate')!;
     expect([bar.contains(page.plate()), bar.dataset.layoutAllow, document.querySelector('.stage .hud-chip-slot')!.contains(page.chip())]).toEqual([true, 'ellipsis', true]);
     const rect = (el: Element, box: Partial<DOMRect>): void => { Object.defineProperty(el, 'getBoundingClientRect', { configurable: true, value: () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, ...box }) }); };
     const title = document.querySelector('#app > h1')!;
     const search = document.querySelector('.stage .search')!;
-    // A title 173 px wide ending at 185, and the field beginning at 420 on the same row: the plate has 197 to 408.
+    // A wide view, the field beginning at 420 on the plate's row: the plate has from the bar's own margin to 408.
+    // Whatever room the page's heading is given, the plate is not moved to the right of it: the bar draws no title.
     rect(title, { left: 12, right: 185, width: 173 });
     rect(search, { left: 420, top: 8, width: 180 });
-    rect(bar, { left: 197, top: 8, bottom: 52 });
-    page.env.bus.emit('layout:size-class', { sizeClass: 'wide', width: 1280, height: 800 });
-    expect([bar.style.left, bar.style.maxWidth]).toEqual(['197px', '211px']);
-    // No title drawn (a compact view): the plate begins at the bar's own margin, and the field still ends it.
-    rect(title, { left: 0, right: 1, width: 1 });
     rect(bar, { left: 12, top: 8, bottom: 52 });
+    page.env.bus.emit('layout:size-class', { sizeClass: 'wide', width: 1280, height: 800 });
+    expect([bar.style.left, bar.style.maxWidth]).toEqual(['', '396px']);
+    // A compact view: the same, and the field still ends it.
     rect(search, { left: 238, top: 8, width: 140 });
     page.env.bus.emit('layout:size-class', { sizeClass: 'compact', width: 390, height: 844 });
     expect([bar.style.left, bar.style.maxWidth]).toEqual(['', '214px']);
@@ -378,8 +377,10 @@ describe('the objective chip', () => {
   it('on a compact view the plate takes at most 58% of the width, and each state says so to the layout check (LEGACY 1508)', async () => {
     expect([plateTooWide('compact', 208, 360), plateTooWide('compact', 209, 360), plateTooWide('compact', 198, 340)]).toEqual([null, null, null]);
     expect([plateTooWide('compact', 211, 360), plateTooWide('compact', 340, 340)]).toEqual(['the plate is 211 px wide, over 58% of a view of 360', 'the plate is 340 px wide, over 58% of a view of 340']);
-    // The bar of a medium or a wide view is the title's and the field's to bound, not this rule's.
-    expect([plateTooWide('medium', 600, 768), plateTooWide('wide', 900, 1280)]).toEqual([null, null]);
+    // On any other view: at most the lesser of 38% of the width and 340 px (LEGACY 95).
+    expect([plateTooWide('medium', 292, 768), plateTooWide('wide', 341, 1280), plateTooWide('wide', 341, 1920)]).toEqual([null, null, null]);
+    expect([plateTooWide('medium', 294, 768), plateTooWide('wide', 343, 1280)])
+      .toEqual(['the plate is 294 px wide, over the lesser of 38% and 340 px of a view of 768', 'the plate is 343 px wide, over the lesser of 38% and 340 px of a view of 1280']);
     // Each state of the bar measures the plate that is drawn, on the view it is drawn in.
     const page = await bootPage();
     const hud = page.registry.screens().find((screen) => screen.id === 'hud')!;
@@ -393,6 +394,28 @@ describe('the objective chip', () => {
       wide(300);
       expect([state.id, state.arranged?.(document.querySelector<HTMLElement>('.stage')!, compact)]).toEqual([state.id, 'the plate is 300 px wide, over 58% of a view of 360']);
     }
+  });
+
+  it('the top bar draws no title at any size, and each state says so to the layout check when one is drawn (LEGACY 79)', async () => {
+    expect([titleDrawn(0, 0), titleDrawn(1, 1)]).toEqual([null, null]);
+    expect([titleDrawn(184, 24), titleDrawn(1, 24)]).toEqual(['the top bar draws the title, 184 by 24 px', 'the top bar draws the title, 1 by 24 px']);
+    const page = await bootPage();
+    const hud = page.registry.screens().find((screen) => screen.id === 'hud')!;
+    // The heading is still the page's, for a reader.
+    const title = document.querySelector('#app > h1')!;
+    expect(title.textContent).toBe('Celestial Frontier');
+    const drawn = (width: number, height: number): void => { Object.defineProperty(title, 'getBoundingClientRect', { configurable: true, value: () => ({ left: 12, top: 18, right: 12 + width, bottom: 18 + height, width, height }) }); };
+    for (const sizeClass of ['compact', 'medium', 'wide'] as const) {
+      const ctx = { bus: page.env.bus, sizeClass: () => sizeClass, inputMode: () => 'touch' as const };
+      for (const state of hud.fixtures) {
+        drawn(1, 1);
+        expect([sizeClass, state.id, state.arranged?.(document.querySelector<HTMLElement>('.stage')!, ctx)]).toEqual([sizeClass, state.id, null]);
+        drawn(184, 24);
+        expect([sizeClass, state.id, state.arranged?.(document.querySelector<HTMLElement>('.stage')!, ctx)]).toEqual([sizeClass, state.id, 'the top bar draws the title, 184 by 24 px']);
+      }
+    }
+    // The plate begins the bar: nothing moves it to the right of a title.
+    expect(document.querySelector<HTMLElement>('.hud-plate')!.style.left).toBe('');
   });
 
   it('the page offers the nameplate and the chip to the layout check in four states', async () => {
