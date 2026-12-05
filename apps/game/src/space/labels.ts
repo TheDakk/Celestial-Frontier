@@ -118,11 +118,11 @@ export interface Lettered extends PlacedLabel { lines: string[] }
  * The words of `mapLabels` stood where they can be read (the frame carries `placement`): each on the game's own side
  * of its body at the game's own offset, or on the next free side when that would put it on other words, and never on
  * its body's disc or ring, the top bar or the dock; a label with no free side is left out. Words wider than the view
- * are wrapped. With the placement's `tails`, a side a comet's tail crosses is taken only when no other is free. The
+ * are wrapped. With the placement's `tails`, a side a comet's tail crosses is taken only when no other is free.
  * With its `apart`, two names on one line keep a space between them, or one moves. With its `bodies`, the words of a
  * system never lie on the star or on a world, their own included, and words beside their world keep a gap off it. The
- * current game has no such avoidance: its letters are smaller. With the `sheet` of a picture sized by the camera, a planet the sheet draws is
- * kept off at the width it is drawn.
+ * current game has no such avoidance: its letters are smaller. With the `sheet` of a picture sized by the camera, a
+ * planet the sheet draws is kept off at the width it is drawn.
  */
 export function placedLabels(frame: MapFrame, charter: string, font: DisplayFont, sheet?: InterfaceSheet): Lettered[] {
   const { view, dpr } = frame;

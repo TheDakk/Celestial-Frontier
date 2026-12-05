@@ -220,6 +220,8 @@ describe('the words of Sol never lie on the Sun or on a world', () => {
       names: placed.map((words) => words.text),
       worlds: worlds.map((world) => world.ref.name),
       on: placed.flatMap((words) => discs.filter((disc) => reaches(words, disc)).map((disc) => `${words.text} on ${disc.name}`)),
+      // Words of a world in view that are not wholly in the view themselves.
+      cut: placed.filter((words) => worlds.some((world) => world.ref.name === words.text) && (words.x < 0 || words.y < 0 || words.x + words.w > grid.w || words.y + words.h > grid.h)).map((words) => words.text),
       // Words beside their own world, and how many pixels lie between them and its edge.
       beside: placed.flatMap((words) => {
         const own = discs.find((disc) => disc.name === words.text);
@@ -235,6 +237,7 @@ describe('the words of Sol never lie on the Sun or on a world', () => {
       for (const time of MOMENTS) {
         const now = lettered(map, time, true);
         expect(now.on, `${map.name} at ${time}`).toEqual([]);
+        expect(now.cut, `${map.name} at ${time}`).toEqual([]);
         expect(now.names, `${map.name} at ${time}`).toEqual(expect.arrayContaining(now.worlds));
         for (const gap of now.beside) { besides += 1; expect(gap, `${map.name} at ${time}`).toBeGreaterThanOrEqual(BESIDE_GAP); }
         comets += now.names.filter((name) => name.startsWith('Comet ')).length;
@@ -255,6 +258,20 @@ describe('the words of Sol never lie on the Sun or on a world', () => {
     // The comet is named as often with the rule as without it: no name is lost to it.
     const named = (bodies: boolean): number => MAPS.flatMap((map) => MOMENTS.filter((_, i) => i % 4 === 0).flatMap((time) => lettered(map, time, bodies).names)).filter((name) => name.startsWith('Comet ')).length;
     expect(named(true)).toBeGreaterThanOrEqual(named(false));
+  });
+
+  it('the rule is a system\'s: the map of the universe and of a galaxy letter the same whether the frame asks for it or not', () => {
+    const asked = (over: Partial<MapFrame>, bodies: boolean) =>
+      placedLabels(frame({ ...over, placement: { keepOut: [{ x: 0, y: 0, w: VIEW.w, h: 60 }], tails: true, stand: true, apart: true, ...(bodies ? { bodies } : {}) } }), 'x', sheet.font, sheet);
+    // The universe from far, where the home galaxy's name hangs among its neighbours, and near, where it stands beside
+    // it; and the home galaxy with the Sun named. (With the rule a galaxy's name would move 4 px off it, or over it.)
+    const maps: Array<Partial<MapFrame>> = [...[0.06, 1, 4].map((z) => ({ cam: { x: HOME_POS.x, y: HOME_POS.y, z } })), { cam: { x: HOME_POS.x, y: HOME_POS.y - 400, z: 1 } },
+      { nav: galaxyNav(), cam: { x: 0, y: 0, z: 1 } }, { nav: galaxyNav(), cam: { x: SOL_POS.x, y: SOL_POS.y, z: 4 } }];
+    for (const map of maps) expect(asked(map, true), JSON.stringify(map.cam)).toEqual(asked(map, false));
+    expect(maps.flatMap((map) => asked(map, true)).length).toBeGreaterThan(4);
+    // The control: on a system's map asking does change where words stand.
+    const sol = { nav: systemNav(), cam: descentCamera('system', minSideOf(VIEW)).to };
+    expect(MOMENTS.some((time) => JSON.stringify(asked({ ...sol, time }, true)) !== JSON.stringify(asked({ ...sol, time }, false)))).toBe(true);
   });
 });
 

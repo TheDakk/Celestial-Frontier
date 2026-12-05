@@ -158,6 +158,12 @@ describe('where the words of a map stand', () => {
     expect([on(comet, [star]), on(comet, tail)]).toEqual([false, true]);
     // Words that can stand nowhere off the bodies are left out.
     expect(placeLabels([spec({})], { ...NONE, solid: [{ x: 150, y: 100, r: 400 }] })).toEqual([]);
+    // A world just outside the view, whose words can stand wholly in the view on no side, however far out: they are
+    // not left out for that. They stand on the game's own side, partly in sight, as without solid bodies.
+    const outside = spec({ x: -20, w: 60, clear: 3 });
+    const edge = placeLabels([outside], { ...NONE, solid: [{ x: -20, y: 100, r: 3 }] });
+    expect(edge).toEqual([{ text: 'a', side: 'below', x: -50, y: 103, w: 60, h: 12 }]);
+    expect(edge).toEqual(placeLabels([outside], NONE));
   });
 
   it('words by a body in the view are slid sideways to stay in the view; those of a body outside it are not', () => {
