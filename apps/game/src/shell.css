@@ -85,6 +85,9 @@ input[type="range"] { min-height: var(--target-min, 44px); flex: 1 1 120px; max-
    it is the full height and the field moves beside it. */
 [data-size-class="medium"] .panel { width: min(400px, 62%); top: calc(var(--safe-top) + var(--top-bar)); }
 [data-size-class="wide"] .panel { width: 440px; }
+/* Beside a side sheet of a medium view the map keeps to the room the sheet leaves, so what it is centred on stays in
+   sight; the map is drawn again at that width. */
+[data-size-class="medium"] body.panel-open .stage .map-area { right: calc(var(--safe-right) + min(400px, 62%)); }
 [data-size-class="wide"] body.panel-open .stage .search { right: calc(var(--safe-right) + 440px + var(--cf-space-3)); }
 /* A sheet with more below its foot shows it: a light line along the foot of the sheet itself, under a glow that fades
    upward, held there as the sheet scrolls; both are gone at the end. They take no room and no press. --sheet-pad is

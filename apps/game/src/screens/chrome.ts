@@ -33,6 +33,17 @@ export function dockArrangement(root: ParentNode, sizeClass: string): string | n
   return null;
 }
 
+/** For the layout check: what is wrong with the map beside an open sheet on this view, in words, or null. On a medium
+ *  view a sheet stands down the right side, and the map keeps to the room it leaves: its middle, where the system's
+ *  star or the place travelled to is drawn, is never under the sheet. */
+export function mapBesideSheet(root: ParentNode, sizeClass: string): string | null {
+  if (sizeClass !== 'medium') return null;
+  const sheet = root.querySelector('.panel[aria-hidden="false"]')?.getBoundingClientRect();
+  const map = root.querySelector('.stage .map-area')?.getBoundingClientRect();
+  if (sheet === undefined || map === undefined || sheet.width === 0) return null;
+  return map.right > sheet.left + 1 ? `the map runs ${Math.round(map.right - sheet.left)} px under the open sheet: its middle is at ${Math.round(map.left + map.width / 2)}, the sheet begins at ${Math.round(sheet.left)}` : null;
+}
+
 export function mountChrome(root: HTMLElement, deps: {
   screens: readonly ScreenDef[];
   ctx: ScreenContext;

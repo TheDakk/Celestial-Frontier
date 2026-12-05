@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createBus } from '../src/bus';
 import type { GameEvents } from '../src/events';
 import { createScreenRegistry, type ScreenContext, type ScreenDef } from '../src/screens/registry';
-import { dockArrangement, mountChrome } from '../src/screens/chrome';
+import { dockArrangement, mapBesideSheet, mountChrome } from '../src/screens/chrome';
 import { createPanelManager } from '../src/ui';
 import { pretendLayout } from './shell-support';
 import { recordCanvasPainting } from './support/fake-canvas';
@@ -54,6 +54,35 @@ describe('the shell chrome', () => {
     expect(dockArrangement(root, 'compact')).toBe('the dock\'s entry 1 does not stand its icon above its name');
     // The rule is the compact view's: a medium dock is a row of icons beside names, a wide one a column.
     expect([dockArrangement(root, 'medium'), dockArrangement(root, 'wide')]).toEqual([null, null]);
+    panels.dispose();
+  });
+
+  it('beside an open sheet of a medium view the map keeps to the room the sheet leaves, and says so to the layout check when it runs under it', () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    const registry = createScreenRegistry();
+    const map: ScreenDef = { id: 'map', fixtures: [], mount(root) { const area = document.createElement('div'); area.className = 'map-area'; root.append(area); return () => area.remove(); } };
+    for (const def of [map, screen('settings', { icon: 'settings', label: 'Settings' })]) registry.registerScreen(def);
+    const panels = createPanelManager(document);
+    mountChrome(document.getElementById('app')!, { screens: registry.screens(), ctx, panels, panelObserver: () => ({ observe() {}, disconnect() {} }) });
+    const root = document.getElementById('app')!;
+    const rect = (el: Element, left: number, width: number): void => {
+      Object.defineProperty(el, 'getBoundingClientRect', { configurable: true, value: () => ({ left, top: 60, width, height: 900, right: left + width, bottom: 960 }) });
+    };
+    const area = document.querySelector('.stage .map-area')!;
+    // No sheet open: the map has the whole view.
+    rect(area, 0, 768);
+    rect(document.getElementById('panel-settings')!, 368, 400);
+    expect(mapBesideSheet(root, 'medium')).toBeNull();
+    // The sheet opens over the right 400 px of 768: a map still 768 wide has its middle, 384, under it.
+    document.querySelector<HTMLElement>('.dock [data-screen="settings"]')!.click();
+    expect(panels.openId()).toBe('settings');
+    expect(mapBesideSheet(root, 'medium')).toBe('the map runs 400 px under the open sheet: its middle is at 384, the sheet begins at 368');
+    // The map in the 368 px the sheet leaves: its middle is in sight.
+    rect(area, 0, 368);
+    expect(mapBesideSheet(root, 'medium')).toBeNull();
+    // A compact sheet lies across the foot and a wide one leaves the middle in sight: the rule is the medium view's.
+    rect(area, 0, 768);
+    expect([mapBesideSheet(root, 'compact'), mapBesideSheet(root, 'wide')]).toEqual([null, null]);
     panels.dispose();
   });
 
