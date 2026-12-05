@@ -7,7 +7,7 @@ import { captureCardModel, captureGateV1, captureSnapshotV1, settleCaptureV1 } f
 import { bioscanFenceV1, settleBioscanV1 } from '../src/care';
 import { CODEX_SHELF_ORDER_V1 } from '../src/compendium';
 import { stageStarterCharterEventV1 } from '../src/guidance';
-import { chipAlone } from '../src/screens/compendium';
+import { SHORT_SHEET_REM, chipAlone, listArrangement } from '../src/screens/compendium';
 import { DOCK_FLASH_MS, flashOnCatch } from '../src/screens/compendium-ports';
 import { describeSpecies, ecologyRole, realmBiome, realmModifiers, type Genome } from '@cf/domain-genome';
 import { testPartsText } from '@cf/art-testparts';
@@ -309,7 +309,31 @@ describe('the list', () => {
     expect(chipAlone([100, 148, 148, 148])).toBe('a chip stands alone on a line of its row: its 4 chips stand 1 and 3 to a line');
   });
 
-  it('the filled states hand their chips to that rule', async () => {
+  it('the layout check is told when a short sheet opens with its species pushed out of sight, and when the note is out of its place', () => {
+    const box = (top: number, height: number) => ({ top, bottom: top + height });
+    // A phone on its side: the sheet gives the list 273 px, 21 rem of the smallest text. The note after the rows, the first species' name in sight.
+    const short = { sheet: box(117, 273), rem: 13 };
+    expect(SHORT_SHEET_REM).toBe(30);
+    expect(listArrangement({ ...short, note: box(520, 68), rows: box(248, 240), first: box(288, 20) })).toBeNull();
+    // As it was: the note before the rows.
+    expect(listArrangement({ ...short, note: box(225, 68), rows: box(323, 240), first: box(363, 20) })).toBe('on a short sheet the note stands before the rows, and pushes the species out of sight');
+    // The note in its place and the first species still under the foot of the sheet, wholly or by a few pixels.
+    expect(listArrangement({ ...short, note: box(700, 68), rows: box(380, 240), first: box(420, 20) })).toBe('no species is in sight as the Compendium opens: the first one\'s name ends at 440, the sheet at 390');
+    expect(listArrangement({ ...short, note: box(700, 68), rows: box(332, 240), first: box(372, 20) })).toBe('no species is in sight as the Compendium opens: the first one\'s name ends at 392, the sheet at 390');
+    expect(listArrangement({ ...short, note: box(700, 68), rows: box(330, 240), first: box(370, 20) })).toBeNull();
+    expect(listArrangement({ ...short, note: box(520, 68), rows: box(248, 240), first: null })).toBe('the Compendium opens with no species drawn');
+    // Scrolled, or at a larger text, where the first species is not asked for: the note's place is still judged.
+    expect(listArrangement({ ...short, rem: 17, note: box(700, 68), rows: box(380, 240) })).toBeNull();
+    // A sheet with room: the note stands before the rows, as the legacy list has it (15234-15241).
+    const roomy = { sheet: box(117, 667), rem: 13 };
+    expect(listArrangement({ ...roomy, note: box(225, 68), rows: box(323, 440), first: box(363, 20) })).toBeNull();
+    expect(listArrangement({ ...roomy, note: box(780, 68), rows: box(248, 440), first: box(288, 20) })).toBe('the note does not stand before the rows');
+    // Short is by the text: at the largest text (17 px) a sheet is short from 510 px down.
+    expect(listArrangement({ sheet: box(117, 510), rem: 17, note: box(225, 68), rows: box(323, 240) })).toBe('on a short sheet the note stands before the rows, and pushes the species out of sight');
+    expect(listArrangement({ sheet: box(117, 511), rem: 17, note: box(225, 68), rows: box(323, 240) })).toBeNull();
+  });
+
+  it('the filled states hand their chips, their note, their rows and their first species to those rules', async () => {
     const page = await withCompendium({ closed: true });
     const screen = page.registry.screens().find((one) => one.id === 'compendium')!;
     const ctx = { bus: page.env.bus, sizeClass: () => 'medium' as const, inputMode: () => 'touch' as const };
@@ -322,9 +346,27 @@ describe('the list', () => {
     nineteen!.setup(ctx);
     page.button.click();
     const body = page.body() as HTMLElement;
-    for (const chip of body.querySelectorAll('.codex-chip')) at(chip, 125, 44);
+    document.documentElement.style.fontSize = '13px';
+    const lay = (noteTop: number, rowsTop: number): void => {
+      at(body, 117, 273);
+      at(body.querySelector('.codex-note')!, noteTop, 68);
+      at(body.querySelector('.codex-rows')!, rowsTop, 240);
+      for (const chip of body.querySelectorAll('.codex-chip')) at(chip, 125, 44);
+      at(body.querySelector('.codex-row .codex-row-name')!, rowsTop + 40, 20);
+    };
+    lay(520, 248);
     expect(nineteen!.arranged?.(body, ctx)).toBeNull();
+    lay(225, 323);
+    expect(nineteen!.arranged?.(body, ctx)).toBe('on a short sheet the note stands before the rows, and pushes the species out of sight');
+    // The first species under the foot as the Compendium opens; scrolled, it is no longer asked where it stands.
+    lay(700, 380);
+    expect(nineteen!.arranged?.(body, ctx)).toBe('no species is in sight as the Compendium opens: the first one\'s name ends at 440, the sheet at 390');
+    body.querySelector('.codex-rows')!.scrollTop = 120;
+    expect(nineteen!.arranged?.(body, ctx)).toBeNull();
+    body.querySelector('.codex-rows')!.scrollTop = 0;
+    lay(520, 248);
     at(body.querySelector('.codex-chip-row:last-child .codex-chip:last-child')!, 173, 44);
     expect(nineteen!.arranged?.(body, ctx)).toBe('a chip stands alone on a line of its row: its 4 chips stand 3 and 1 to a line');
+    document.documentElement.style.fontSize = '';
   });
 });

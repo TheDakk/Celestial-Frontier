@@ -25,7 +25,7 @@ import {
   codexEmptyNoteV1, codexEntryMatchesV1, codexHeadingV1, codexShelfLabelV1, codexShelfOfV1, compareCodexEntriesV1, compendiumPage, creatureProgression, rarestPage, rowModifiers, rowOrigin,
   shelveCodexRowsV1, woundOf, type CodexListItemV1, type CodexListViewV1, type CompendiumPage, type CompendiumReturnState,
 } from '../compendium';
-import { capturePanelRefillFocus, icon, localizeElement, mountScrollCue, translate, type LocaleId, type Toast } from '../ui';
+import { TEXT_SIZE_PX, capturePanelRefillFocus, icon, localizeElement, mountScrollCue, translate, type LocaleId, type Toast } from '../ui';
 import { FIELD_NOTES_FOLD, specimenCard } from './compendium-detail';
 import { el } from './dom';
 import type { ScreenDef } from './registry';
@@ -67,6 +67,23 @@ const SAMPLE_AWAY: NonNullable<MissionPageWay['away']> = {
   status: 'away', remainingMinutes: 25, claimRefusal: 'mission-not-ready',
 };
 
+/** The sheet's own height, in root ems, under which the note stands after the rows (the stylesheet's `30rem`). */
+export const SHORT_SHEET_REM = 30;
+type Rect = Pick<DOMRect, 'top' | 'bottom'>;
+/** For the layout check: what is wrong with the list of a filled Compendium, in words, or null. `sheet` is the room
+ *  the sheet gives the list, `note` the note, `rows` the window of the rows and `rem` the root's text size. On a short
+ *  sheet the note stands after the rows. `first` is the first species' name where the Compendium stands as it opened,
+ *  at the smallest text: there a species' name is in sight on every view. */
+export function listArrangement(at: { sheet: Rect; note: Rect; rows: Rect; rem: number; first?: Rect | null }): string | null {
+  const short = at.sheet.bottom - at.sheet.top <= SHORT_SHEET_REM * at.rem;
+  if (short && at.note.top < at.rows.bottom - 1) return 'on a short sheet the note stands before the rows, and pushes the species out of sight';
+  if (!short && at.note.bottom > at.rows.top + 1) return 'the note does not stand before the rows';
+  if (at.first === undefined) return null;
+  if (at.first === null) return 'the Compendium opens with no species drawn';
+  return at.first.top < at.sheet.top - 1 || at.first.bottom > at.sheet.bottom + 1
+    ? `no species is in sight as the Compendium opens: the first one's name ends at ${Math.round(at.first.bottom)}, the sheet at ${Math.round(at.sheet.bottom)}` : null;
+}
+
 /** For the layout check: what is wrong with a row of chips, in words, or null. `tops` is where each chip of the row
  *  stands, in the row's order: a row on two lines or more has no line of one chip. */
 export function chipAlone(tops: readonly number[]): string | null {
@@ -99,11 +116,21 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
       selected = pick === null ? null : codex.find(([, entry]) => entry.name === pick)?.[0] ?? null;
     },
     arranged(root) {
+      const [note, rows] = [root.querySelector('.codex-note'), root.querySelector('.codex-rows')];
+      // The empty Compendium has no rows, and a card on a narrow sheet stands in place of the list.
+      const view = root.ownerDocument.defaultView!;
+      if (note === null || rows === null || view.getComputedStyle(root.querySelector('.codex-list')!).display === 'none') return null;
       for (const chips of root.querySelectorAll('.codex-chip-row')) {
         const alone = chipAlone([...chips.querySelectorAll('.codex-chip')].map((chip) => chip.getBoundingClientRect().top));
         if (alone !== null) return alone;
       }
-      return null;
+      const rem = parseFloat(view.getComputedStyle(root.ownerDocument.documentElement).fontSize);
+      // As it opened: nothing of the list scrolled yet. Judged at the smallest text, where the chips leave it room.
+      const opened = rem <= TEXT_SIZE_PX[''] && [rows, root.querySelector('.codex-list')!].every((pane) => pane.scrollTop === 0);
+      return listArrangement({
+        sheet: root.getBoundingClientRect(), note: note.getBoundingClientRect(), rows: rows.getBoundingClientRect(), rem,
+        ...(opened ? { first: root.querySelector('.codex-row .codex-row-name')?.getBoundingClientRect() ?? null } : {}),
+      });
     },
   });
 
