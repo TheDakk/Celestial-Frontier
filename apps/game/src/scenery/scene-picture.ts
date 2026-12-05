@@ -1,0 +1,224 @@
+/* A landing's scene as one picture a frame: the kit's planes, what the game draws into them (the aurora, the
+   settlement), the world's creatures and plants on their places, and what falls from the sky.
+
+   The kit's planes and the two drawings that never move are made once for a scene (`sceneLayers`); a frame lays the
+   creatures, the plants and the weather between them in the composer's own order (`paintScene`): swimmers under the
+   ground plane, then the creatures, the plants and the weather, then the kit's frame over them all.
+
+   Drawn by code here, plainly, until each has its art: the aurora (curtains of three solid bands, behind the far
+   ridge and mirrored in the water) and a settlement of its era on the kit's settlement place (blocks in four shades;
+   its windows are lit at dusk and at night). What falls (rain, snow, dust, ash) is a stand-in for the drawn weather
+   states: plain streaks and flakes by a stream of the world's seed, the same at the same millisecond on every
+   device. No dot or checker mesh: every mark is a solid run.
+
+   A picture's value is a place in its colour list. Whole-number arithmetic only. */
+import { FLORA_BASE, FLORA_SPAN, flattenScene, standPicture, type ComposedScene, type SceneKit, type SceneLight, type ScenePicture } from '@cf/art-scene';
+import type { WeatherToken } from '@cf/domain-landing';
+import { mulberry32 } from '@cf/domain-rand';
+import type { SettlementEra } from './landing-model';
+import { stoodColours, type StoodKind } from './stood-light';
+
+/** A picture in its own colours: each pixel is a place in `colours` (0xRRGGBB), and 0 is see-through. */
+export interface ColouredPicture { readonly w: number; readonly h: number; readonly pixels: ArrayLike<number>; readonly colours: readonly number[] }
+/** A picture stood in the scene: its lowest drawn row on `ground`, its middle drawn column on `x`. */
+export interface Stood { readonly picture: ColouredPicture; readonly x: number; readonly ground: number; readonly mirrored: boolean; readonly kind: StoodKind }
+
+export interface SceneLayers {
+  readonly w: number;
+  readonly h: number;
+  /** The colour of each value of the three planes: the kit's, then the aurora's and the settlement's. */
+  readonly colours: readonly number[];
+  /** Everything behind the swimmers; the ground plane; the kit's frame. A 0 is see-through. */
+  readonly behind: Uint16Array;
+  readonly ground: Uint16Array;
+  readonly frame: Uint16Array;
+  readonly gaps: readonly string[];
+}
+
+const AURORA = 0;
+const SETTLEMENT = 1;
+const AURORA_COLOURS: readonly number[] = [0, 0x1c6b5c, 0x35b58c, 0x9af2c6];
+/** A settlement's four shades, dark to light, by the light: the lightest is its windows. */
+const SETTLEMENT_COLOURS: Readonly<Record<SceneLight, readonly number[]>> = Object.freeze({
+  day: [0, 0x3b3f4c, 0x676c7a, 0x9a9faa, 0xc9ccd2], dusk: [0, 0x33303f, 0x5b5263, 0x857686, 0xf2c36b],
+  night: [0, 0x10131f, 0x1f2536, 0x33394e, 0xf2c36b], storm: [0, 0x2a2f3b, 0x4a505e, 0x717784, 0x9da2ad],
+  snow: [0, 0x474c5a, 0x7a808e, 0xb3b8c3, 0xe6e9ee],
+});
+
+/** Curtains of light across the sky, `w` wide: three solid bands, light above dark, on a slow wave of the world's own. */
+function auroraPicture(w: number, seed: number): { w: number; h: number; pixels: Uint8Array } {
+  const h = 44;
+  const pixels = new Uint8Array(w * h);
+  const draw = mulberry32((seed ^ 0xa0a0) >>> 0);
+  const step = 8;
+  const tops: number[] = [];
+  let top = 6 + Math.floor(draw() * 10);
+  for (let x = 0; x <= w; x += step) {
+    tops.push(top);
+    top = Math.max(0, Math.min(20, top + Math.floor(draw() * 9) - 4));
+  }
+  for (let x = 0; x < w; x++) {
+    // A curtain is cut into columns of the step's width; every third column is left dark.
+    const column = Math.floor(x / step);
+    if (column % 3 === 2) continue;
+    const y0 = tops[column]!;
+    for (let y = y0; y < Math.min(h, y0 + 22); y++) pixels[y * w + x] = y - y0 < 5 ? 3 : y - y0 < 13 ? 2 : 1;
+  }
+  return { w, h, pixels };
+}
+
+/** A settlement of an era, in four shades: huts, a town of gabled houses, or towers and a dome. */
+function settlementPicture(era: Exclude<SettlementEra, 'none'>, seed: number): { w: number; h: number; pixels: Uint8Array } {
+  const [count, least, most, width] = era === 'iron' ? [4, 4, 6, 7] : era === 'town' ? [6, 6, 11, 6] : [5, 10, 22, 5];
+  const w = count * (width + 2);
+  const h = most + 3;
+  const pixels = new Uint8Array(w * h);
+  const draw = mulberry32((seed ^ 0xc171) >>> 0);
+  for (let b = 0; b < count; b++) {
+    const tall = least + Math.floor(draw() * (most - least + 1));
+    const left = b * (width + 2) + 1;
+    for (let y = h - tall; y < h; y++) {
+      for (let x = left; x < left + width; x++) pixels[y * w + x] = x === left ? 1 : x === left + width - 1 ? 3 : 2;
+    }
+    // A roof a step wider than its walls, or a tower's cap; then a window to each floor.
+    for (let x = left - 1; x <= left + width; x++) pixels[(h - tall - 1) * w + Math.max(0, Math.min(w - 1, x))] = 1;
+    if (era !== 'iron') for (let x = left + 1; x < left + width - 1; x++) pixels[(h - tall - 2) * w + x] = 1;
+    for (let y = h - tall + 2; y < h - 1; y += 3) pixels[y * w + left + (width >> 1)] = 4;
+  }
+  return { w, h, pixels };
+}
+
+/** A colour a part of the way to another: `percent` parts of `tint` in 100, each channel rounded half up. */
+const mixed = (colour: number, tint: number, percent: number): number => [16, 8, 0].reduce((out, shift) => {
+  const [a, b] = [(colour >>> shift) & 255, (tint >>> shift) & 255];
+  return out | (Math.floor((a * (100 - percent) + b * percent + 50) / 100) << shift);
+}, 0);
+
+/**
+ * The planes of a scene with what never moves drawn into them. `seed` is the world's; `aurora` and `era` are the
+ * landing's; `tint` is the region's signature colour and its strength (`sceneTint`), washed over the kit's colours.
+ */
+export function sceneLayers(scene: ComposedScene, input: Readonly<{
+  seed: number; light: SceneLight; aurora: boolean; era: SettlementEra; tint: { readonly colour: number; readonly percent: number } | null;
+}>): SceneLayers {
+  const { seed, light, aurora, era, tint } = input;
+  const { w, h } = scene;
+  const gaps: string[] = [];
+  const cut = scene.steps.findIndex((step) => step.kind === 'insert' && step.name === 'swimmers');
+  const behind = flattenScene({ ...scene, steps: scene.steps.slice(0, cut) }, (point, picture: ScenePicture) => {
+    if (point === 'sky-bodies' && aurora && scene.horizon !== null) {
+      standPicture(picture, auroraPicture(w, seed), { x: w >> 1, ground: Math.max(0, scene.horizon - 24) }, AURORA);
+    }
+    if (point === 'midground' && era !== 'none') {
+      const place = scene.slots.settlement[0];
+      if (place === undefined) gaps.push('places:settlement');
+      else standPicture(picture, settlementPicture(era, seed), place, SETTLEMENT);
+    }
+  }).pixels;
+  const plane = (name: string): Uint16Array => {
+    const step = scene.steps.find((one) => one.kind === 'plane' && one.name === name);
+    return step?.kind === 'plane' ? step.buffer.pixels : new Uint16Array(w * h);
+  };
+  // The values of a stood drawing follow the kit's: 32 places for each.
+  const kitCount = scene.colours.length;
+  for (let i = 0; i < behind.length; i++) if (behind[i]! >= FLORA_BASE) behind[i] = kitCount + (behind[i]! - FLORA_BASE);
+  const padded = (table: readonly number[]): number[] => Array.from({ length: FLORA_SPAN }, (_, i) => table[i] ?? 0);
+  const kitColours = tint === null ? scene.colours : scene.colours.map((colour, i) => (i === 0 ? 0 : mixed(colour, tint.colour, tint.percent)));
+  return { w, h, colours: [...kitColours, ...padded(AURORA_COLOURS), ...padded(SETTLEMENT_COLOURS[light])], behind, ground: plane('ground'), frame: plane('frame'), gaps };
+}
+
+/** How many marks fall of each weather, on a scene of 480 by 270: fewer on a smaller one. */
+const FALLING: Readonly<Record<WeatherToken, { readonly count: number; readonly colour: number; readonly speed: number; readonly length: number; readonly lean: number }>> = Object.freeze({
+  rain: { count: 110, colour: 0xb9cdf2, speed: 300, length: 5, lean: 1 },
+  snow: { count: 80, colour: 0xffffff, speed: 34, length: 1, lean: 0 },
+  dust: { count: 90, colour: 0xd9b98a, speed: 90, length: 4, lean: 4 },
+  ash: { count: 60, colour: 0x8d8a86, speed: 22, length: 1, lean: 0 },
+  haze: { count: 0, colour: 0, speed: 0, length: 0, lean: 0 },
+});
+
+/** Draws what falls at `ms` into `pixels` in the value `value`. */
+function drawFalling(pixels: Uint16Array, w: number, h: number, token: WeatherToken, seed: number, ms: number, value: number): void {
+  const fall = FALLING[token];
+  const count = Math.floor(fall.count * w * h / (480 * 270));
+  const draw = mulberry32((seed ^ 0xfa11) >>> 0);
+  for (let i = 0; i < count; i++) {
+    const x0 = Math.floor(draw() * w);
+    const y0 = Math.floor(draw() * (h + fall.length));
+    const speed = fall.speed + Math.floor(draw() * (fall.speed >> 1));
+    const travel = Math.floor(speed * ms / 1000);
+    const y = (y0 + travel) % (h + fall.length) - fall.length;
+    // Snow and ash drift a pixel either way as they fall; rain and dust lean with the wind.
+    const drift = fall.lean === 0 ? (Math.floor(travel / 12 + i) % 3) - 1 : Math.floor(travel * fall.lean / 4);
+    for (let step = 0; step < fall.length; step++) {
+      const py = fall.lean > 1 ? y : y + step;
+      const px = (((x0 + drift + (fall.lean > 1 ? step : Math.floor(step * fall.lean / 4))) % w) + w) % w;
+      if (py >= 0 && py < h) pixels[py * w + px] = value;
+    }
+    // Every third flake of snow is two pixels wide: a solid cluster.
+    if (token === 'snow' && i % 3 === 0 && y >= 0 && y < h) pixels[y * w + ((((x0 + drift + 1) % w) + w) % w)] = value;
+  }
+}
+
+const boxes = new WeakMap<ArrayLike<number>, { x0: number; x1: number; y1: number }>();
+/** The drawn columns and the lowest drawn row of a picture. */
+function drawnBox(picture: ColouredPicture): { x0: number; x1: number; y1: number } {
+  let box = boxes.get(picture.pixels);
+  if (box !== undefined) return box;
+  box = { x0: picture.w, x1: -1, y1: -1 };
+  for (let y = 0; y < picture.h; y++) {
+    for (let x = 0; x < picture.w; x++) {
+      if ((picture.pixels[y * picture.w + x] ?? 0) === 0) continue;
+      box.x0 = Math.min(box.x0, x);
+      box.x1 = Math.max(box.x1, x);
+      box.y1 = y;
+    }
+  }
+  boxes.set(picture.pixels, box);
+  return box;
+}
+
+export interface SceneFrame { readonly w: number; readonly h: number; readonly pixels: Uint16Array; readonly colours: readonly number[] }
+
+/**
+ * One frame of a scene. `swimmers` are drawn under the ground plane; `stood` (creatures, then plants, in the order
+ * given) over it; `falling` is the weather falling, or null; then the kit's frame lies over them all. Every stood
+ * picture's colours pass through `stoodColours`. `ms` moves what falls.
+ */
+export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: SceneLight, input: Readonly<{
+  swimmers: readonly Stood[]; stood: readonly Stood[]; falling: WeatherToken | null; seed: number; ms: number;
+}>): SceneFrame {
+  const { w, h } = layers;
+  const pixels = Uint16Array.from(layers.behind);
+  const colours = [...layers.colours];
+  const places = new Map<readonly number[], number>();
+  const stand = (one: Stood): void => {
+    let base = places.get(one.picture.colours);
+    if (base === undefined) {
+      base = colours.length;
+      places.set(one.picture.colours, base);
+      colours.push(...stoodColours(kit, light, one.picture.colours, one.kind));
+    }
+    const { x0, x1, y1 } = drawnBox(one.picture);
+    if (x1 < 0) return;
+    const middle = (x0 + x1) >> 1;
+    for (let py = 0; py <= y1; py++) {
+      const y = py + one.ground - y1;
+      if (y < 0 || y >= h) continue;
+      for (let px = x0; px <= x1; px++) {
+        const v = one.picture.pixels[py * one.picture.w + px] ?? 0;
+        const x = one.x + (one.mirrored ? middle - px : px - middle);
+        if (v !== 0 && x >= 0 && x < w) pixels[y * w + x] = base + v;
+      }
+    }
+  };
+  const lay = (plane: Uint16Array): void => { for (let i = 0; i < plane.length; i++) if (plane[i] !== 0) pixels[i] = plane[i]!; };
+  for (const one of input.swimmers) stand(one);
+  lay(layers.ground);
+  for (const one of input.stood) stand(one);
+  if (input.falling !== null && FALLING[input.falling].count > 0) {
+    colours.push(FALLING[input.falling].colour);
+    drawFalling(pixels, w, h, input.falling, input.seed, input.ms, colours.length - 1);
+  }
+  lay(layers.frame);
+  return { w, h, pixels, colours };
+}
