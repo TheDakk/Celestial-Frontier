@@ -15,8 +15,8 @@ import { paintPixels } from '../platform/canvas';
 import { PICK_PADDING, escapeTarget, mountGestures, mountMapKeys, pick, type Gesture, type MapKeyTarget } from '../input';
 import type { NavController, NavOutcome } from '../nav';
 import {
-  ascentCamera, descentCamera, diveIntent, entryZoom, everyBody, inPressOrder, mapPicture, minSideOf, orbitClock, parkBelowTrigger, pickFloor, pickRadius, placedLabels, ringUnder, showSpace,
-  smallBodies, supernovaBodies, toScreen, visibleBodies, zoomAbout, zoomLimits, type Camera, type Lettered, type MapBody, type MapFrame, type Viewport,
+  ascentCamera, descentCamera, diveIntent, entryZoom, everyBody, inPressOrder, lowestStay, mapPicture, minSideOf, orbitClock, parkBelowTrigger, pickFloor, pickRadius, placedLabels, ringUnder, showSpace,
+  smallBodies, supernovaBodies, toScreen, visibleBodies, zoomAbout, zoomLimits, type Camera, type CameraMove, type Lettered, type MapBody, type MapFrame, type Viewport,
 } from '../space';
 import { PANEL_LAYOUT_EVENT, createFrameCoalescer, currentSheet, drawLines, edged, interfaceGaps, sheetColours, type Toast } from '../ui';
 import { describePlace } from '../world';
@@ -102,6 +102,39 @@ export function mapScreen(ports: MapPorts): ScreenDef {
       const limits = (): readonly [number, number] => {
         const mode = nav.nav.mode;
         return zoomLimits(mode, minSide(), mode === 'galaxy' || mode === 'system' ? entryZoom(mode, minSide()) : 0);
+      };
+      /* Beside a sheet that narrows the map the zoom is fitted to the room that is left, so what was in sight before
+         the sheet opened stays in sight, as far as the map's own zoom allows: never under the zoom that would leave
+         the map. When the sheet closes the zoom the player had is given back exactly. A zoom by hand while the sheet
+         is open (the wheel, the keyboard) is the player's own: nothing is given back, the view stays as they set it.
+         A press on the map closes the sheet first, so a drag pans the view already given back. A journey made while
+         the sheet is open arrives fitted, and is given the zoom the whole view enters at when the sheet closes.
+         A named improvement over the legacy game, whose sheets lie over its map. */
+      /** The map's size as last drawn or fitted. */
+      let lastView = view();
+      /** The map's size before the open sheet narrowed it; null while no sheet narrows it. */
+      let whole: Viewport | null = null;
+      /** The zoom to give back when the sheet closes, and the fitted zoom lent in its place; null once the player has zoomed by hand. */
+      let lent: { back: number; held: number } | null = null;
+      const lend = (back: number): void => {
+        const now = view();
+        const fitted = Math.min(back, Math.max(lowestStay(nav.nav.mode, minSide(), limits()[0]), back * Math.min(1, now.w / whole!.w, now.h / whole!.h)));
+        cam = { ...cam, z: cam.z * fitted / camT.z };
+        camT = { ...camT, z: fitted };
+        lent = { back, held: fitted };
+      };
+      const fitBesideSheet = (): void => {
+        const now = view();
+        const sheet = ports.panels.openId() !== null;
+        if (!sheet && whole !== null) {
+          if (lent !== null) { cam = { ...cam, z: cam.z === lent.held ? lent.back : cam.z * lent.back / lent.held }; camT = { ...camT, z: lent.back }; }
+          whole = null;
+          lent = null;
+        } else if (sheet && whole === null && (now.w < lastView.w || now.h < lastView.h)) {
+          whole = lastView;
+          lend(camT.z);
+        }
+        lastView = now;
       };
 
       const start = ports.now();
@@ -219,6 +252,7 @@ export function mapScreen(ports: MapPorts): ScreenDef {
         } else if (gesture.kind === 'zoom') {
           const { w, h } = view();
           camT = zoomAbout(camT, gesture.factor, gesture.x - w / 2, gesture.y - h / 2, limits());
+          lent = null;
           followZoom();
         } else if (gesture.kind === 'back') {
           if (card.open) card.hide(false); else goUp();
@@ -254,6 +288,7 @@ export function mapScreen(ports: MapPorts): ScreenDef {
           if (found === undefined) return;
           const [lo, hi] = limits();
           camT = { x: found.body.wx, y: found.body.wy, z: Math.min(hi, Math.max(lo, camT.z * factor)) };
+          lent = null;
           followZoom();
           redraw.request();
         },
@@ -285,6 +320,7 @@ export function mapScreen(ports: MapPorts): ScreenDef {
         board = now;
         if (opened && card.open && ports.live().tutDone && !pairs()) card.hide(false);
         arrange();
+        fitBesideSheet();
         redraw.request();
       };
       root.ownerDocument.addEventListener(PANEL_LAYOUT_EVENT, onPanels);
@@ -293,6 +329,7 @@ export function mapScreen(ports: MapPorts): ScreenDef {
       const onSize = (): void => {
         if (root.dataset.pair !== undefined && !pairs() && ports.live().tutDone) card.hide(false);
         arrange();
+        if (whole === null) lastView = view();
         redraw.request();
       };
 
@@ -301,12 +338,20 @@ export function mapScreen(ports: MapPorts): ScreenDef {
           const left = place;
           place = event.nav;
           card.hide(false);
-          if (DEPTH[event.to] < DEPTH[event.from] && left.mode !== 'universe') {
-            seat(ascentCamera(event.to === 'universe' || left.mode === 'galaxy'
-              ? { kind: 'galaxy', x: left.gal.x, y: left.gal.y, size: left.gal.size }
-              : { kind: 'star', x: left.star.x, y: left.star.y }, minSide()));
-          } else if (event.to === 'galaxy' || event.to === 'system') {
-            seat(descentCamera(event.to, minSide()));
+          /** How the view comes to the new map, in a view whose shorter side is `side`. */
+          const arrival = (side: number): CameraMove | null => {
+            if (DEPTH[event.to] < DEPTH[event.from] && left.mode !== 'universe') {
+              return ascentCamera(event.to === 'universe' || left.mode === 'galaxy'
+                ? { kind: 'galaxy', x: left.gal.x, y: left.gal.y, size: left.gal.size }
+                : { kind: 'star', x: left.star.x, y: left.star.y }, side);
+            }
+            return event.to === 'galaxy' || event.to === 'system' ? descentCamera(event.to, side) : null;
+          };
+          const move = arrival(minSide());
+          if (move !== null) {
+            seat(move);
+            // Beside a sheet the view arrives fitted; the zoom the whole view arrives at is given when the sheet closes.
+            lent = whole === null ? null : { back: arrival(minSideOf(whole))!.to.z, held: camT.z };
           }
           ports.sound.whoosh();
           redraw.request();
@@ -360,6 +405,7 @@ export function mapScreen(ports: MapPorts): ScreenDef {
       function frame(): void {
         const size = view();
         if (size.w === 0 || size.h === 0) return;
+        lastView = size;
         const now = ports.now();
         const dt = last === null ? 1 / 60 : Math.min(0.1, (now - last) / 1000);
         const animate = !ports.reducedMotion();

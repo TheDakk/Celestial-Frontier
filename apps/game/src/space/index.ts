@@ -1,5 +1,5 @@
-export { ascentCamera, descentCamera, entryZoom, minSideOf, toScreen, zoomAbout, zoomLimits, type Camera, type Viewport } from './camera';
-export { diveIntent, everyBody, parkBelowTrigger, supernovaBodies, visibleBodies, type MapBody } from './model';
+export { ascentCamera, descentCamera, entryZoom, minSideOf, toScreen, zoomAbout, zoomLimits, type Camera, type CameraMove, type Viewport } from './camera';
+export { diveIntent, everyBody, lowestStay, parkBelowTrigger, supernovaBodies, visibleBodies, type MapBody } from './model';
 export { orbitClock, type OrbitClock } from './orbit-clock';
 export { mapPicture, type MapFrame } from './project';
 export { showSpace } from './canvas';
