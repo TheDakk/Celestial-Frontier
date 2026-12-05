@@ -7,10 +7,11 @@ import { createMemoryBackend, initializeFreshV5, type SaveStateV2 } from '@cf/pe
 import { ASC_CHAPTERS_DATA } from '@cf/scene';
 import type { GameEvents } from '../src/events';
 import { REGISTRY, bootSave } from '../src/save/index';
-import { chipOf, hudScreen, plateCutEarly, plateTooWide, titleDrawn } from '../src/screens/hud';
+import { chromeArrangement, titleDrawn } from '../src/screens/chrome';
+import { chipOf, hudScreen, plateCutEarly, plateTooWide } from '../src/screens/hud';
 import { HUD_CATALOG, SETTINGS_CATALOG } from '../src/screens/strings';
 import { iconOrStandIn } from '@cf/art-interface';
-import { LOCALIZED_ATTRIBUTES, PANEL_LAYOUT_EVENT, currentSheet, interfaceGaps, pseudoLocalize, sheetColours } from '../src/ui';
+import { LOCALIZED_ATTRIBUTES, PANEL_LAYOUT_EVENT, currentSheet, interfaceGaps, pseudoLocalize, sheetColours, useSheet } from '../src/ui';
 import { NOW, SOL_ROUTE, namedState } from './save-support';
 import { answerAnotherWitness, bootPage, pretendLayout, settled } from './shell-support';
 import { paintedBy, recordCanvasPainting } from './support/fake-canvas';
@@ -92,6 +93,16 @@ describe('the nameplate', () => {
     page.live.explorerName = 'Nova';
     page.env.bus.emit('settings:changed', { field: 'explorerName' });
     expect([markOf(page.plate()).className, heard(page.plate()), page.plate().querySelectorAll('.icon').length]).toEqual(['icon', 'Nova — Cadet', 1]);
+    // A pack arrives whose sheet draws `rank` another way: the plate shows the pack's drawing at once, with no reload.
+    const packs = { ...sheet, icons: new Map([...sheet.icons, ['rank', sheet.icons.get('settings')!]]) };
+    const before = paintedBy(markOf(page.plate()).querySelector('canvas')!);
+    useSheet(packs);
+    try {
+      page.env.bus.emit('pack:status', { name: 'interface', state: 'ready', detail: null });
+      const after = paintedBy(markOf(page.plate()).querySelector('canvas')!);
+      expect(after).toEqual(Array.from(packs.icons.get('rank')!.pixels, (v) => (v === 0 ? null : sheetColours(packs)[v]!)));
+      expect(after).not.toEqual(before);
+    } finally { useSheet(null); }
   });
 
   it('stands on the page from the start: the mark, the name and the rank, on the rank\'s colour with its ink', async () => {
@@ -437,23 +448,27 @@ describe('the objective chip', () => {
     }
   });
 
-  it('the top bar draws no title at any size, and each state says so to the layout check when one is drawn (LEGACY 79)', async () => {
-    expect([titleDrawn(0, 0), titleDrawn(1, 1)]).toEqual([null, null]);
-    expect([titleDrawn(184, 24), titleDrawn(1, 24)]).toEqual(['the top bar draws the title, 184 by 24 px', 'the top bar draws the title, 1 by 24 px']);
+  it('the top bar draws no title at any size, whatever is open, and the layout check is told in every case when one is drawn (LEGACY 79)', async () => {
     const page = await bootPage();
-    const hud = page.registry.screens().find((screen) => screen.id === 'hud')!;
+    const app = document.getElementById('app')!;
     // The heading is still the page's, for a reader.
     const title = document.querySelector('#app > h1')!;
     expect(title.textContent).toBe('Celestial Frontier');
     const drawn = (width: number, height: number): void => { Object.defineProperty(title, 'getBoundingClientRect', { configurable: true, value: () => ({ left: 12, top: 18, right: 12 + width, bottom: 18 + height, width, height }) }); };
-    for (const sizeClass of ['compact', 'medium', 'wide'] as const) {
-      const ctx = { bus: page.env.bus, sizeClass: () => sizeClass, inputMode: () => 'touch' as const };
-      for (const state of hud.fixtures) {
-        drawn(1, 1);
-        expect([sizeClass, state.id, state.arranged?.(document.querySelector<HTMLElement>('.stage')!, ctx)]).toEqual([sizeClass, state.id, null]);
-        drawn(184, 24);
-        expect([sizeClass, state.id, state.arranged?.(document.querySelector<HTMLElement>('.stage')!, ctx)]).toEqual([sizeClass, state.id, 'the top bar draws the title, 184 by 24 px']);
-      }
+    const told = (): Array<string | null> => {
+      const sizes = ['compact', 'medium', 'wide'].map((sizeClass) => chromeArrangement(app, sizeClass).find(([part]) => part === 'bar')?.[1] ?? null);
+      return [titleDrawn(app), ...sizes];
+    };
+    for (const open of [false, true]) {
+      // With the map alone, and with a panel open over it: the rule is the chrome's, not one state's.
+      if (open) document.querySelector<HTMLElement>('.dock [data-screen="settings"]')!.click();
+      expect(page.panels.openId()).toBe(open ? 'settings' : null);
+      drawn(1, 1);
+      expect(told()).toEqual([null, null, null, null]);
+      drawn(184, 24);
+      expect(told()).toEqual(Array.from({ length: 4 }, () => 'the top bar draws the title, 184 by 24 px'));
+      drawn(1, 24);
+      expect(told()[0]).toBe('the top bar draws the title, 1 by 24 px');
     }
     // The plate begins the bar: nothing moves it to the right of a title.
     expect(document.querySelector<HTMLElement>('.hud-plate')!.style.left).toBe('');

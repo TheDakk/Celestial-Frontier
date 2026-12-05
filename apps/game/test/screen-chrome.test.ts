@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createBus } from '../src/bus';
 import type { GameEvents } from '../src/events';
 import { createScreenRegistry, type ScreenContext, type ScreenDef } from '../src/screens/registry';
-import { dockArrangement, mapBesideSheet, mountChrome } from '../src/screens/chrome';
+import { chromeArrangement, dockArrangement, mapBesideSheet, mountChrome } from '../src/screens/chrome';
 import { createPanelManager } from '../src/ui';
 import { pretendLayout } from './shell-support';
 import { recordCanvasPainting } from './support/fake-canvas';
@@ -33,12 +33,14 @@ describe('the shell chrome', () => {
       Object.defineProperty(el, 'getBoundingClientRect', { configurable: true, value: () => ({ left, top, width, height, right: left + width, bottom: top + height }) });
     };
     /** Lays the tiles out: `rows` is how many stand on the first row; `beside` puts each icon beside its name. */
-    const lay = (rows: number, beside = false): void => {
+    const lay = (rows: number, beside = false, count: 'beside' | 'under' | 'before' = 'beside'): void => {
       tiles.forEach((tile, i) => {
         const [x, y] = i < rows ? [4 + i * 96, 780] : [4 + (i - rows) * 96, 836];
         rect(tile, x, y, 92, 52);
         rect(tile.querySelector('.icon')!, beside ? x + 6 : x + 38, beside ? y + 18 : y + 6, 16, 16);
         rect(tile.querySelector('.dock-label')!, beside ? x + 26 : x + 10, beside ? y + 18 : y + 26, 60, 16);
+        const counted = tile.querySelector('.dock-count');
+        if (counted !== null) rect(counted, count === 'before' ? x + 14 : count === 'under' ? x + 36 : x + 58, count === 'under' ? y + 44 : y + 5, 20, 18);
       });
     };
     const root = document.getElementById('app')!;
@@ -52,6 +54,16 @@ describe('the shell chrome', () => {
     // One row, but the icon beside the name.
     lay(4, true);
     expect(dockArrangement(root, 'compact')).toBe('the dock\'s entry 1 does not stand its icon above its name');
+    // The tiles right, but a count on a third line under the name, or before the icon.
+    lay(4, false, 'under');
+    expect(dockArrangement(root, 'compact')).toBe('the dock\'s entry 1 does not stand its count beside its icon');
+    lay(4, false, 'before');
+    expect(dockArrangement(root, 'compact')).toBe('the dock\'s entry 1 does not stand its count beside its icon');
+    // The layout check asks the chrome's rules together, each named by its part.
+    expect(chromeArrangement(root, 'compact')).toEqual([['dock', 'the dock\'s entry 1 does not stand its count beside its icon']]);
+    lay(4);
+    expect(chromeArrangement(root, 'compact')).toEqual([]);
+    lay(4, true);
     // The rule is the compact view's: a medium dock is a row of icons beside names, a wide one a column.
     expect([dockArrangement(root, 'medium'), dockArrangement(root, 'wide')]).toEqual([null, null]);
     panels.dispose();
@@ -77,6 +89,7 @@ describe('the shell chrome', () => {
     document.querySelector<HTMLElement>('.dock [data-screen="settings"]')!.click();
     expect(panels.openId()).toBe('settings');
     expect(mapBesideSheet(root, 'medium')).toBe('the map runs 400 px under the open sheet: its middle is at 384, the sheet begins at 368');
+    expect(chromeArrangement(root, 'medium')).toEqual([['map', 'the map runs 400 px under the open sheet: its middle is at 384, the sheet begins at 368']]);
     // The map in the 368 px the sheet leaves: its middle is in sight.
     rect(area, 0, 368);
     expect(mapBesideSheet(root, 'medium')).toBeNull();

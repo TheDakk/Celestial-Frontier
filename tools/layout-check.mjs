@@ -2,13 +2,13 @@
 // browser already installed here (headless), and lays out every screen state at six sizes, under touch and mouse, at
 // the smallest and largest text size, in English and the pseudo-locale. It fails on clipped text, overlapping
 // controls, a control under 44 px under touch, text with no solid surface under it, anything off the screen, a dock
-// of a phone that is not one row of tiles,
-// words of the map wider than the view, and a scroll area with content below its foot that does not show it. Every
-// scroll area is checked as it opens and again scrolled to its middle and to its foot.
+// of a phone that is not one row of tiles, words of the map wider than the view, and a scroll area with content below
+// its foot that does not show it. Every scroll area is checked as it opens and again scrolled to its middle and to
+// its foot.
 // Usage: node tools/layout-check.mjs [--selftest] [--plant <fault>]
 //   --selftest       only prove the check: each planted fault must be reported as itself and as nothing else
 //   --plant <fault>  plant a fault (clipped, overlap, small, see-through, wide-caption, no-scroll-cue, faint-scroll-cue,
-//                    covered-row) in every case of the run
+//                    covered-row, dock-beside) in every case of the run
 // The browser is CF_BROWSER, else the first of the usual Edge, Chrome and Chromium places.
 // Exit 0: no problem. Exit 1: problems, each printed with its case. Exit 2: no browser, or the run could not start.
 // It uses no network beyond 127.0.0.1, downloads nothing, and is not part of `npm run gate`.
@@ -37,7 +37,7 @@ const SIZES = [[360, 640], [390, 844], [844, 390], [768, 1024], [1280, 800], [19
 const NARROWEST = [340, 640];
 const narrowestState = (fixture) => fixture === 'map' || fixture.startsWith('hud-') || fixture === 'atlas-three' || fixture === 'compendium-nineteen';
 /** Each planted fault and the kind of problem it must be reported as (FAULT_KINDS in layoutcheck/faults.ts). */
-const FAULTS = { clipped: 'clipped-text', overlap: 'overlap', small: 'small-target', 'see-through': 'see-through', 'wide-caption': 'wide-caption', 'no-scroll-cue': 'scroll-cue', 'faint-scroll-cue': 'scroll-cue', 'covered-row': 'overlap' };
+const FAULTS = { clipped: 'clipped-text', overlap: 'overlap', small: 'small-target', 'see-through': 'see-through', 'wide-caption': 'wide-caption', 'no-scroll-cue': 'scroll-cue', 'faint-scroll-cue': 'scroll-cue', 'covered-row': 'overlap', 'dock-beside': 'arrangement' };
 const HELD_SAVES = ['newer', 'unavailable'];
 const CASE_TIMEOUT_MS = 20_000;
 const WORKERS = 6;
@@ -171,7 +171,7 @@ try {
   proved.slice(1).forEach((result, i) => {
     const fault = proofs[i + 1].query.fault;
     const added = result.problems.filter((problem) => !unplanted.has(lineOf(problem)));
-    const named = added.filter((problem) => problem.kind === FAULTS[fault] && problem.ids.some((id) => id.includes(`[data-fault="${fault}"]`) || id.includes('a planted caption')));
+    const named = added.filter((problem) => problem.kind === FAULTS[fault] && problem.ids.some((id) => id.includes(`[data-fault="${fault}"]`) || id.includes('a planted caption') || (problem.kind === 'arrangement' && id === 'dock')));
     const others = added.filter((problem) => !named.includes(problem));
     if (named.length === 0) failures.push(`the planted fault "${fault}" was not reported as ${FAULTS[fault]} (reported: ${added.map(lineOf).join('; ') || 'nothing'})`);
     else console.log(`selftest: planted "${fault}" is reported — ${lineOf(named[0])}`);

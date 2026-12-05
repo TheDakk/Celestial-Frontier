@@ -1,15 +1,16 @@
 /* Faults planted on a screen so the layout check can be seen to catch each one. Never part of the game. */
 import { mountScrollCue } from '../ui';
 
-export const FAULTS = ['clipped', 'overlap', 'small', 'see-through', 'wide-caption', 'no-scroll-cue', 'faint-scroll-cue', 'covered-row'] as const;
+export const FAULTS = ['clipped', 'overlap', 'small', 'see-through', 'wide-caption', 'no-scroll-cue', 'faint-scroll-cue', 'covered-row', 'dock-beside'] as const;
 export type Fault = typeof FAULTS[number];
 /** The kind of problem each planted fault must be reported as. */
-export const FAULT_KINDS = Object.freeze({ clipped: 'clipped-text', overlap: 'overlap', small: 'small-target', 'see-through': 'see-through', 'wide-caption': 'wide-caption', 'no-scroll-cue': 'scroll-cue', 'faint-scroll-cue': 'scroll-cue', 'covered-row': 'overlap' } as const);
+export const FAULT_KINDS = Object.freeze({ clipped: 'clipped-text', overlap: 'overlap', small: 'small-target', 'see-through': 'see-through', 'wide-caption': 'wide-caption', 'no-scroll-cue': 'scroll-cue', 'faint-scroll-cue': 'scroll-cue', 'covered-row': 'overlap', 'dock-beside': 'arrangement' } as const);
 
 /** Plants one fault in the app drawn in `host`: a label cut off by its box, two buttons sharing 10 pixels, a 30 pixel
  *  button, a sheet the map shows through, words of the map wider than the view, a list that scrolls and does not
- *  show it, one whose cue has no line along its foot, or one whose floating control comes to lie over a row only once
- *  it is scrolled. */
+ *  show it, one whose cue has no line along its foot, one whose floating control comes to lie over a row only once
+ *  it is scrolled, or a phone's dock with each name beside its icon (a fault of the chrome's own arrangement, which
+ *  every case is asked for). */
 export function plantFault(fault: Fault, host: HTMLElement): void {
   const doc = host.ownerDocument;
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text: string, style: Partial<CSSStyleDeclaration>): HTMLElementTagNameMap[K] => {
@@ -19,6 +20,10 @@ export function plantFault(fault: Fault, host: HTMLElement): void {
     Object.assign(el.style, style);
     return el;
   };
+  if (fault === 'dock-beside') {
+    for (const label of host.querySelectorAll<HTMLElement>('.dock .dock-label')) Object.assign(label.style, { gridRow: '1', gridColumn: 'auto' });
+    return;
+  }
   if (fault === 'wide-caption') {
     const view = doc.defaultView!;
     host.querySelector('.map-captions')!.append(Object.assign(make('canvas', '', { left: '-30px', top: '240px', width: `${view.innerWidth + 60}px`, height: '16px' }),

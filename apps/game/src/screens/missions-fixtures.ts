@@ -82,11 +82,26 @@ export function badgeAlone(line: Rect | undefined, where: Rect | undefined, badg
   return under && where.width + badge.width + 8 <= line.width ? `a mission's badge stands alone on the line under its row, ${Math.round(badge.top - where.top)} px below the row's last name` : null;
 }
 
-/** The same, of every mission row drawn under `root`: on the Missions board and on a companion's page of the Compendium. */
+/** How many lines the words of `el` stand on. */
+function linesOf(el: Element): number {
+  const range = el.ownerDocument.createRange();
+  range.selectNodeContents(el);
+  // Where the page cannot say where its words stand, nothing is judged.
+  return new Set([...(range.getClientRects?.() ?? [])].filter((box) => box.width > 0).map((box) => Math.round(box.top))).size;
+}
+/** What is wrong when a row's last name and its badge share a line that cannot hold them, each broken into a column of
+ *  its own, in words, or null: side by side, each is on one line; where they need more, the badge goes under the name. */
+export function tailSqueezed(beside: boolean, nameLines: number, badgeLines: number): string | null {
+  return beside && (nameLines > 1 || badgeLines > 1) ? `a mission's last name and its badge are squeezed side by side, on ${nameLines} and ${badgeLines} lines` : null;
+}
+/** Both, of every mission row drawn under `root`: on the Missions board and on a companion's page of the Compendium. */
 export function badgesAlone(root: ParentNode): string | null {
   for (const line of root.querySelectorAll('.mission-line')) {
-    const alone = badgeAlone(line.getBoundingClientRect(), line.querySelector('.mission-where')?.getBoundingClientRect(), line.querySelector('.mission-badge')?.getBoundingClientRect());
-    if (alone !== null) return alone;
+    const [where, badge] = [line.querySelector('.mission-where'), line.querySelector('.mission-badge')];
+    const [name, mark] = [where?.getBoundingClientRect(), badge?.getBoundingClientRect()];
+    const wrong = badgeAlone(line.getBoundingClientRect(), name, mark)
+      ?? (where === null || badge === null ? null : tailSqueezed(mark!.left >= name!.right - 1 && mark!.top < name!.bottom - 1, linesOf(where), linesOf(badge)));
+    if (wrong !== null) return wrong;
   }
   return null;
 }

@@ -9,7 +9,7 @@ import { worldDescriptorAt } from '../src/world';
 import { EARTH } from './capture-support';
 import { bondWith, earthId, heldPage, worldDeposits } from './care-support';
 import { SOL, solWorld } from './landing-support';
-import { badgeAlone, missionsArrangement } from '../src/screens/missions-fixtures';
+import { badgeAlone, missionsArrangement, tailSqueezed } from '../src/screens/missions-fixtures';
 import { MINUTE, missionsPage, type MissionsPage } from './screen-missions-support';
 import { pretendLayout, settled } from './shell-support';
 import { recordCanvasPainting } from './support/fake-canvas';
@@ -81,6 +81,16 @@ describe('a mission\'s badge and its row', () => {
     expect(missionsArrangement(page.body() as HTMLElement, 'compact')).toBeNull();
     box(second.querySelector('.mission-badge')!, rect(16, 230, 180));
     expect(missionsArrangement(page.body() as HTMLElement, 'compact')).toBe('a mission\'s badge stands alone on the line under its row, 30 px below the row\'s last name');
+    // The name and the badge kept side by side on a line too short for them, each broken into a column of its own.
+    expect([tailSqueezed(true, 1, 1), tailSqueezed(false, 3, 2), tailSqueezed(true, 2, 1), tailSqueezed(true, 1, 2)])
+      .toEqual([null, null, 'a mission\'s last name and its badge are squeezed side by side, on 2 and 1 lines', 'a mission\'s last name and its badge are squeezed side by side, on 1 and 2 lines']);
+    box(second.querySelector('.mission-where')!, rect(16, 200, 80, 60));
+    box(second.querySelector('.mission-badge')!, rect(100, 200, 180, 40));
+    const words = (lines: number) => () => ({ selectNodeContents() {}, getClientRects: () => Array.from({ length: lines }, (_, i) => rect(16, 200 + 20 * i, 80)) }) as unknown as Range;
+    vi.spyOn(document, 'createRange').mockImplementation(words(1));
+    expect(missionsArrangement(page.body() as HTMLElement, 'compact')).toBeNull();
+    vi.spyOn(document, 'createRange').mockImplementation(words(3));
+    expect(missionsArrangement(page.body() as HTMLElement, 'compact')).toBe('a mission\'s last name and its badge are squeezed side by side, on 3 and 3 lines');
   });
 });
 

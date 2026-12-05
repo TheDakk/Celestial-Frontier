@@ -29,8 +29,20 @@ export function dockArrangement(root: ParentNode, sizeClass: string): string | n
     const mark = tile.querySelector('.icon')?.getBoundingClientRect();
     const name = tile.querySelector('.dock-label')?.getBoundingClientRect();
     if (mark === undefined || name === undefined || mark.bottom > name.top + 1) return `the dock's entry ${i + 1} does not stand its icon above its name`;
+    // A count stands beside the icon, on the icon's line: never under the name or on a line of its own.
+    const count = tile.querySelector('.dock-count')?.getBoundingClientRect();
+    if (count !== undefined && (count.left < mark.right - 1 || count.top + count.height / 2 < mark.top || count.top + count.height / 2 > mark.bottom || count.bottom > name.top + 1)) {
+      return `the dock's entry ${i + 1} does not stand its count beside its icon`;
+    }
   }
   return null;
+}
+
+/** For the layout check: what is wrong when the page draws the game's title, in words, or null. The legacy bar draws
+ *  none at any size (LEGACY 79), whatever is open; the heading is kept for a reader, cut to a point. */
+export function titleDrawn(root: ParentNode): string | null {
+  const title = root.querySelector(':scope > h1')?.getBoundingClientRect();
+  return title !== undefined && (title.width > 1 || title.height > 1) ? `the top bar draws the title, ${Math.round(title.width)} by ${Math.round(title.height)} px` : null;
 }
 
 /** For the layout check: what is wrong with the map beside an open sheet on this view, in words, or null. On a medium
@@ -42,6 +54,13 @@ export function mapBesideSheet(root: ParentNode, sizeClass: string): string | nu
   const map = root.querySelector('.stage .map-area')?.getBoundingClientRect();
   if (sheet === undefined || map === undefined || sheet.width === 0) return null;
   return map.right > sheet.left + 1 ? `the map runs ${Math.round(map.right - sheet.left)} px under the open sheet: its middle is at ${Math.round(map.left + map.width / 2)}, the sheet begins at ${Math.round(sheet.left)}` : null;
+}
+
+/** For the layout check: everything wrong with the chrome about a state, whatever the state: each with the part it
+ *  is about. The page of the layout check asks this in every case. */
+export function chromeArrangement(root: ParentNode, sizeClass: string): Array<readonly [part: string, wrong: string]> {
+  return ([['bar', titleDrawn(root)], ['dock', dockArrangement(root, sizeClass)], ['map', mapBesideSheet(root, sizeClass)]] as const)
+    .flatMap(([part, wrong]) => (wrong === null ? [] : [[part, wrong] as const]));
 }
 
 export function mountChrome(root: HTMLElement, deps: {

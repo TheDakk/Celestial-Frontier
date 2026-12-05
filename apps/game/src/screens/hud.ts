@@ -82,12 +82,6 @@ export function plateCutEarly(plateWidth: number, wordsWidth: number, room: numb
   const most = Math.min(plateMost(viewWidth), room);
   return wordsWidth > plateWidth + 1 && plateWidth < most - 2 ? `the plate is cut at ${Math.round(plateWidth)} px where a view of ${Math.round(viewWidth)} gives it ${Math.round(most)}` : null;
 }
-/** What is wrong when the bar draws the game's title, in words: the legacy bar draws none at any size (79). The
- *  heading is kept for a reader, cut to a point. */
-export function titleDrawn(titleWidth: number, titleHeight: number): string | null {
-  return titleWidth > 1 || titleHeight > 1 ? `the top bar draws the title, ${Math.round(titleWidth)} by ${Math.round(titleHeight)} px` : null;
-}
-
 export function hudScreen(ports: HudPorts): ScreenDef {
   /** Draws the mounted plate and chip again: a fixture's way in. */
   let refresh: (() => void) | null = null;
@@ -102,13 +96,12 @@ export function hudScreen(ports: HudPorts): ScreenDef {
     },
     arranged(root) {
       const doc = root.ownerDocument;
-      const title = doc.querySelector('#app > h1')?.getBoundingClientRect();
       const plate = doc.querySelector<HTMLElement>('.hud .nameplate');
       const width = plate?.getBoundingClientRect().width ?? 0;
       const view = doc.defaultView!;
       // The bar's own room for it, measured to the search field (`place`); not a number where nothing ends the plate.
       const room = parseFloat(plate?.parentElement?.style.maxWidth ?? '');
-      return titleDrawn(title?.width ?? 0, title?.height ?? 0) ?? plateTooWide(width, view.innerWidth)
+      return plateTooWide(width, view.innerWidth)
         ?? plateCutEarly(width, width + (plate?.scrollWidth ?? 0) - (plate?.clientWidth ?? 0), Number.isFinite(room) ? room : Infinity, view.innerWidth);
     },
   });
