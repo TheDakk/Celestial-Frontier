@@ -71,10 +71,13 @@ describe('the map screen\'s picture and words', () => {
     const { sized: _sized, ...unsized } = frame(near);
     expect(colours(unsized)).not.toEqual(colours(frame(near)));
     // Each word stands where the placement puts it, in the picture's own pixels: here 2 screen pixels each.
-    const placed = placedLabels({ ...frame(near), placement: { keepOut: [], tails: true, stand: true, apart: true } }, currentRegionOf(0).name, sheet.font, sheet);
+    const placed = placedLabels({ ...frame(near), placement: { keepOut: [], tails: true, stand: true, apart: true, bodies: true } }, currentRegionOf(0).name, sheet.font, sheet);
     expect(placed.length).toBeGreaterThan(0);
-    // The comet's name stands on its foot above the comet, as the game anchors it.
-    expect(placed.filter((words) => words.text.startsWith('Comet ')).map((words) => words.side)).toEqual(['above']);
+    // The game anchors the comet's name on its foot above the comet. Where a new game starts the comet is at the Sun's
+    // rim and that place lies on the Sun: the name stands beside the comet, off the Sun.
+    expect(placed.filter((words) => words.text.startsWith('Comet ')).map((words) => words.side)).toEqual(['right']);
+    const { bodies: _bodies, ...unasked } = { keepOut: [], tails: true, stand: true, apart: true, bodies: true };
+    expect(placedLabels({ ...frame(near), placement: unasked }, currentRegionOf(0).name, sheet.font, sheet).filter((words) => words.text.startsWith('Comet ')).map((words) => words.side)).toEqual(['above']);
     expect(placed.map((words) => words.text)).toEqual(expect.arrayContaining(visibleBodies(page.nav.nav, near, { w: 800, h: 600 }, 0).filter((body) => body.kind === 'planet').map((body) => body.label)));
     for (const words of placed) {
       const drawn = label(words.text)!;

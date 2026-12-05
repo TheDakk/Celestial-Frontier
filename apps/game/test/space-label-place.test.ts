@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { measureText, parseInterfaceSheet } from '@cf/art-interface';
 import { testInterfaceSheetText } from '@cf/art-testparts';
-import { overlaps, placeLabels, reaches, wrapWords, type Box, type LabelSpec, type PlacedLabel, type Surroundings } from '../src/space/label-place';
+import { BESIDE_GAP, overlaps, placeLabels, reaches, wrapWords, type Box, type LabelSpec, type PlacedLabel, type Surroundings } from '../src/space/label-place';
 import { artGrid, artScale } from '../src/space/project';
 
 const font = parseInterfaceSheet(testInterfaceSheetText()).font;
@@ -125,6 +125,39 @@ describe('where the words of a map stand', () => {
     expect(sideOf(placeLabels([spec({})], { ...NONE, discs: ringOf }), 'a')).toBe('below');
     // Its own body, a disc as wide as the offset, is never in its way.
     expect(sideOf(placeLabels([spec({})], { ...NONE, discs: [{ x: 150, y: 100, r: 10 }] }), 'a')).toBe('below');
+  });
+
+  it('among solid bodies words never lie on one: not their own, not another, not the star; beside their body they keep a gap off it', () => {
+    const star = { x: 150, y: 80, r: 14 };
+    const own = { x: 150, y: 100, r: 3 };
+    const on = (placed: readonly PlacedLabel[], discs: readonly { x: number; y: number; r: number }[]): boolean => placed.some((label) => discs.some((disc) => reaches(label, disc)));
+    // A small world close under its star: the game's own place under it is free, and stands.
+    expect(placeLabels([spec({ clear: 3 })], { ...NONE, solid: [star, own] })).toEqual([{ text: 'a', side: 'below', x: 130, y: 103, w: 40, h: 12 }]);
+    // Other words under it and a line to its right: the words stand to its left, four pixels off its edge. Without solid
+    // bodies they stand against it, as before.
+    const under = spec({ text: 'under', rank: 0, clear: 3, w: 6 });
+    const line = Array.from({ length: 12 }, (_, i) => ({ x: 156 + i, y: 96 + i, r: 1 }));
+    expect(BESIDE_GAP).toBe(4);
+    expect(placeLabels([under, spec({ clear: 3 })], { ...NONE, discs: line, solid: [star, own] })[1]).toEqual({ text: 'a', side: 'left', x: 150 - 3 - 4 - 40, y: 94, w: 40, h: 12 });
+    expect(placeLabels([under, spec({ clear: 3 })], { ...NONE, discs: [star, ...line] })[1]).toEqual({ text: 'a', side: 'left', x: 150 - 3 - 40, y: 94, w: 40, h: 12 });
+    // Every side at the game's own offset on a body: without solid bodies the game's own side stands, on one of them.
+    const ringOf = [{ x: 150, y: 116, r: 8 }, { x: 150, y: 84, r: 8 }, { x: 180, y: 100, r: 8 }, { x: 120, y: 100, r: 8 }];
+    expect(on(placeLabels([spec({})], { ...NONE, discs: ringOf }), ringOf)).toBe(true);
+    // With them the words stand farther out, on the side that needs the least of it, and on none of them.
+    const out = placeLabels([spec({})], { ...NONE, discs: ringOf, solid: ringOf });
+    expect(out).toEqual([{ text: 'a', side: 'below', x: 130, y: 124, w: 40, h: 12 }]);
+    expect(on(out, ringOf)).toBe(false);
+    // A comet's head on the rim of its star, its tail running out under it: the name is not left on the star, nor
+    // carried right over it to the far side; it stands by the head, across the tail.
+    const head = spec({ text: 'Comet', x: 160, y: 90, clear: 2, side: 'above', rank: 3, size: 0 });
+    const tail = Array.from({ length: 30 }, (_, i) => ({ x: 160 + i, y: 90 + i, r: 1 }));
+    expect(on(placeLabels([head], { ...NONE, discs: [star, ...tail] }), [star])).toBe(true);
+    const comet = placeLabels([head], { ...NONE, discs: tail, solid: [star] });
+    // At the game's own offset, across the tail: a line is crossed before the words are moved farther out.
+    expect(comet).toEqual([{ text: 'Comet', side: 'right', x: 160 + 2 + 4, y: 84, w: 40, h: 12 }]);
+    expect([on(comet, [star]), on(comet, tail)]).toEqual([false, true]);
+    // Words that can stand nowhere off the bodies are left out.
+    expect(placeLabels([spec({})], { ...NONE, solid: [{ x: 150, y: 100, r: 400 }] })).toEqual([]);
   });
 
   it('words by a body in the view are slid sideways to stay in the view; those of a body outside it are not', () => {

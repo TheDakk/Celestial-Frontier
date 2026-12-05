@@ -5,11 +5,14 @@ import { galaxyName } from '@cf/domain-naming';
 import { HOME_POS, SOL_POS } from '@cf/domain-worldconfig';
 import { NAV_HOME, systemScene, universeGalaxies } from '@cf/scene';
 import type { GalaxyNode } from '@cf/scene';
+import { descentCamera, minSideOf } from '../src/space/camera';
+import { place } from '../src/space/draw';
+import { BESIDE_GAP, reaches } from '../src/space/label-place';
 import { NAME_GATE, mapLabels, placedLabels } from '../src/space/labels';
 import { cometsDrawn } from '../src/space/passes-system';
-import { artCamera, artGrid, artScale } from '../src/space/project';
+import { artCamera, artGrid, artScale, primaryWidth } from '../src/space/project';
 import type { MapFrame } from '../src/space/project';
-import { cosSin } from '../src/space/model';
+import { cosSin, visibleBodies } from '../src/space/model';
 import { SOL, VISITED, WORMHOLE_GALAXY, galaxyNav, systemNav } from './space-support';
 
 const VIEW = { w: 1280, h: 720 };
@@ -182,6 +185,76 @@ describe('the words of a system keep off a comet\'s tail', () => {
 
   it('a frame that does not ask for it letters the words as before', () => {
     for (const at of VIEWS) expect(ORBIT.flatMap((time) => crossed(at, time, false)).length).toBeGreaterThan(20);
+  });
+});
+
+describe('the words of Sol never lie on the Sun or on a world', () => {
+  const sheet = parseInterfaceSheet(testInterfaceSheetText());
+  const scene = systemScene(SOL.seed);
+  /** The map of Sol as each view shows it: where a new game seats it (`from`), in the room the view leaves the map
+   *  (`view`), and nearer by `k`, where the comet is named. A map narrowed by a card or a sheet keeps its zoom. */
+  const MAPS = [
+    { name: 'a phone', view: { w: 390, h: 844 }, dpr: 3 }, { name: 'the narrowest phone', view: { w: 340, h: 640 }, dpr: 1 },
+    { name: 'a tablet', view: { w: 768, h: 1024 }, dpr: 2 }, { name: 'a tablet on its side', view: { w: 844, h: 390 }, dpr: 1 },
+    { name: 'a desktop', view: { w: 1280, h: 800 }, dpr: 1 }, { name: 'a large desktop', view: { w: 1920, h: 1080 }, dpr: 1 },
+    { name: 'a desktop beside the card and the Atlas', view: { w: 460, h: 800 }, dpr: 1, from: { w: 1280, h: 800 } },
+    { name: 'a tablet beside a sheet', view: { w: 368, h: 1024 }, dpr: 1, from: { w: 768, h: 1024 } },
+  ].flatMap((map) => [1, 1.6].map((k) => ({ ...map, k, name: `${map.name}${k === 1 ? '' : ', nearer'}` })));
+  // Three minutes of the map, a quarter second at a time: the inner worlds pass the Sun and each other, the comet rounds it.
+  const MOMENTS = Array.from({ length: 720 }, (_, i) => i * 0.25);
+
+  /** What the map of Sol letters at a moment, and what of it lies where it must not. */
+  function lettered(map: (typeof MAPS)[number], time: number, bodies: boolean) {
+    const seated = descentCamera('system', minSideOf(map.from ?? map.view)).to;
+    const cam = { ...seated, z: seated.z * map.k };
+    const sol = frame({ nav: systemNav(), cam, view: map.view, dpr: map.dpr, time, placement: { keepOut: [{ x: 0, y: 0, w: map.view.w, h: 60 }], tails: true, stand: true, apart: true, ...(bodies ? { bodies } : {}) } });
+    const scale = artScale(map.view.w, map.view.h, map.dpr);
+    const grid = artGrid(map.view.w, map.view.h, map.dpr, scale);
+    const art = artCamera(cam, map.dpr, scale);
+    // The Sun and each world in view, as discs of the picture, by the sizes the game gives them.
+    const worlds = visibleBodies(sol.nav, cam, map.view, time).flatMap((body) => (body.kind === 'planet' ? [body] : []));
+    const discs = [{ name: 'the Sun', ...place(art, grid, 0, 0), r: Math.round((primaryWidth(scene) / 2) * art.z) },
+      ...worlds.map((world) => ({ name: world.ref.name, ...place(art, grid, world.wx, world.wy), r: Math.max(1, Math.round(6 * (typeof world.ref.P.sizeMul === 'number' && world.ref.P.sizeMul !== 0 ? world.ref.P.sizeMul : 1) * art.z)) }))];
+    const placed = placedLabels(sol, 'x', sheet.font, sheet);
+    return {
+      names: placed.map((words) => words.text),
+      worlds: worlds.map((world) => world.ref.name),
+      on: placed.flatMap((words) => discs.filter((disc) => reaches(words, disc)).map((disc) => `${words.text} on ${disc.name}`)),
+      // Words beside their own world, and how many pixels lie between them and its edge.
+      beside: placed.flatMap((words) => {
+        const own = discs.find((disc) => disc.name === words.text);
+        return own === undefined || (words.side !== 'left' && words.side !== 'right') ? [] : [words.side === 'left' ? own.x - own.r - (words.x + words.w) : words.x - (own.x + own.r)];
+      }),
+    };
+  }
+
+  it('through three minutes of Sol, on a phone, a tablet and a desktop, beside a card and beside a sheet: no words reach the Sun or a world, their own included, and every world in view is named', () => {
+    let besides = 0;
+    let comets = 0;
+    for (const map of MAPS) {
+      for (const time of MOMENTS) {
+        const now = lettered(map, time, true);
+        expect(now.on, `${map.name} at ${time}`).toEqual([]);
+        expect(now.names, `${map.name} at ${time}`).toEqual(expect.arrayContaining(now.worlds));
+        for (const gap of now.beside) { besides += 1; expect(gap, `${map.name} at ${time}`).toBeGreaterThanOrEqual(BESIDE_GAP); }
+        comets += now.names.filter((name) => name.startsWith('Comet ')).length;
+      }
+    }
+    // The cases met: names that stood beside their world, and the comet named as it rounds the Sun.
+    expect(besides).toBeGreaterThan(500);
+    expect(comets).toBeGreaterThan(3000);
+  });
+
+  it('a frame that does not ask for it letters Sol as before: there Mercury\'s name lies on the Sun and the comet\'s too, as the stills showed', () => {
+    const before = MAPS.flatMap((map) => MOMENTS.filter((_, i) => i % 4 === 0).flatMap((time) => lettered(map, time, false).on));
+    expect(before.filter((what) => what === 'Mercury on the Sun').length).toBeGreaterThan(100);
+    expect(before.filter((what) => /^Comet \S+ on the Sun$/.test(what)).length).toBeGreaterThan(100);
+    // And where the name falls to the side of its world it stands against it, with no gap.
+    const tablet = MAPS.find((map) => map.name === 'a tablet')!;
+    expect(Math.min(...MOMENTS.flatMap((time) => lettered(tablet, time, false).beside))).toBe(0);
+    // The comet is named as often with the rule as without it: no name is lost to it.
+    const named = (bodies: boolean): number => MAPS.flatMap((map) => MOMENTS.filter((_, i) => i % 4 === 0).flatMap((time) => lettered(map, time, bodies).names)).filter((name) => name.startsWith('Comet ')).length;
+    expect(named(true)).toBeGreaterThanOrEqual(named(false));
   });
 });
 

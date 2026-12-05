@@ -119,8 +119,9 @@ export interface Lettered extends PlacedLabel { lines: string[] }
  * of its body at the game's own offset, or on the next free side when that would put it on other words, and never on
  * its body's disc or ring, the top bar or the dock; a label with no free side is left out. Words wider than the view
  * are wrapped. With the placement's `tails`, a side a comet's tail crosses is taken only when no other is free. The
- * With its `apart`, two names on one line keep a space between them, or one moves. The current game has no such
- * avoidance: its letters are smaller. With the `sheet` of a picture sized by the camera, a planet the sheet draws is
+ * With its `apart`, two names on one line keep a space between them, or one moves. With its `bodies`, the words of a
+ * system never lie on the star or on a world, their own included, and words beside their world keep a gap off it. The
+ * current game has no such avoidance: its letters are smaller. With the `sheet` of a picture sized by the camera, a planet the sheet draws is
  * kept off at the width it is drawn.
  */
 export function placedLabels(frame: MapFrame, charter: string, font: DisplayFont, sheet?: InterfaceSheet): Lettered[] {
@@ -154,5 +155,8 @@ export function placedLabels(frame: MapFrame, charter: string, font: DisplayFont
   });
   // Between two names on one line: a space of the font, with the gap the font sets either side of it.
   const apart = frame.placement?.apart === true ? { apart: measureText(font, ' ').w + 2 * font.gap } : {};
-  return placeLabels(specs, { view: grid, keepOut, discs, ...apart }).map((label) => ({ ...label, lines: lines.get(label.text)! }));
+  // The star and the worlds of a system, each however small it is drawn: no words lie on one of them.
+  const solid = frame.placement?.bodies === true && frame.nav.mode === 'system'
+    ? { solid: drawn.map((body) => ({ ...place(cam, grid, body.wx, body.wy), r: Math.max(1, Math.round(body.r * cam.z)) })) } : {};
+  return placeLabels(specs, { view: grid, keepOut, discs, ...apart, ...solid }).map((label) => ({ ...label, lines: lines.get(label.text)! }));
 }

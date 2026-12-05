@@ -132,7 +132,7 @@ describe('the map screen\'s bodies: where a press finds them, and how near it mu
     };
     const namePlaced = (name: string, time: number, orbit?: number): string[] => {
       const pixel = mapPicture(frame(time, orbit), sheet, { glyphs: [], icons: [], elements: [] }).scale;
-      const words = placedLabels({ ...frame(time, orbit), placement: { keepOut: [], tails: true, stand: true, apart: true } }, currentRegionOf(0).name, sheet.font, sheet)
+      const words = placedLabels({ ...frame(time, orbit), placement: { keepOut: [], tails: true, stand: true, apart: true, bodies: true } }, currentRegionOf(0).name, sheet.font, sheet)
         .find((label) => label.text === name)!;
       return [`${(words.x - 1) * pixel}px`, `${(words.y - 1) * pixel}px`];
     };

@@ -382,7 +382,7 @@ export function mapScreen(ports: MapPorts): ScreenDef {
           // smallest drawing is a mark of its own size.
           solid: true, marks: true,
           // Its words stand clear of each other, of their bodies and of what covers the map.
-          placement: { keepOut: covered(), tails: true, stand: true, apart: true },
+          placement: { keepOut: covered(), tails: true, stand: true, apart: true, bodies: true },
         };
         const picture = mapPicture(shown, sheet, gaps);
         showSpace(canvas, picture, sheet.palette.colours, ports.dpr());
