@@ -12,14 +12,20 @@
    device. No dot or checker mesh: every mark is a solid run.
 
    A picture's value is a place in its colour list. Whole-number arithmetic only. */
-import { FLORA_BASE, FLORA_SPAN, flattenScene, standPicture, type ComposedScene, type SceneKit, type SceneLight, type ScenePicture } from '@cf/art-scene';
+import { showColours } from '@cf/art-compose';
+import { FLORA_BASE, FLORA_SPAN, flattenScene, standPicture, type ComposedScene, type SceneKit, type SceneLight, type ScenePicture, type SceneRoute } from '@cf/art-scene';
 import type { WeatherToken } from '@cf/domain-landing';
 import { mulberry32 } from '@cf/domain-rand';
 import type { SettlementEra } from './landing-model';
 import { stoodColours, type StoodKind } from './stood-light';
 
-/** A picture in its own colours: each pixel is a place in `colours` (0xRRGGBB), and 0 is see-through. */
-export interface ColouredPicture { readonly w: number; readonly h: number; readonly pixels: ArrayLike<number>; readonly colours: readonly number[] }
+/** A creature's or a plant's picture: its pixel values, the colour of each value by day (`table`), and the rim it is
+ *  lit along when shown (the creature pictures' own three fields). */
+export interface ColouredPicture {
+  readonly buffer: { readonly w: number; readonly h: number; readonly pixels: Uint8Array };
+  readonly table: readonly number[];
+  readonly rim: { readonly colour: number; readonly percent: 0 | 50 | 75 };
+}
 /** A picture stood in the scene: its lowest drawn row on `ground`, its middle drawn column on `x`. */
 export interface Stood { readonly picture: ColouredPicture; readonly x: number; readonly ground: number; readonly mirrored: boolean; readonly kind: StoodKind }
 
@@ -159,9 +165,9 @@ function drawFalling(pixels: Uint16Array, w: number, h: number, token: WeatherTo
   }
 }
 
-const boxes = new WeakMap<ArrayLike<number>, { x0: number; x1: number; y1: number }>();
+const boxes = new WeakMap<Uint8Array, { x0: number; x1: number; y1: number }>();
 /** The drawn columns and the lowest drawn row of a picture. */
-function drawnBox(picture: ColouredPicture): { x0: number; x1: number; y1: number } {
+function drawnBox(picture: ColouredPicture['buffer']): { x0: number; x1: number; y1: number } {
   let box = boxes.get(picture.pixels);
   if (box !== undefined) return box;
   box = { x0: picture.w, x1: -1, y1: -1 };
@@ -182,32 +188,36 @@ export interface SceneFrame { readonly w: number; readonly h: number; readonly p
 /**
  * One frame of a scene. `swimmers` are drawn under the ground plane; `stood` (creatures, then plants, in the order
  * given) over it; `falling` is the weather falling, or null; then the kit's frame lies over them all. Every stood
- * picture's colours pass through `stoodColours`. `ms` moves what falls.
+ * picture's colours pass through `stoodColours` (the light of this kit, light and route), and its rim is added
+ * after, unlit. `ms` moves what falls.
  */
-export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: SceneLight, input: Readonly<{
+export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: SceneLight, route: SceneRoute, input: Readonly<{
   swimmers: readonly Stood[]; stood: readonly Stood[]; falling: WeatherToken | null; seed: number; ms: number;
 }>): SceneFrame {
   const { w, h } = layers;
   const pixels = Uint16Array.from(layers.behind);
   const colours = [...layers.colours];
-  const places = new Map<readonly number[], number>();
+  const places = new Map<number, number>();
   const stand = (one: Stood): void => {
-    let base = places.get(one.picture.colours);
-    if (base === undefined) {
-      base = colours.length;
-      places.set(one.picture.colours, base);
-      colours.push(...stoodColours(kit, light, one.picture.colours, one.kind));
-    }
-    const { x0, x1, y1 } = drawnBox(one.picture);
+    const picture = one.picture.buffer;
+    const shown = showColours(picture, stoodColours(kit, light, route, one.picture.table, one.kind), one.picture.rim);
+    const { x0, x1, y1 } = drawnBox(picture);
     if (x1 < 0) return;
     const middle = (x0 + x1) >> 1;
     for (let py = 0; py <= y1; py++) {
       const y = py + one.ground - y1;
       if (y < 0 || y >= h) continue;
       for (let px = x0; px <= x1; px++) {
-        const v = one.picture.pixels[py * one.picture.w + px] ?? 0;
         const x = one.x + (one.mirrored ? middle - px : px - middle);
-        if (v !== 0 && x >= 0 && x < w) pixels[y * w + x] = base + v;
+        if ((picture.pixels[py * picture.w + px] ?? 0) === 0 || x < 0 || x >= w) continue;
+        const colour = shown[py * picture.w + px]!;
+        let place = places.get(colour);
+        if (place === undefined) {
+          place = colours.length;
+          places.set(colour, place);
+          colours.push(colour);
+        }
+        pixels[y * w + x] = place;
       }
     }
   };

@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { composeScene, parseSceneKit } from '@cf/art-scene';
+import { composeScene, parseSceneKit, stoodColours as litColours } from '@cf/art-scene';
 import { testSceneKitText } from '@cf/art-testparts';
 import { WEATHER_EVENT_WORD, landingSceneRoute, seasonAt, timeOfDayAt, weatherNow, worldEnvironment } from '@cf/domain-landing';
 import recorded from '../../../fixtures/v1/recorded/landing-weather.json' with { type: 'json' };
 import {
-  createWeatherClock, landingCard, landingHeaderText, landingLight, landingScene, paintScene, readSceneKits, sceneLayers, type LandingInput,
+  createWeatherClock, landingCard, landingHeaderText, landingLight, landingScene, paintScene, readSceneKits, sceneLayers, stoodColours, type LandingInput,
 } from '../src/scenery';
 
 const EARTH = { seed: 133, type: 'terran' };
@@ -208,13 +208,13 @@ describe('the picture of a scene', () => {
   it('an aurora and a settlement are drawn into the planes, and only when asked', () => {
     const composed = scene('night');
     const kitValues = composed.colours.length;
-    const bare = paintScene(sceneLayers(composed, plain), kit, 'night', still);
+    const bare = paintScene(sceneLayers(composed, plain), kit, 'night', 'land', still);
     expect(bare.colours.slice(0, kitValues)).toEqual(composed.colours);
     expect(count(bare, kitValues, kitValues + 64)).toBe(0);
-    const lit = paintScene(sceneLayers(composed, { ...plain, aurora: true }), kit, 'night', still);
+    const lit = paintScene(sceneLayers(composed, { ...plain, aurora: true }), kit, 'night', 'land', still);
     expect(count(lit, kitValues, kitValues + 32)).toBeGreaterThan(400);
     expect(count(lit, kitValues + 32, kitValues + 64)).toBe(0);
-    const town = paintScene(sceneLayers(composed, { ...plain, era: 'town' }), kit, 'night', still);
+    const town = paintScene(sceneLayers(composed, { ...plain, era: 'town' }), kit, 'night', 'land', still);
     expect(count(town, kitValues + 32, kitValues + 64)).toBeGreaterThan(60);
     // The settlement stands on the kit's settlement place: its lowest row is the place's.
     const place = composed.slots.settlement[0]!;
@@ -225,24 +225,39 @@ describe('the picture of a scene', () => {
   it('a stood picture is drawn in its own colours, its feet on its place, and the kit\'s frame lies over it', () => {
     const composed = scene('day');
     const layers = sceneLayers(composed, { ...plain, light: 'day' });
-    const picture = { w: 3, h: 2, pixels: [1, 2, 0, 1, 1, 0], colours: [0, 0xff0000, 0x00ff00] };
-    const frame = paintScene(layers, kit, 'day', { ...still, stood: [{ picture, x: 100, ground: 40, mirrored: false, kind: 'animal' }] });
+    const rim = { colour: 0, percent: 0 } as const;
+    const picture = { buffer: { w: 3, h: 2, pixels: Uint8Array.from([1, 2, 0, 1, 1, 0]) }, table: [0, 0xff0000, 0x00ff00], rim };
+    const frame = paintScene(layers, kit, 'day', 'land', { ...still, stood: [{ picture, x: 100, ground: 40, mirrored: false, kind: 'animal' }] });
     const at = (x: number, y: number): number => frame.colours[frame.pixels[y * frame.w + x]!]!;
     // Its drawn columns are 0 and 1: the middle one, 0, stands on the place's column.
     expect([at(100, 40), at(101, 40), at(100, 39), at(101, 39)]).toEqual([0xff0000, 0xff0000, 0xff0000, 0x00ff00]);
-    const turned = paintScene(layers, kit, 'day', { ...still, stood: [{ picture, x: 100, ground: 40, mirrored: true, kind: 'animal' }] });
+    const turned = paintScene(layers, kit, 'day', 'land', { ...still, stood: [{ picture, x: 100, ground: 40, mirrored: true, kind: 'animal' }] });
     expect(turned.colours[turned.pixels[39 * turned.w + 99]!]).toBe(0x00ff00);
     // The kit's frame lies over a picture stood behind it: a block stood across the frame's edge shows only where the frame is not drawn.
     const edge = layers.frame.findIndex((v, i) => v !== 0 && layers.frame[i - layers.w] === 0 && i > layers.w * 8);
     const [ex, ey] = [edge % layers.w, Math.floor(edge / layers.w)];
-    const over = paintScene(layers, kit, 'day', { ...still, stood: [{ picture: { w: 1, h: 8, pixels: new Array<number>(8).fill(1), colours: [0, 0xff0000] }, x: ex, ground: ey + 3, mirrored: false, kind: 'plant' }] });
+    const over = paintScene(layers, kit, 'day', 'land', { ...still, stood: [{ picture: { buffer: { w: 1, h: 8, pixels: new Uint8Array(8).fill(1) }, table: [0, 0xff0000], rim }, x: ex, ground: ey + 3, mirrored: false, kind: 'plant' }] });
     expect(over.pixels[edge]).toBe(layers.frame[edge]);
     expect(over.colours[over.pixels[edge - layers.w]!]).toBe(0xff0000);
   });
 
+  it('a stood picture takes the scene\'s light through the one seam: by day its own colours, at night the composer\'s for its kind', () => {
+    const table = Array.from({ length: 29 }, (_, v) => (v === 0 ? 0 : 0x406080 + v));
+    const picture = { buffer: { w: 1, h: 1, pixels: Uint8Array.from([3]) }, table, rim: { colour: 0, percent: 0 } as const };
+    const shownAt = (light: 'day' | 'night', kind: 'animal' | 'plant'): number => {
+      const frame = paintScene(sceneLayers(scene(light), { ...plain, light }), kit, light, 'land', { ...still, stood: [{ picture, x: 50, ground: 30, mirrored: false, kind }] });
+      return frame.colours[frame.pixels[30 * frame.w + 50]!]!;
+    };
+    expect(shownAt('day', 'animal')).toBe(table[3]);
+    expect(shownAt('night', 'animal')).toBe(litColours(kit, 'night', table, 'animal', 'land')[3]);
+    expect(shownAt('night', 'plant')).toBe(litColours(kit, 'night', table, 'plant', 'land')[3]);
+    expect(shownAt('night', 'animal')).not.toBe(table[3]);
+    expect(stoodColours(null, 'night', 'land', table, 'animal')).toBe(table);
+  });
+
   it('what falls moves with the clock, is the same at the same millisecond, and is nothing under a clear sky', () => {
     const layers = sceneLayers(scene('day'), { ...plain, light: 'day' });
-    const fallen = (token: 'rain' | 'snow' | 'haze' | null, ms: number) => paintScene(layers, kit, 'day', { ...still, falling: token, ms });
+    const fallen = (token: 'rain' | 'snow' | 'haze' | null, ms: number) => paintScene(layers, kit, 'day', 'land', { ...still, falling: token, ms });
     const clear = fallen(null, 0);
     const differing = (a: { pixels: Uint16Array }, b: { pixels: Uint16Array }): number => a.pixels.reduce((n, v, i) => n + (v === b.pixels[i] ? 0 : 1), 0);
     expect(differing(fallen('rain', 500), clear)).toBeGreaterThan(200);

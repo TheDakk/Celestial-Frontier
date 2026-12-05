@@ -1,14 +1,15 @@
 /* THE SEAM for how a picture stood in a scene (a plant, an animal) takes the scene's light.
 
-   Today a stood picture is shown in its own colours in every light. The rule that darkens and tints it for dusk,
-   night and storm lives with the composer's colour code; when it lands, this one function calls it and nothing else
-   of the landing scene changes. Every stood picture of a landing passes through here, and nothing else colours one. */
-import type { SceneKit, SceneLight } from '@cf/art-scene';
+   The rule is the scene composer's (`@cf/art-scene`, `light.ts`): given the kit, the light and the route the scene
+   was composed with, a stood picture's own day colours and whether it is a plant or an animal, it gives the colours
+   to show. Every stood picture of a landing passes through this one function, and nothing else colours one. A scene
+   with no kit (a stand-in) has no light to give: the picture keeps its own colours. */
+import { stoodColours as lit, type SceneKit, type SceneLight, type SceneRoute } from '@cf/art-scene';
 
 export type StoodKind = 'plant' | 'animal';
 
-/** The colours a stood picture is shown in under this light of this kit: `table` is the picture's own colours
- *  (0xRRGGBB, index 0 see-through); the answer has a colour for each place of it. */
-export function stoodColours(_kit: SceneKit | null, _light: SceneLight, table: readonly number[], _kind: StoodKind): readonly number[] {
-  return table;
+/** The colours a stood picture is shown in under this light of this kit: `table` is the colour (0xRRGGBB) of each
+ *  pixel value of the picture by day; the answer is a table of the same places. */
+export function stoodColours(kit: SceneKit | null, light: SceneLight, route: SceneRoute, table: readonly number[], kind: StoodKind): readonly number[] {
+  return kit === null ? table : lit(kit, light, table, kind, route);
 }

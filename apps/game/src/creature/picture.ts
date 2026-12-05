@@ -15,6 +15,10 @@ export interface CreaturePicture {
   /** The same picture in its colours: the recipe's ramps on the catalogue's palette, tinted by the creature's theme
    *  and lit along its rim where the recipe asks for it. A marked tile is shown in two fixed colours. */
   readonly shown: ShownPicture;
+  /** The colour (0xRRGGBB) of each pixel value of `buffer`, before any rim: what a scene lights when the picture stands in it. */
+  readonly table: readonly number[];
+  /** The rim `shown` is lit along: the theme's colour and its strength, 0 for none. */
+  readonly rim: { readonly colour: number; readonly percent: 0 | 50 | 75 };
   readonly gaps: readonly string[];
 }
 export interface CreaturePictures {
@@ -57,14 +61,18 @@ function shownAs(buffer: PixelBuffer, colourOf: (i: number) => number): ShownPic
   }
   return { w: buffer.w, h: buffer.h, pixels, colours: Object.freeze(colours) };
 }
+type Colouring = Pick<CreaturePicture, 'shown' | 'table' | 'rim'>;
 /** A composed picture in its colours. */
-function shownComposed(buffer: PixelBuffer, recipe: Recipe, catalogue: Catalogue): ShownPicture {
+function shownComposed(buffer: PixelBuffer, recipe: Recipe, catalogue: Catalogue): Colouring {
   const theme = recipe.theme === null ? undefined : THEME_COLOURS[recipe.theme];
   const { table } = colourTable(catalogue.palette, { ...recipe.ramps, eyeHighlight: eyeHighlightOf(recipe, catalogue) }, theme);
-  const lit = showColours(buffer, table, { colour: theme ?? 0, percent: theme === undefined ? 0 : recipe.rim });
-  return shownAs(buffer, (i) => lit[i] ?? 0);
+  const rim = { colour: theme ?? 0, percent: theme === undefined ? 0 : recipe.rim } as const;
+  const lit = showColours(buffer, table, rim);
+  return { shown: shownAs(buffer, (i) => lit[i] ?? 0), table: Object.freeze(table), rim };
 }
-const shownMark = (buffer: PixelBuffer): ShownPicture => shownAs(buffer, (i) => (buffer.pixels[i] === PIXEL_GLOW ? MARK_COLOURS.inner : MARK_COLOURS.outer));
+const MARK_TABLE: readonly number[] = Object.freeze(Array.from({ length: PIXEL_OUTLINE + 1 }, (_, v) => (v === PIXEL_GLOW ? MARK_COLOURS.inner : v === PIXEL_OUTLINE ? MARK_COLOURS.outer : 0)));
+const shownMark = (buffer: PixelBuffer): Colouring =>
+  ({ shown: shownAs(buffer, (i) => MARK_TABLE[buffer.pixels[i] ?? 0] ?? 0), table: MARK_TABLE, rim: { colour: 0, percent: 0 } });
 
 /** A plain marked tile of the tier's size: a block of the outline value with a block of the glow value inside it. Not art: it says a picture is missing. */
 function markedTile(tier: SizeTier): PixelBuffer {
@@ -111,7 +119,7 @@ export function createCreaturePictures(
     }
     return picture;
   };
-  const made = (buffer: PixelBuffer, shown: ShownPicture, gaps: readonly string[]): CreaturePicture => ({ buffer, shown, gaps: Object.freeze([...gaps]) });
+  const made = (buffer: PixelBuffer, colouring: Colouring, gaps: readonly string[]): CreaturePicture => ({ buffer, ...colouring, gaps: Object.freeze([...gaps]) });
   const marked = (tier: SizeTier, gaps: readonly string[]): CreaturePicture => {
     const tile = markedTile(tier);
     return made(tile, shownMark(tile), gaps);
