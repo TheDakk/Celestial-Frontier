@@ -259,7 +259,7 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
     close() { panels.close(); },
     missions: (pageId) => missionsJoin.ofPage(pageId),
     // The Compendium closes as Missions opens; closed in its turn, Missions hands the focus to the Compendium's own button.
-    openMissions(creatureId) { missions.choose(creatureId); panels.open('missions', env.host.querySelector<HTMLElement>('.dock [data-screen="compendium"]')); },
+    openMissions(creatureId) { missions.choose(creatureId); panels.open('missions', env.host.querySelector<HTMLElement>('.dock [data-screen="compendium"]') ?? undefined); },
   }));
   // What a catch shows of the Compendium by itself: its dock button, lit for a moment.
   flashOnCatch({ bus, live: () => live, button: () => env.host.querySelector<HTMLElement>('.dock [data-screen="compendium"]'), later: (run, ms) => { view.setTimeout(run, ms); } });

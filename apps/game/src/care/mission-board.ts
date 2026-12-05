@@ -201,20 +201,33 @@ export function missionBoardV1(input: MissionBoardInput): MissionBoard | null {
   });
 }
 
-/** What a Compendium page shows of the missions: the creature the page is, and its mission while it is on one. */
+/** What a Compendium page shows of the missions: the companion its button chooses on the board, and the mission
+    of a creature of the page's species while one is away. */
 export interface MissionPageWay {
   readonly creatureId: string;
   readonly away: MissionAway | null;
 }
 /** The way to the missions from the Compendium page `pageId`, where the painted port gave one: it drew its board
-    on the page of every beast the expedition holds (its `main.ts`, 4195, 9794-9801; `companion-care-panel.ts`,
-    38-62), on no page of a plant, a fungus or a microbe, and on none while the board cannot be read. The creature
-    is the one a send from that page sends (`compendiumRow`). */
+    on the page of a species when the expedition holds ANY creature of that species and genome (its `main.ts`,
+    4195, 9794-9801; `companion-care-panel.ts`, 41), on no page of a plant, a fungus or a microbe, and on none
+    while the board cannot be read.
+
+    Not as the painted port, each a NAMED IMPROVEMENT that follows from the button choosing a companion (NI-1):
+    - the painted port chose none. Here, of the species' creatures the board can list, in the carrier's order (the
+      board's own), the first that is not away on a mission is chosen; when all are away, the first;
+    - a species whose every creature is an exhibit has no way: the board lists no exhibit, so there is none to
+      choose. The painted port drew its board there, on another companion.
+    The row is the mission of the first of the species' creatures that is on one. */
 export function missionPageWayV1(input: MissionBoardInput, pageId: string): MissionPageWay | null {
   const board = missionBoardV1(input);
   const owned = readArc4Ownership(input.extensions, SCENE_OWNERSHIP_ADDRESS_RESOLVER);
   if (board === null || owned.kind !== 'loaded') return null;
-  const creature = compendiumRow(owned.state, pageId)?.creature ?? null;
-  if (creature === null) return null;
-  return Object.freeze({ creatureId: creature.creatureId, away: board.active.find((mission) => mission.creatureId === creature.creatureId) ?? null });
+  const species = compendiumRow(owned.state, pageId)?.species ?? null;
+  if (species === null) return null;
+  const awayOf = (creatureId: string): MissionAway | null => board.active.find((mission) => mission.creatureId === creatureId) ?? null;
+  const mine = owned.state.creatures.filter((row) => row.speciesId === species.speciesId && row.genomeIdentity === species.genomeIdentity);
+  const listed = mine.filter((row) => board.companions.some((one) => one.creatureId === row.creatureId));
+  const chosen = listed.find((row) => awayOf(row.creatureId) === null) ?? listed[0];
+  if (chosen === undefined) return null;
+  return Object.freeze({ creatureId: chosen.creatureId, away: mine.map((row) => awayOf(row.creatureId)).find((mission) => mission !== null) ?? null });
 }

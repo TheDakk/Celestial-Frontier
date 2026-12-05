@@ -73,8 +73,9 @@ export function missionsScreen(ports: MissionsPorts): MissionsScreen {
 
   return {
     id: 'missions',
-    // The rest of what is chosen stays as it was left; a companion the board does not hold falls back to the first, as any choice does.
-    choose(creatureId) { pick = { ...pick, creatureId }; redrawShown(); },
+    // The rest of what is chosen stays as it was left; a companion the board does not hold falls back to the first, as any
+    // choice does. The board is not shown when this is called (one panel is open at a time): it is drawn as it opens.
+    choose(creatureId) { pick = { ...pick, creatureId }; },
     dock: { icon: 'missions', label: MISSION_WORDS.heading },
     fixtures: MISSIONS_FIXTURES.map(({ id, sample: state }) => ({
       id, setup() { sample = state; message = state.message ?? null; armed = state.armed ?? null; pick = MISSION_FIRST_PICK; },
