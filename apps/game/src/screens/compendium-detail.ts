@@ -27,7 +27,7 @@ import { MISSION_WORDS, type MissionAway } from '../care';
 import { COMPENDIUM_WORDS, CONDITION_HUES, cardOrigin, fieldNotes, fieldNotesDigest, statBars, type CompendiumPage, type CreatureProgression, type StatBar } from '../compendium';
 import { icon } from '../ui';
 import { el } from './dom';
-import { badgePieces, rowPieces, type Piece } from './missions-words';
+import { badgePieces, rowPieces, rowTail, type Piece } from './missions-words';
 
 /** The bit of the save's folds the Field notes keep (LEGACY 15171). */
 export const FIELD_NOTES_FOLD = 4;
@@ -117,9 +117,12 @@ export function specimenCard(facts: DetailFacts): HTMLElement {
 
 const pieces = (line: readonly Piece[]): Array<Node | string> => line.map((piece) => (piece.kind === 'icon' ? icon(piece.icon, { label: piece.label })
   : piece.kind === 'data' ? data(piece.text) : piece.text));
-/** The row of the creature's own mission, as the Missions board writes it, and the button that opens the board. */
+/** The row of the creature's own mission, as the Missions board writes it, and the button that opens the board. As
+ *  on the board, the row's last name stands with the badge: a row too long for its line breaks before the name. */
 function missionsWay(away: MissionAway | null): HTMLElement {
+  const [head, where] = away === null ? [[], []] : rowTail(rowPieces(away));
   return el('div', { class: 'codex-line codex-missions', 'data-sel': 'codex-missions' },
-    away === null ? null : el('p', { 'data-sel': 'codex-mission' }, ...pieces(rowPieces(away)), el('span', { class: 'mission-badge', 'data-badge': away.status }, ...pieces(badgePieces(away)))),
+    away === null ? null : el('p', { class: 'mission-line', 'data-sel': 'codex-mission' }, ...pieces(head),
+      el('span', { class: 'mission-tail' }, el('span', { class: 'mission-where' }, ...pieces(where)), el('span', { class: 'mission-badge', 'data-badge': away.status }, ...pieces(badgePieces(away))))),
     el('button', { type: 'button', 'data-codex': 'missions' }, icon('missions', { decorative: true }), el('span', {}, MISSION_WORDS.heading)));
 }

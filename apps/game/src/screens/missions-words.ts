@@ -58,6 +58,12 @@ export const slotsPieces = (used: number, slots: number): Piece[] => cut(mission
 export function rowPieces(mission: Pick<MissionAway, 'companion' | 'speciesId' | 'type' | 'length' | 'worldName'>): Piece[] {
   return cut(missionRowLine({ companion: mark(0), type: mission.type, length: mission.length, worldName: mark(1) }), [companionOf(mission.companion, mission.speciesId !== null), mission.worldName]);
 }
+/** A row in two: what stands before its last name, and the last name with the dash after it. The second stands with
+ *  the badge (`.mission-tail`), so a row too long for its line breaks before the name and never leaves the badge alone. */
+export function rowTail(line: readonly Piece[]): readonly [head: readonly Piece[], where: readonly Piece[]] {
+  const last = Math.max(line.map((piece) => piece.kind).lastIndexOf('data'), 0);
+  return [line.slice(0, last), line.slice(last)];
+}
 export const badgePieces = (mission: Pick<MissionAway, 'status' | 'remainingMinutes'>): Piece[] =>
   mission.status === 'ready' ? [{ kind: 'words', text: MISSION_WORDS.ready }] : cut(missionAwayBadge(mission.remainingMinutes), []);
 export const disclosurePieces = (offer: Pick<MissionOffer, 'type' | 'length' | 'activeMinutes' | 'woundChance'>, worldName: string | null): Piece[] =>

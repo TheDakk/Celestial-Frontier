@@ -75,8 +75,20 @@ type Rect = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom' | 'width'>;
  *  and its dash stand on the badge's line, unless one line of the row cannot hold the three. */
 export function badgeAlone(line: Rect | undefined, where: Rect | undefined, badge: Rect | undefined): string | null {
   if (line === undefined || where === undefined || badge === undefined) return 'a mission\'s row has no badge beside its last name';
+  // The name and the badge wrap where one line cannot hold them: neither runs out past the end of the row's line.
+  const past = Math.max(where.right, badge.right) - line.right;
+  if (past > 1) return `a mission's last name and badge run ${Math.round(past)} px past the end of their row`;
   const under = badge.top >= where.bottom - 1;
   return under && where.width + badge.width + 8 <= line.width ? `a mission's badge stands alone on the line under its row, ${Math.round(badge.top - where.top)} px below the row's last name` : null;
+}
+
+/** The same, of every mission row drawn under `root`: on the Missions board and on a companion's page of the Compendium. */
+export function badgesAlone(root: ParentNode): string | null {
+  for (const line of root.querySelectorAll('.mission-line')) {
+    const alone = badgeAlone(line.getBoundingClientRect(), line.querySelector('.mission-where')?.getBoundingClientRect(), line.querySelector('.mission-badge')?.getBoundingClientRect());
+    if (alone !== null) return alone;
+  }
+  return null;
 }
 
 /** What is wrong with the arrangement of a drawn board for this view, or null. The three authored layouts: on a
@@ -94,10 +106,8 @@ export function missionsArrangement(root: HTMLElement, sizeClass: 'compact' | 'm
   const lines = new Set([...root.querySelectorAll('.mission-pickers select')].map((picker) => Math.round(picker.getBoundingClientRect().top))).size;
   const wanted = sizeClass === 'compact' ? 4 : 2;
   if (lines !== 0 && lines !== wanted) return `the four pickers stand on ${lines} lines; a ${sizeClass} view has them on ${wanted}`;
-  for (const row of root.querySelectorAll('.mission-row')) {
-    const alone = badgeAlone(row.querySelector('.mission-line')?.getBoundingClientRect(), row.querySelector('.mission-where')?.getBoundingClientRect(), row.querySelector('.mission-badge')?.getBoundingClientRect());
-    if (alone !== null) return alone;
-  }
+  const alone = badgesAlone(root);
+  if (alone !== null) return alone;
   const [main, chronicle] = [root.querySelector('.missions-main')?.getBoundingClientRect(), root.querySelector('.mission-chronicle')?.getBoundingClientRect()];
   if (main === undefined || chronicle === undefined) return null;
   const beside = chronicle.left >= main.right - 1;

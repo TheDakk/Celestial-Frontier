@@ -28,6 +28,7 @@ import {
 import { TEXT_SIZE_PX, capturePanelRefillFocus, icon, localizeElement, mountScrollCue, translate, type LocaleId, type Toast } from '../ui';
 import { FIELD_NOTES_FOLD, specimenCard } from './compendium-detail';
 import { el } from './dom';
+import { badgesAlone } from './missions-fixtures';
 import type { ScreenDef } from './registry';
 import { COMPENDIUM_CATALOG } from './strings';
 
@@ -116,6 +117,12 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
       selected = pick === null ? null : codex.find(([, entry]) => entry.name === pick)?.[0] ?? null;
     },
     arranged(root) {
+      // The card of a companion away: its mission's row is drawn, and its badge keeps the row's last name with it.
+      if (way?.away != null) {
+        if (root.querySelector('[data-sel="codex-mission"]') === null) return 'the card of a companion away shows no row of its mission';
+        const alone = badgesAlone(root);
+        if (alone !== null) return alone;
+      }
       const [note, rows] = [root.querySelector('.codex-note'), root.querySelector('.codex-rows')];
       // The empty Compendium has no rows, and a card on a narrow sheet stands in place of the list.
       const view = root.ownerDocument.defaultView!;

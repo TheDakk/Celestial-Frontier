@@ -373,6 +373,25 @@ describe('the list', () => {
     expect(nineteen!.arranged?.(body, ctx)).toBe('a chip stands alone on a line of its row: its 4 chips stand 3 and 1 to a line');
     document.documentElement.style.fontSize = '';
     page.button.click();
+    // The card of a companion away hands its mission's row to the Missions board's rule: the badge with the row's last name.
+    const away = screen.fixtures.find((state) => state.id === 'compendium-detail-away')!;
+    away.setup(ctx);
+    page.button.click();
+    const card = page.body() as HTMLElement;
+    const line = card.querySelector('[data-sel="codex-mission"]')!;
+    expect(line.textContent).toBe('Civet · Prospect (Standard) · Kepler-442 b Meridian — Away — 25 min of play left');
+    const put = (el: Element, left: number, top: number, width: number): void => { Object.defineProperty(el, 'getBoundingClientRect', { configurable: true, value: () => ({ left, top, width, right: left + width, bottom: top + 20, height: 20 }) }); };
+    at(card, 0, 0);
+    put(line, 16, 100, 356);
+    put(line.querySelector('.mission-where')!, 16, 120, 170);
+    put(line.querySelector('.mission-badge')!, 190, 120, 170);
+    expect(away.arranged?.(card, ctx)).toBeNull();
+    put(line.querySelector('.mission-where')!, 190, 100, 170);
+    put(line.querySelector('.mission-badge')!, 16, 120, 170);
+    expect(away.arranged?.(card, ctx)).toBe('a mission\'s badge stands alone on the line under its row, 20 px below the row\'s last name');
+    line.remove();
+    expect(away.arranged?.(card, ctx)).toBe('the card of a companion away shows no row of its mission');
+    page.button.click();
     // In the pseudo-locale it is asked at the smallest text and not at the largest (the one known case).
     const long = await withCompendium({ closed: true, search: '?locale=qps-ploc' });
     const filled = long.registry.screens().find((one) => one.id === 'compendium')!.fixtures[1]!;

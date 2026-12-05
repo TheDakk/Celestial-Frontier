@@ -31,7 +31,7 @@ import {
 import { capturePanelRefillFocus, icon, localizeElement, translate, type LocaleId } from '../ui';
 import { el } from './dom';
 import { MISSIONS_FIXTURES, missionsArrangement, type MissionsSample } from './missions-fixtures';
-import { badgePieces, disclosurePieces, plain, returnPieces, rowPieces, setOutPieces, slotsPieces, type Piece } from './missions-words';
+import { badgePieces, disclosurePieces, plain, returnPieces, rowPieces, rowTail, setOutPieces, slotsPieces, type Piece } from './missions-words';
 import type { ScreenDef } from './registry';
 import { MISSIONS_CATALOG } from './strings';
 
@@ -106,11 +106,10 @@ export function missionsScreen(ports: MissionsPorts): MissionsScreen {
           const isArmed = armed === mission.missionId;
           // The row's last name and the dash after it stand with the badge: a row too long for its line breaks before
           // them, so the badge never stands alone under it.
-          const line = rowPieces(mission);
-          const last = line.map((piece) => piece.kind).lastIndexOf('data');
+          const [head, where] = rowTail(rowPieces(mission));
           return el('div', { class: 'mission-row', 'data-mission': mission.missionId },
-            el('p', { class: 'mission-line' }, ...show(line.slice(0, Math.max(last, 0))),
-              el('span', { class: 'mission-tail' }, el('span', { class: 'mission-where' }, ...show(line.slice(Math.max(last, 0)))),
+            el('p', { class: 'mission-line' }, ...show(head),
+              el('span', { class: 'mission-tail' }, el('span', { class: 'mission-where' }, ...show(where)),
                 el('span', { class: 'mission-badge', 'data-badge': mission.status }, ...show(badgePieces(mission))))),
             el('div', { class: 'mission-acts' },
               el('button', { type: 'button', 'data-claim': mission.missionId, disabled: mission.claimRefusal !== null, title: why }, MISSION_WORDS.claim),

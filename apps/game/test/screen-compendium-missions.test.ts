@@ -80,6 +80,9 @@ describe('a companion\'s page of the Compendium and the Missions screen', () => 
     await openCard('Civet');
     expect([missionLine(), way()!.textContent, way()!.disabled]).toEqual(['Civet · Prospect (Short) · Earth — Away — 10 min of play left', 'Missions', false]);
     expect(wayParts()).toEqual(['codex-mission', 'missions']);
+    // As on the board, the row's last name and its dash are one piece with the badge: the badge is never alone under the row.
+    expect([...codexPanel().querySelector('[data-sel="codex-mission"] .mission-tail')!.children].map((part) => [part.className, part.textContent]))
+      .toEqual([['mission-where', 'Earth — '], ['mission-badge', 'Away — 10 min of play left']]);
     // Another companion's page shows no mission of the Civet's; a plant's page has no way to the missions at all.
     await openCard('Platypus');
     expect([missionLine(), way()?.textContent]).toEqual([null, 'Missions']);
@@ -178,7 +181,7 @@ describe('a companion\'s page of the Compendium and the Missions screen', () => 
     await openCard('Civet');
     const section = codexPanel().querySelector('[data-sel="codex-missions"]')!;
     expect([...shownStrings(section)].filter((words) => COMPENDIUM_CATALOG.strings.includes(words))).toEqual([]);
-    expect([way()!.textContent, [...section.querySelectorAll('[data-sel="codex-mission"] > [data-l10n-skip]')].map((name) => name.textContent)]).toEqual([pseudoLocalize('Missions'), ['Civet', 'Earth']]);
+    expect([way()!.textContent, [...section.querySelectorAll('[data-sel="codex-mission"] [data-l10n-skip]')].map((name) => name.textContent)]).toEqual([pseudoLocalize('Missions'), ['Civet', 'Earth', '10']]);
   });
 
   it('a species with two creatures held: the page has the way while any is held, shows the mission of the one away, and chooses the first that is at home', async () => {

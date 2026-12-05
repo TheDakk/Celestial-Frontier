@@ -49,6 +49,8 @@ describe('a mission\'s badge and its row', () => {
     expect(badgeAlone(line, rect(300, 100, 50), rect(16, 120, 180))).toBe('a mission\'s badge stands alone on the line under its row, 20 px below the row\'s last name');
     // A name and a badge too long for one line of the row together: they part, and that is no fault.
     expect(badgeAlone(line, rect(16, 120, 240), rect(16, 140, 180))).toBeNull();
+    // The two kept on one line that cannot hold them, running out past the row's end.
+    expect(badgeAlone(line, rect(16, 120, 240), rect(260, 120, 180))).toBe('a mission\'s last name and badge run 68 px past the end of their row');
     // A row without its badge beside a name is not a row.
     expect(badgeAlone(line, undefined, rect(16, 120, 180))).toBe('a mission\'s row has no badge beside its last name');
   });
@@ -69,6 +71,16 @@ describe('a mission\'s badge and its row', () => {
     expect(missionsArrangement(page.body() as HTMLElement, 'compact')).toBeNull();
     box(row.querySelector('.mission-badge')!, rect(16, 120, 180));
     expect(missionsArrangement(page.body() as HTMLElement, 'compact')).toBe('a mission\'s badge stands alone on the line under its row, 20 px below the row\'s last name');
+    // Every row is judged, not the first alone: the first row right and a second one's badge alone beneath it.
+    box(row.querySelector('.mission-badge')!, rect(354, 100, 0));
+    const second = row.cloneNode(true) as HTMLElement;
+    row.after(second);
+    box(second.querySelector('.mission-line')!, rect(16, 200, 356, 40));
+    box(second.querySelector('.mission-where')!, rect(300, 200, 50));
+    box(second.querySelector('.mission-badge')!, rect(354, 200, 0));
+    expect(missionsArrangement(page.body() as HTMLElement, 'compact')).toBeNull();
+    box(second.querySelector('.mission-badge')!, rect(16, 230, 180));
+    expect(missionsArrangement(page.body() as HTMLElement, 'compact')).toBe('a mission\'s badge stands alone on the line under its row, 30 px below the row\'s last name');
   });
 });
 
