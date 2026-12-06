@@ -15,9 +15,10 @@ import { BIOME_SETS } from '@cf/domain-strays';
 import { isEarthPlace } from '@cf/domain-worldconfig';
 import { systemFor } from '@cf/domain-worldgen';
 import { NAV_HOME, enterGalaxy, enterSystem, resolveCF1Galaxy, resolveCF1Star, resolveCF1WorldAddress, type CanonicalCF1WorldAddress } from '@cf/scene';
-import { descentWeather, landingRegion } from '../src/landing';
+import { descentOdds, descentWeather, landingRegion } from '../src/landing';
 import { everyBody } from '../src/space/model';
 import { canonicalWorldRoster, surveyWorld, worldDescriptorAt, worldRulesAt, type SurveyRow } from '../src/world';
+import { landingPage, landingSession } from './landing-support';
 import { namedState } from './save-support';
 
 type Place = { seed: number; x: number; y: number };
@@ -174,6 +175,35 @@ describe('a generated world numbered 133 is not Earth', () => {
     expect(there.every((body) => body.priority === 1)).toBe(true);
     const sol = systemBodies(HOME, SOL);
     expect(sol.filter((body) => body.priority === 0).map((body) => body.label)).toEqual(['Earth']);
+  });
+});
+
+describe('standing on a generated world numbered 133', () => {
+  it('its descent is rolled at a cold desert\'s odds and lands in its own desert; Earth\'s is never rolled', async () => {
+    const page = await landingPage({ sessionSeed: landingSession() });
+    const press = await page.land(seisa, 'Seisa');
+    if (press.kind !== 'committed') throw new Error(`the landing was ${press.kind}`);
+    const draws = 'draws' in press.transaction.plan ? press.transaction.plan.draws.map(({ domain }) => domain) : [];
+    expect(draws).toEqual(['descent.success', 'descent.damage']);
+    const { descent, landed } = press.facts;
+    const odds = descentOdds({
+      planet: { seed: 133, type: 'desert', earth: false }, band: 'cold', stormActive: descent.stormActive, waveOffCount: 0,
+      gearBonus: 0, familyGearBonus: 0, landingGuaranteed: false, rules: null,
+    });
+    expect(DESERT_KEYS.has(odds.biomeKey!)).toBe(true);
+    expect(odds.successPercent).toBeLessThan(100);
+    expect(descent).toMatchObject({ kind: 'landed', successPercent: odds.successPercent });
+    expect(DESERT_KEYS.has(landed!.region.key!)).toBe(true);
+    // Told the world is Earth, the same number and type would have no biome to land by: the fact is read.
+    expect(descentOdds({
+      planet: { seed: 133, type: 'desert', earth: true }, band: 'cold', stormActive: descent.stormActive, waveOffCount: 0,
+      gearBonus: 0, familyGearBonus: 0, landingGuaranteed: false, rules: null,
+    }).biomeKey).toBeNull();
+
+    const home = await page.land(earth, 'Earth');
+    if (home.kind !== 'committed') throw new Error(`the landing was ${home.kind}`);
+    expect('draws' in home.transaction.plan ? home.transaction.plan.draws : []).toEqual([]);
+    expect(home.facts.descent.successPercent).toBe(100);
   });
 });
 
