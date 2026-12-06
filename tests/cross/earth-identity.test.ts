@@ -172,8 +172,8 @@ describe('the lifted modules, asked without the number', () => {
         if (!same(life, lifted)) differing.life.add(seed);
         if (biomeOf(P, band, false) !== biomeFor(P, band)) differing.biome.add(seed);
         // The legacy landing: Earth's table for the number 133, else the world's own mix (LEGACY 13350).
-        const legacyLanding = biomeForLanding(P, band, seed % 7, seed === 133);
-        if (biomeForLanding(P, band, seed % 7, false) !== legacyLanding) differing.landing.add(seed);
+        // Only the number 133 can differ: for every other seed the two calls are the same call, so it is not made twice.
+        if (seed === 133 && biomeForLanding(P, band, seed % 7, false) !== biomeForLanding(P, band, seed % 7, true)) differing.landing.add(seed);
         if (!same(worldEnvironmentOf(P, band, false), worldEnvironmentOf(P, band, seed === 133))) differing.field.add(seed);
       }
     }

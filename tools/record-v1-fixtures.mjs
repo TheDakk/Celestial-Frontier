@@ -944,6 +944,10 @@ export const recorders = {
       return { role, file, sha256: sha256(bytes), bytes: bytes.length };
     }),
   },
+  // 2026-12-06: sixteen shares of the recorded file (cases 184-187, 224-227, 264-267, 304-307) were re-recorded on Dakk's
+  // word with the one power correctly rounded (the exact maths' powCR), because this recorder asks the machine's own pow,
+  // which was one last place off there. A plain re-run of this entry writes the old sixteen values back and the region
+  // test fails at once. Owed: answer this recorder's pow with powCR and say so in `taken` (a fixture edit: Dakk's word).
   'landing-region': {
     test: 'packages/domain/landing/test/region.test.ts',
     kind: 'outputs',
