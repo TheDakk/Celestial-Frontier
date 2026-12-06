@@ -20,7 +20,7 @@
    The caption's closing words (" — tap to continue", and "tap to zoom" after training) are added by the screen. */
 import type { SceneLight, SceneRequest, SceneStage } from '@cf/art-scene';
 import {
-  WEATHER_EVENT_WORD, WEATHER_WORD, effectiveWeather, seasonAt, timeOfDayAt, weatherEventAt, weatherNow, worldEnvironment,
+  WEATHER_EVENT_WORD, WEATHER_WORD, effectiveWeather, seasonAt, timeOfDayAt, weatherEventAt, weatherNow, worldEnvironmentOf,
   type SceneRoute, type TimeOfDay, type WeatherEvent, type WeatherToken,
 } from '@cf/domain-landing';
 import { BIOME_SETS, biomeFor } from '@cf/domain-strays';
@@ -76,7 +76,8 @@ export interface LandingHeader {
   readonly region: string;
 }
 export interface LandingInput {
-  readonly planet: { readonly seed: number; readonly type: string };
+  /** `earth` is whether the world is Earth by its whole address: the number 133 alone is not Earth. */
+  readonly planet: { readonly seed: number; readonly type: string; readonly earth: boolean };
   /** The world's climate band. */
   readonly band: string;
   /** The key of the region the landing rolled; null on a world with no region. */
@@ -134,7 +135,7 @@ export function landingLight(type: string, time: TimeOfDay, weather: WeatherToke
 export function landingScene(input: LandingInput): LandingScene {
   const { planet, band, route, seconds } = input;
   const card = landingCard(input.rows);
-  const env = worldEnvironment(planet, band);
+  const env = worldEnvironmentOf(planet, band, planet.earth);
   const lead = LANDING_WORDS.lead[route];
   const request = (light: SceneLight, water: LandingCard['water']): SceneRequest => Object.freeze({
     worldSeed: planet.seed, regionKey: input.regionKey ?? planet.type, route, stage: input.stage, light, vegetation: card.vegetation, water,

@@ -51,7 +51,7 @@ import { LANDING_CATALOG } from './strings';
 
 /** What the join knows of a world a landing stands on. */
 export interface LandingWorld {
-  readonly planet: { readonly seed: number; readonly type: string };
+  readonly planet: { readonly seed: number; readonly type: string; readonly earth: boolean };
   readonly band: string;
   /** The world's name as its system names it. */
   readonly name: string | null;

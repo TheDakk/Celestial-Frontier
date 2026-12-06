@@ -58,8 +58,8 @@ export function worldEnvironmentOf(planet: { readonly seed: number; readonly typ
   return { tilt, hasAir, hasField, baseWeather, phase, dayLen, yearLen };
 }
 
-/** The same, knowing Earth by the number 133 as the legacy game did. For the one caller that is handed a world's
-    number and type without its address (the landing picture's model); every other caller says what the world is. */
+/** The same, knowing Earth by the number 133 as the legacy game did: for replaying the legacy game's recordings,
+    which hold a number and no address. The game itself asks `worldEnvironmentOf`, and says what the world is. */
 export function worldEnvironment(planet: { readonly seed: number; readonly type: string }, band: string): WorldEnvironment {
   return worldEnvironmentOf(planet, band, planet.seed === 133);
 }

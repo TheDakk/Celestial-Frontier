@@ -149,7 +149,7 @@ describe('a landing opens the view of its region', () => {
     expect(played).toBeGreaterThan(40_000);
     screen(first).show(EARTH_VIEW);
     const before = screen(first).shown()!.scene;
-    expect(before).toEqual(landingScene({ planet: { seed: 133, type: 'terran' }, band: 'temperate', regionKey: 'temperate', route: 'land', worldName: 'Earth', rows: EARTH_ROWS(), seconds: played / 1000, stage: 'tall' }));
+    expect(before).toEqual(landingScene({ planet: { seed: 133, type: 'terran', earth: true }, band: 'temperate', regionKey: 'temperate', route: 'land', worldName: 'Earth', rows: EARTH_ROWS(), seconds: played / 1000, stage: 'tall' }));
     await first.loop.hide();
     await first.runtime.release();
     // The reload: another page on the same store, its device clock elsewhere.

@@ -44,9 +44,10 @@ export function landingPorts(join: LandingJoin): LandingPorts {
       if (entry === undefined || entry.P.seed !== address.planet.seed) return null;
       const roster = canonicalWorldRoster(address, join.epoch(), worldRulesAt(address));
       const card = worldDescriptorAt(address, join.live().customNames, join.epoch());
+      const earth = isCanonicalEarthWorldAddress(address);
       return {
-        planet: { seed: entry.P.seed, type: typeof entry.P.type === 'string' && entry.P.type.length > 0 ? entry.P.type : 'rocky' },
-        band: climateBandOf(entry.P, system, entry.orb || 100, isCanonicalEarthWorldAddress(address)),
+        planet: { seed: entry.P.seed, type: typeof entry.P.type === 'string' && entry.P.type.length > 0 ? entry.P.type : 'rocky', earth },
+        band: climateBandOf(entry.P, system, entry.orb || 100, earth),
         name: typeof entry.name === 'string' && entry.name.length > 0 ? entry.name : null,
         rows: card?.rows ?? [],
         roster: roster.ok ? roster.roster.view.all : [],

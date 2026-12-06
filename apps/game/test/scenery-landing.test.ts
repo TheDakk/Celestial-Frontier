@@ -8,7 +8,7 @@ import {
   createWeatherClock, landingCard, landingLight, landingScene, paintScene, readSceneKits, sceneLayers, stoodColours, type LandingInput,
 } from '../src/scenery';
 
-const EARTH = { seed: 133, type: 'terran' };
+const EARTH = { seed: 133, type: 'terran', earth: true };
 const landingHeaderText = (header: { lead: string; world: string | null; region: string }): string => `${header.lead} — ${header.world === null ? header.region : `${header.world} · ${header.region}`}`;
 const ROWS: ReadonlyArray<readonly string[]> = [['Water', 'Liquid oceans and rivers'], ['Life', 'Complex biosphere'], ['Civilization', 'None detected']];
 const earth = (seconds: number, change: Partial<LandingInput> = {}): LandingInput => ({
@@ -126,7 +126,7 @@ describe('the light, in the legacy order', () => {
     const day = secondWhere((s) => earth(s), (scene) => scene.time === 'day');
     expect(landingScene(earth(day)).aurora).toBe(false);
     // Mars has no field: no aurora on any night.
-    const mars = (s: number): LandingInput => earth(s, { planet: { seed: 134, type: 'desert' }, band: 'cold', regionKey: null, worldName: 'Mars' });
+    const mars = (s: number): LandingInput => earth(s, { planet: { seed: 134, type: 'desert', earth: false }, band: 'cold', regionKey: null, worldName: 'Mars' });
     expect(worldEnvironment({ seed: 134, type: 'desert' }, 'cold').hasField).toBe(false);
     for (let s = 0; s < 400; s += 7) expect(landingScene(mars(s)).aurora).toBe(false);
   });
@@ -135,7 +135,7 @@ describe('the light, in the legacy order', () => {
 const eventWords = (scene: ReturnType<typeof landingScene>): string[] => (scene.event === null ? [] : [WEATHER_EVENT_WORD[scene.event]]);
 
 describe('a gas world\'s deck', () => {
-  const jupiter = { seed: 135, type: 'gas' };
+  const jupiter = { seed: 135, type: 'gas', earth: false };
   const deck = (seconds: number, planet = jupiter, band = 'cold'): LandingInput => earth(seconds, { planet, band, regionKey: 'banded', route: 'deck', worldName: 'Jupiter' });
 
   it('shows its aurora at every hour: by day, at twilight and at night', () => {
@@ -155,7 +155,7 @@ describe('a gas world\'s deck', () => {
     let planet = jupiter;
     for (let seed = 1; seed < 4000; seed++) {
       if (biomeFor({ seed, type: 'gas' }, band)?.['k'] !== 'hotglow') continue;
-      planet = { seed, type: 'gas' };
+      planet = { seed, type: 'gas', earth: false };
       break;
     }
     expect(biomeFor(planet, band)?.['k']).toBe('hotglow');
@@ -172,11 +172,11 @@ describe('the header and the caption', () => {
     expect(landingHeaderText(landingScene(earth(0, { worldName: null })).header)).toBe('Planetfall — Temperate world');
     expect(landingHeaderText(landingScene(earth(0, { regionKey: 'opensea', route: 'island' })).header)).toBe('Planetfall — Earth · open-sea world');
     expect(landingHeaderText(landingScene(earth(0, { regionKey: 'coral', route: 'reef' })).header)).toBe('The reef — Earth · coral-shallows world');
-    expect(landingHeaderText(landingScene(earth(0, { regionKey: 'abyssal', route: 'abyss', planet: { seed: 7, type: 'ocean' }, worldName: 'Thalassa' })).header)).toMatch(/^The deep — Thalassa · /);
+    expect(landingHeaderText(landingScene(earth(0, { regionKey: 'abyssal', route: 'abyss', planet: { seed: 7, type: 'ocean', earth: false }, worldName: 'Thalassa' })).header)).toMatch(/^The deep — Thalassa · /);
     // A world with no region is named by its type.
-    expect(landingHeaderText(landingScene(earth(0, { planet: { seed: 9, type: 'rocky' }, regionKey: null, worldName: 'Mercury' })).header)).toBe('Planetfall — Mercury · rocky world');
+    expect(landingHeaderText(landingScene(earth(0, { planet: { seed: 9, type: 'rocky', earth: false }, regionKey: null, worldName: 'Mercury' })).header)).toBe('Planetfall — Mercury · rocky world');
     // The deck names the world's anchor biome alone, as the legacy game does.
-    const deck = landingScene(earth(0, { planet: { seed: 135, type: 'gas' }, band: 'cold', regionKey: 'banded', route: 'deck', worldName: 'Jupiter' }));
+    const deck = landingScene(earth(0, { planet: { seed: 135, type: 'gas', earth: false }, band: 'cold', regionKey: 'banded', route: 'deck', worldName: 'Jupiter' }));
     expect(deck.header.world).toBeNull();
     expect(landingHeaderText(deck.header)).toMatch(/^Cloud deck — \S/);
   });
@@ -190,7 +190,7 @@ describe('the header and the caption', () => {
     expect(landingScene(earth(tornado)).caption.slice(1)).toEqual(['rain', 'a tornado on the horizon']);
     expect(landingScene(earth(rain, { regionKey: 'coral', route: 'reef' }))).toMatchObject({ caption: ['beneath the shallows'], time: null, weather: null, light: 'day', aurora: false });
     expect(landingScene(earth(rain, { regionKey: 'abyssal', route: 'abyss' })).caption).toEqual(['beneath the surface']);
-    const deck = landingScene(earth(rain, { planet: { seed: 135, type: 'gas' }, band: 'cold', regionKey: 'banded', route: 'deck' }));
+    const deck = landingScene(earth(rain, { planet: { seed: 135, type: 'gas', earth: false }, band: 'cold', regionKey: 'banded', route: 'deck' }));
     expect(deck.caption).toEqual([`local ${timeOfDayAt(worldEnvironment({ seed: 135, type: 'gas' }, 'cold'), rain)}`]);
     expect(deck.weather).toBeNull();
   });

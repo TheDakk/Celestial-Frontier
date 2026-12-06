@@ -20,7 +20,8 @@ import { bioscanDangerV1 } from '../src/care';
 import { descentOdds, descentWeather, landingRegion } from '../src/landing';
 import { landingPorts } from '../src/screens/landing-ports';
 import { everyBody } from '../src/space/model';
-import { canonicalWorldRoster, surveyNow, surveyWorld, worldDescriptorAt, worldRulesAt, type SurveyRow } from '../src/world';
+import { landingScene } from '../src/scenery';
+import { canonicalWorldRoster, describePlace, surveyNow, surveyWorld, worldDescriptorAt, worldRulesAt, type SurveyRow } from '../src/world';
 import { landingPage, landingSession } from './landing-support';
 import { namedState } from './save-support';
 
@@ -184,6 +185,10 @@ describe('a generated world numbered 133 is not Earth', () => {
     expect(there.every((body) => body.priority === 1)).toBe(true);
     const sol = systemBodies(HOME, SOL);
     expect(sol.filter((body) => body.priority === 0).map((body) => body.label)).toEqual(['Earth']);
+    // A star that only has Sol's number: no world of it leads.
+    const second = systemBodies(SECOND_SOL.galaxy, SECOND_SOL.star);
+    expect(second.length).toBe(8);
+    expect(second.every((body) => body.priority === 1)).toBe(true);
   });
 });
 
@@ -204,6 +209,25 @@ describe('the screens that read a generated world numbered 133', () => {
     expect(bioscanDangerV1(state, seisa).top).toBe(strongest(seisa));
     expect(bioscanDangerV1(state, earth).top).toBe(strongest(earth));
     expect(strongest(seisa)).not.toBe(strongest(earth));
+  });
+});
+
+describe('the landing picture of a generated world numbered 133', () => {
+  it('has no aurora on any night: the world has no magnetic field, as its card says', () => {
+    const ports = landingPorts({ epoch: () => 0, live: () => ({ customNames: [], tutDone: true }) } as unknown as Parameters<typeof landingPorts>[0]);
+    const scene = (address: CanonicalCF1WorldAddress, regionKey: string, seconds: number) => {
+      const there = ports.world(address)!;
+      return landingScene({ planet: there.planet, band: there.band, regionKey, route: 'land', worldName: there.name, rows: there.rows, seconds, stage: 'wide' });
+    };
+    let nights = 0, homeAuroras = 0;
+    for (let seconds = 0; seconds < 3000; seconds += 3) {
+      const there = scene(seisa, 'dunesea', seconds);
+      if (there.time === 'night') nights++;
+      expect(there.aurora, `at ${seconds}`).toBe(false);
+      if (scene(earth, 'temperate', seconds).aurora) homeAuroras++;
+    }
+    expect(nights).toBeGreaterThan(100);
+    expect(homeAuroras).toBeGreaterThan(0);
   });
 });
 
@@ -258,7 +282,34 @@ describe('a generated world numbered 134 is not the legacy game\'s special case'
   });
 });
 
+describe('Earth\'s own facts that no recording holds', () => {
+  it('Earth\'s roster is of the temperate biome profile', () => {
+    expect(rosterOf(earth, 0).biomeProfileKey).toBe('temperate');
+  });
+
+  it('through the card router, the moons of Sol keep their names, and the moons of a star with Sol\'s number do not', () => {
+    const moon = (at: { galaxy: Place; star: Place }, ordinal: number) => {
+      const entry = systemFor(at.star.seed).planets[ordinal]!;
+      return describePlace({ kind: 'moon', data: { pl: entry, m: 0 } }, { gal: at.galaxy, star: at.star }, [], 0)!.title;
+    };
+    const home = { galaxy: HOME, star: SOL };
+    expect([2, 3, 4, 5, 7].map((ordinal) => moon(home, ordinal))).toEqual(['The Moon', 'Phobos', 'Io', 'Titan', 'Triton']);
+    expect([2, 3, 4, 5, 7].map((ordinal) => moon(SECOND_SOL, ordinal))).toEqual(['Earth I', 'Mars I', 'Jupiter I', 'Saturn I', 'Neptune I']);
+  });
+});
+
 describe('the third world of a star that only has Sol\'s number is not Earth', () => {
+  it('its landings never roll the open sea of Earth\'s table, and Discover Life reads no Earth fauna there', () => {
+    const band = projectWorldOpportunity(secondEarth, worldRulesAt(secondEarth)).source.climateBand;
+    const rolled = new Set<string | null>();
+    for (let view = 1; view <= 300; view++) rolled.add(landingRegion({ address: secondEarth, band, epoch: 0, landings: 0, view }).key);
+    expect(rolled.has('opensea')).toBe(false);
+    const state = namedState('scan');
+    expect(bioscanDangerV1(state, secondEarth).top).toBe(0);
+    expect(bioscanDangerV1(state, earth).top).toBeGreaterThan(0);
+  });
+
+
   it('no cradle, no roster, no Home badge: it is barren, as the legacy game makes every world of a system it calls Sol', () => {
     expect(projectWorldOpportunity(secondEarth, worldRulesAt(secondEarth)).source).toMatchObject({ planetSeed: 133, biosphereKey: 'none' });
     expect(rosterOf(secondEarth, 3).view.all).toEqual([]);

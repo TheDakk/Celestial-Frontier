@@ -59,22 +59,39 @@ describe('planetfall and the Atlas', () => {
     expect((await stored(training)).logMap).toEqual([]);
   });
 
-  it('a first landing on a generated world that was given Earth\'s number charts it, as on any world: home is Earth\'s whole address', async () => {
-    // Universe cell -678,-275: the game's own generator gives the fifth world of this star the seed 133
-    // (tests/cross/earth-identity.test.ts). The legacy game, reading the number alone, would take it for home and
-    // chart nothing (13201); the game asks the whole address.
-    const resolved = resolveCF1WorldAddress({
-      galaxy: { seed: 3048077458, x: -270834.47875548154, y: -109679.78646457195 },
-      star: { seed: 712952041, x: -386.5983004742302, y: 1058.3350334046409 }, planet: { seed: 133 },
-    });
+  // Universe cell -678,-275: the game's own generator gives the fifth world of this star the seed 133; cell 1154,1245:
+  // a generated star with Sol's number, whose third world is numbered 133 (tests/cross/earth-identity.test.ts).
+  const FOREIGN_133 = [
+    { galaxy: { seed: 3048077458, x: -270834.47875548154, y: -109679.78646457195 }, star: { seed: 712952041, x: -386.5983004742302, y: 1058.3350334046409 } },
+    { galaxy: { seed: 70721635, x: 461898.69409045205, y: 498180.30165405944 }, star: { seed: 424242, x: 1001.936125909444, y: -198.71980668464676 } },
+  ];
+  const foreign = (at: (typeof FOREIGN_133)[number]) => {
+    const resolved = resolveCF1WorldAddress({ ...at, planet: { seed: 133 } });
     if (!resolved.ok) throw new Error(resolved.reason);
+    return resolved.address;
+  };
+
+  it('a first landing on a generated world that was given Earth\'s number charts it, as on any world: home is Earth\'s whole address', async () => {
+    // The legacy game, reading the number alone, would take either world for home and chart nothing (13201).
+    for (const at of FOREIGN_133) {
+      const page = await bootPage({ backend: await pastTraining(seeded(landingSession())), width: 800, height: 600 });
+      page.env.bus.emit('landing:arrived', { address: solWorld(SOL.earth), regionKey: null, route: 'land', salt: 0, firstLanding: true });
+      await settled();
+      expect((await stored(page)).logMap).toEqual([]);
+      page.env.bus.emit('landing:arrived', { address: foreign(at), regionKey: null, route: 'land', salt: 0, firstLanding: true });
+      await settled();
+      expect((await stored(page)).logMap.map(([, entry]) => (entry['where'] as { star: { seed: number } }).star.seed)).toEqual([at.star.seed]);
+    }
+  });
+
+  it('KNOWN FAULT, awaiting Dakk\'s decision, not the wanted outcome: a generated world numbered 133 is charted under Earth\'s own Atlas id', async () => {
+    // Saves are keyed by the planet seed alone: the Atlas id (`p133`) and the landed, surveyed and conquered sets.
+    // So a generated world numbered 133 and Earth share that state. This test only records what happens today;
+    // the cure is keys by address, which needs a plan and Dakk's word. When that lands, this test is to be replaced.
     const page = await bootPage({ backend: await pastTraining(seeded(landingSession())), width: 800, height: 600 });
-    page.env.bus.emit('landing:arrived', { address: solWorld(SOL.earth), regionKey: null, route: 'land', salt: 0, firstLanding: true });
+    page.env.bus.emit('landing:arrived', { address: foreign(FOREIGN_133[0]!), regionKey: null, route: 'land', salt: 0, firstLanding: true });
     await settled();
-    expect((await stored(page)).logMap).toEqual([]);
-    page.env.bus.emit('landing:arrived', { address: resolved.address, regionKey: null, route: 'land', salt: 0, firstLanding: true });
-    await settled();
-    expect((await stored(page)).logMap.map(([id, entry]) => [id, entry['title'], (entry['where'] as { star: { seed: number } }).star.seed])).toEqual([['p133', 'Seisa', 712952041]]);
+    expect((await stored(page)).logMap.map(([id, entry]) => [id, entry['title']])).toEqual([['p133', 'Seisa']]);
   });
 
   it('a world the explorer renamed is charted under that name, as its card is titled (LEGACY 5525, 13771, 14418)', async () => {
