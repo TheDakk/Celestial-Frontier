@@ -28,6 +28,19 @@ export const ICON_NAMES: readonly string[] = Object.freeze([...REQUIRED_ICONS]);
 /** The interface icons a sheet may draw or leave out, by name: the app shows the stand-in for each one a sheet lacks. */
 export const OPTIONAL_ICON_NAMES: readonly string[] = Object.freeze([...OPTIONAL_ICONS]);
 
+const PIECES = [
+  // Frames: a panel, the whole view, a window onto art; the plate of a screen's title.
+  'panel-frame', 'whole-view-frame', 'viewing-window-frame', 'title-plate',
+  // Controls, a name for each state drawn.
+  'tab-rest', 'tab-chosen', 'button-rest', 'button-pressed', 'button-chosen', 'button-refused', 'button-keyboard-focus',
+  'tile-rest', 'tile-chosen', 'tile-brackets', 'list-row', 'switch-off', 'switch-on', 'slider', 'count-badge',
+  'dock-button', 'nameplate', 'search-field', 'row-rule', 'scroll-mark',
+] as const;
+/** A name of the shared piece list: the only names the app may ask the piece drawer for. */
+export type PieceName = (typeof PIECES)[number];
+/** The stretching pieces a sheet may draw or leave out, by name: the app draws a plain box for each one a sheet lacks. */
+export const PIECE_NAMES: readonly PieceName[] = Object.freeze([...PIECES]);
+
 const ORIENTATIONS: readonly string[] = ['v0', 'v1', 'v2', 'v3'];
 const oriented = (name: string): string[] => ORIENTATIONS.map((orientation) => `${name}/${orientation}`);
 

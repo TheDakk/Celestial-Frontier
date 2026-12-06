@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hashBuffer, toAscii } from '@cf/art-compose';
-import { drawText, iconOrStandIn, measureText, parseInterfaceSheet, type Gaps } from '../src/index';
+import { drawText, fontDraws, iconOrStandIn, measureText, parseInterfaceSheet, type Gaps } from '../src/index';
 
 const SHEET = parseInterfaceSheet([
   'interface 1',
@@ -126,5 +126,26 @@ describe('iconOrStandIn', () => {
     expect(iconOrStandIn(SHEET, 'rocket', gaps)).toBe(SHEET.icons.get('missing'));
     expect(iconOrStandIn(SHEET, 'toString', gaps)).toBe(SHEET.icons.get('missing'));
     expect(gaps).toEqual({ glyphs: [], icons: ['rocket', 'rocket', 'toString'], elements: [] });
+  });
+});
+
+describe('a gap other than the font\'s own', () => {
+  const none = (): Gaps => ({ glyphs: [], icons: [], elements: [] });
+  it('text measures and draws that many pixels between neighbours, and as the font says when none is given', () => {
+    const own = measureText(SHEET.font, 'AB');
+    expect(measureText(SHEET.font, 'AB', SHEET.font.gap)).toEqual(own);
+    expect(measureText(SHEET.font, 'AB', 3)).toEqual({ w: own.w + 2, h: own.h });
+    const wide = drawText(SHEET.font, 'AB', none(), 3);
+    expect([wide.w, wide.h]).toEqual([own.w + 2, own.h]);
+    // The second letter stands two pixels further on; the first has not moved.
+    const plain = drawText(SHEET.font, 'AB', none());
+    const column = (picture: { w: number; h: number; pixels: Uint8Array }, x: number): number[] => Array.from({ length: picture.h }, (_, y) => picture.pixels[y * picture.w + x] ?? 0);
+    expect(column(wide, 0)).toEqual(column(plain, 0));
+    expect(column(wide, wide.w - 1)).toEqual(column(plain, plain.w - 1));
+  });
+  it('fontDraws says whether every character has a glyph of its own', () => {
+    expect(fontDraws(SHEET.font, 'AB A')).toBe(true);
+    expect(fontDraws(SHEET.font, 'AZ')).toBe(false);
+    expect(fontDraws(SHEET.font, '')).toBe(true);
   });
 });

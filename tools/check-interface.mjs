@@ -1,4 +1,4 @@
-// Checks an interface sheet (palette, display font, icons, space elements in the interface sheet format) the way
+// Checks an interface sheet (palette, display font, icons, space elements, stretching pieces in the interface sheet format) the way
 // the app will use it.
 // Usage: node tools/check-interface.mjs <interface.txt>
 // Reads only the file given and writes nothing. Exit code 0 only when there is no error.
@@ -27,7 +27,7 @@ registerHooks({
   },
 });
 
-const { parseInterfaceSheet, codePointLabel, tierOf, subjectOf, planetOfClouds, REQUIRED_GLYPHS, REQUIRED_RAMPS, ICON_NAMES, OPTIONAL_ICON_NAMES, ELEMENT_NAMES, OPTIONAL_ELEMENT_NAMES } = await import('@cf/art-interface');
+const { parseInterfaceSheet, codePointLabel, tierOf, subjectOf, planetOfClouds, REQUIRED_GLYPHS, REQUIRED_RAMPS, ICON_NAMES, OPTIONAL_ICON_NAMES, ELEMENT_NAMES, OPTIONAL_ELEMENT_NAMES, PIECE_NAMES } = await import('@cf/art-interface');
 
 /** The side of every interface icon, in art pixels. */
 export const ICON_SIZE = 16;
@@ -43,13 +43,16 @@ export const ICON_SIZE = 16;
  * not draw, a tier not drawn at the width its name gives, and a tier no wider than its element. The forms of one
  * subject (its orientations, its frames, its dimmed form) must carry the same tier widths as the first of them, or
  * the thing would change size as it turns: each that differs is reported, when any of them has a tier at all.
+ * A stretching piece may be there or not, like an optional icon: a piece whose name is not in the shared list is
+ * reported, and the ones the sheet does not draw are named in `undrawnPieces` and are no fault (the app draws a plain
+ * box for each). What a piece must be, the parser holds: a piece that breaks a rule is a parse error.
  */
 export function checkInterface(text) {
   let sheet;
   try {
     sheet = parseInterfaceSheet(text);
   } catch (error) {
-    return { ok: false, parseError: error instanceof Error ? error.message : String(error), problems: [], undrawnIcons: [], summary: null };
+    return { ok: false, parseError: error instanceof Error ? error.message : String(error), problems: [], undrawnIcons: [], undrawnPieces: [], summary: null };
   }
   const problems = [];
   for (const name of REQUIRED_RAMPS) if (!Object.hasOwn(sheet.palette.ramps, name)) problems.push(`missing ramp ${name}`);
@@ -93,21 +96,25 @@ export function checkInterface(text) {
       if (ladder(other) !== ladder(first)) problems.push(`tiers of ${other} differ from ${first}: ${ladder(other)} against ${ladder(first)}`);
     }
   }
-  const summary = { glyphs: sheet.font.glyphs.size, icons: sheet.icons.size, elements: sheet.elements.size - tiers, tiers, line: sheet.font.line };
+  for (const name of sheet.pieces.keys()) if (!PIECE_NAMES.includes(name)) problems.push(`unknown piece ${name}`);
+  const summary = { glyphs: sheet.font.glyphs.size, icons: sheet.icons.size, elements: sheet.elements.size - tiers, tiers, pieces: sheet.pieces.size, line: sheet.font.line };
   const undrawnIcons = OPTIONAL_ICON_NAMES.filter((name) => !sheet.icons.has(name));
-  return { ok: problems.length === 0, parseError: null, problems, undrawnIcons, summary };
+  const undrawnPieces = PIECE_NAMES.filter((name) => !sheet.pieces.has(name));
+  return { ok: problems.length === 0, parseError: null, problems, undrawnIcons, undrawnPieces, summary };
 }
 
 /** The report as text: a first line `check-interface: OK` or `check-interface: FAILED`, then one line per fault, then one
- *  `info:` line naming the optional icons the sheet does not draw (when there is one), then the summary. */
+ *  `info:` line naming the optional icons the sheet does not draw (when there is one), one naming the pieces it does
+ *  not draw (when there is one), then the summary. */
 export function formatInterfaceReport(report) {
   const lines = [`check-interface: ${report.ok ? 'OK' : 'FAILED'}`];
   if (report.parseError !== null) lines.push(`error: ${report.parseError}`);
   for (const problem of report.problems) lines.push(`error: ${problem}`);
   if (report.undrawnIcons.length > 0) lines.push(`info: ${report.undrawnIcons.length} optional icons not drawn (the app shows the stand-in): ${report.undrawnIcons.join(', ')}`);
+  if (report.undrawnPieces.length > 0 && report.parseError === null) lines.push(`info: ${report.undrawnPieces.length} pieces not drawn (the app draws a plain box): ${report.undrawnPieces.join(', ')}`);
   if (report.summary !== null) {
     const s = report.summary;
-    lines.push(`summary: ${s.glyphs} glyphs (line ${s.line}), ${s.icons} icons, ${s.elements} elements, ${s.tiers} size tiers`);
+    lines.push(`summary: ${s.glyphs} glyphs (line ${s.line}), ${s.icons} icons, ${s.elements} elements, ${s.tiers} size tiers, ${s.pieces} pieces`);
   }
   return lines.join('\n') + '\n';
 }
