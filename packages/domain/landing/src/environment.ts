@@ -41,7 +41,7 @@ function baseWeatherOf(type: string, band: string): WeatherToken | null {
   return null;
 }
 
-/** The world's fixed environment in its climate band. Earth has a magnetic field whatever its roll (LEGACY 5003:
+/** The world's fixed environment in its climate band. Earth has a magnetic field whatever its roll (LEGACY 13513:
     the roll of the number 133 gives none). `earth` is the caller's, from the world's whole address: the legacy
     game knew Earth by that number alone, which a generated world can be given. */
 export function worldEnvironmentOf(planet: { readonly seed: number; readonly type: string }, band: string, earth: boolean): WorldEnvironment {

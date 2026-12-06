@@ -86,7 +86,8 @@ describe('a generated world can be given Earth\'s number', () => {
 
   it('the 1,401 by 1,401 universe cells around home hold one generated world numbered 133 and four numbered 134', () => {
     // For each such star and each place a galaxy can hold a star, the one galaxy seed that puts it there.
-    const stars = new Map([...starsHolding(133), ...starsHolding(134)].map(([star]) => [star, planetSeedAt(star, starsHolding(133).get(star) ?? starsHolding(134).get(star)!)] as const));
+    const stars = new Map<number, number>();
+    for (const number of [133, 134]) for (const star of starsHolding(number).keys()) stars.set(star, number);
     const galaxySeeds = new Map<number, readonly [number, number, number]>();
     for (const star of stars.keys()) for (let cx = -30; cx <= 29; cx++) for (let cy = -30; cy <= 29; cy++) for (let i = 0; i < 24; i++) {
       galaxySeeds.set((seedGiving(star, cx * 31 + i, cy * 17 + i * 3) ^ 0xabc) >>> 0, [star, cx, cy]);
