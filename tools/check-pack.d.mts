@@ -231,6 +231,8 @@ export interface PackReport {
   info: string[];
   /** What the generator asks of the pack (see PackCoverage); null on a parse failure. Never changes `ok`. */
   coverage: PackCoverage | null;
+  /** The growth pass (growthFindings): the growth forms the pack holds (a form at a tier counts once) and the pictures composed of them. Its problems are lines of `structure`. */
+  growth: { forms: number; pictures: number };
 }
 /** The counts of one family and tier, or of the whole walk: every creature asked for is in exactly one of the four. */
 export interface CoverageCounts {
@@ -319,6 +321,12 @@ export const COVERAGE_SEEDS: { readonly first: number; readonly last: number };
 /** Why a walk does not meet a requirement that every generated creature be drawn in full (a walk that asked for none never meets it); null when it does. */
 export function coverageShortfall(coverage: PackCoverage): string | null;
 export function checkPack(text: string, options?: CheckOptions): PackReport;
+/**
+ * The growth pass: what a pack's growth forms (family `growth`, what a generated plant, fungus or microbe is drawn from)
+ * break of their contract, each an error line, with the forms held and the pictures composed. No creature check reads
+ * the growth family.
+ */
+export function growthFindings(catalogue: Catalogue): { problems: string[]; forms: number; pictures: number };
 /** The threads the command line checks the scaffolds on unless --jobs says. */
 export const DEFAULT_JOBS: number;
 /** checkPack, with the scaffolds checked on up to `jobs` threads: the same report, whichever thread checks which scaffold and when. One job, one scaffold, a pack that does not parse or the `sample` option give checkPack itself. */

@@ -2,7 +2,8 @@
 // Usage: node tools/check-pack.mjs [--require-coverage] [--coverage-seeds=<first>-<last>] [--jobs=<n>] <pack.txt> [more.txt ...]
 // (files are joined with a newline, then parsed). A file whose first directive is `scene` is a scenery kit: each such
 // file is checked on its own by tools/check-scene.mjs, and never together with a part pack. Reads only the files given
-// and writes nothing. Exit code 0 only when there is no error; a coverage gap (a generated creature or Guardian the pack cannot draw in full at rest) is no
+// and writes nothing. A growth form (family `growth`: what a generated plant, fungus or microbe is drawn from) is
+// checked by its own pass (growthFindings), and by none of the creature checks. Exit code 0 only when there is no error; a coverage gap (a generated creature or Guardian the pack cannot draw in full at rest) is no
 // error unless --require-coverage is given. --jobs is the number of threads a part pack's scaffolds are checked on
 // (1, as when it is not given: none but this one); the report is the same, byte for byte, at any number.
 import { registerHooks } from 'node:module';
@@ -33,7 +34,7 @@ registerHooks({
 });
 
 const { parseCatalogueText, fallbackKey, colourTable, EYE_COUNTS, LIMB_COUNTS, TIER_SIZE, LAYER_NAMES, MARK_SLOTS, IRIS_RAMP_COUNT, PATTERN_NAMES, SKIN_NAMES, PIXEL_BONE, PIXEL_CHARS, PIXEL_EYE, PIXEL_EYE_HIGHLIGHT, PIXEL_OUTLINE, BONE_RAMP } = await import('@cf/art-format');
-const { buildRecipe, lacksEssentialPart, buildSpeciesRecipe, speciesIrisRamp, speciesBoneRamp, boneRampOf, eyeHighlightOf, planSpeciesParts, limbKind, EYELESS_HEAD, BACK_KIND_BY_SKIN, bodyOf, routeBody, resolveBody, planBodyParts, eyeKind, OWN_FAMILY_BY_BODY, WING_KINDS } = await import('@cf/art-recipe');
+const { buildRecipe, lacksEssentialPart, buildSpeciesRecipe, speciesIrisRamp, speciesBoneRamp, boneRampOf, eyeHighlightOf, planSpeciesParts, limbKind, EYELESS_HEAD, BACK_KIND_BY_SKIN, bodyOf, routeBody, resolveBody, planBodyParts, eyeKind, OWN_FAMILY_BY_BODY, GENE_LENGTHS, GROWTH_ALTERNATES, GROWTH_FAMILY, GROWTH_FORMS, GROWTH_MARKS, GROWTH_MARK_SITES, GROWTH_TEMPLATE, WING_KINDS } = await import('@cf/art-recipe');
 const { assemble, compose, frameNameFor, paintMarks, poseEntryFor } = await import('@cf/art-compose');
 const { guardianFor, makeGenome } = await import('@cf/domain-genome');
 const { TEMPLATES } = await import('@cf/motion');
@@ -1705,6 +1706,191 @@ export function neckJoins(catalogue, scaffold, torsoId, headIds, legCounts, reci
 }
 
 /** The lists of a report that each scaffold's findings are added to, in catalogue order. */
+
+// ---- Growth forms (family `growth`): what a generated plant, fungus or microbe is drawn from. ----
+// The contract is written at the top of packages/art-recipe/src/growth.ts; this pass holds a pack to it. No creature
+// check reads the growth family (withoutGrowth): its parts have no head, legs or seven poses, and no animal asks for them.
+
+/** The catalogue without the growth family's parts, scaffolds and fallback lines: what every check of creatures reads. */
+function withoutGrowth(catalogue) {
+  const keep = (map) => new Map([...map].filter(([, x]) => x.family !== GROWTH_FAMILY));
+  const fallbacks = new Map([...catalogue.fallbacks].filter(([key]) => key.split('/')[0] !== GROWTH_FAMILY));
+  return { ...catalogue, parts: keep(catalogue.parts), scaffolds: keep(catalogue.scaffolds), fallbacks };
+}
+
+/** What each slot of a growth form holds, the values it is drawn in (first to last) and the ramp those show. */
+const GROWTH_LAYERS = Object.freeze({
+  torso: Object.freeze({ name: 'support', first: 9, last: 12, ramp: 'underside' }),
+  bodyFeature: Object.freeze({ name: 'foliage', first: 1, last: 4, ramp: 'primary' }),
+  back: Object.freeze({ name: 'mark stamp', first: 5, last: 8, ramp: 'accent' }),
+});
+const GROWTH_POSES = TEMPLATES[GROWTH_TEMPLATE].requiredPoses;
+const MARK_SITE = /^mark(\d+)$/;
+
+/**
+ * What the growth pass finds in a pack: `problems`, each an error line; `forms`, the forms it holds (a form at a tier
+ * counts once); `pictures`, the pictures composed. A pack with nothing of the growth family has none of any.
+ *
+ * Names: a part is a support (`torso`) or foliage (`bodyFeature`) of a known form at v0 or v1, or a mark stamp (`back`)
+ * named fruit, flower or spore at v0; a scaffold is of a known form; the family takes no fallback line.
+ * Drawing: each layer in its own values only (GROWTH_LAYERS), a `rest` frame, no mark layers.
+ * A support frame: the point `back`, then mark sites numbered from `mark0` without a break, eight at most, and no other
+ * point; every frame the same number of sites as `rest`, which is the frame the game counts them on.
+ * A form at a tier: its scaffold with the plant's four poses; its support at v0 (without it the game draws the
+ * fallback, whatever else the pack holds); foliage for each support, and no foliage without one. v0 alone is whole.
+ * A tier with any form: the three mark stamps. The palette: the ramps a generated plant's colour genes name.
+ * Then each form, tier and alternate is composed in every pose of its scaffold, bare and with each mark on every site:
+ * no gap, nothing at the canvas edge, and the foliage and every stamp showing (HIDDEN_MIN pixels, or all it draws if
+ * fewer): foliage or a site that lands off the canvas, or a stamp under another, is named. A support may lie wholly
+ * under its foliage.
+ */
+export function growthFindings(catalogue) {
+  const parts = [...catalogue.parts.values()].filter((p) => p.family === GROWTH_FAMILY);
+  const scaffolds = [...catalogue.scaffolds.values()].filter((sc) => sc.family === GROWTH_FAMILY);
+  const fallbacks = [...catalogue.fallbacks.keys()].filter((key) => key.split('/')[0] === GROWTH_FAMILY);
+  const problems = [];
+  let pictures = 0;
+  for (const key of fallbacks) problems.push(`fallback ${GROWTH_FAMILY} ${key.split('/')[1]}: the growth family takes no fallback: a plant whose form is missing draws its kingdom's (flora, fungi, microbe)`);
+  if (parts.length === 0 && scaffolds.length === 0) return { problems, forms: 0, pictures };
+
+  const isForm = (name) => Object.hasOwn(GROWTH_FORMS, name);
+  const formNames = Object.keys(GROWTH_FORMS).join(', ');
+  const char = (v) => PIXEL_CHARS[v];
+  /** The mark sites of a frame: how many are numbered from mark0 without a break, and every number it names. */
+  const sitesOf = (frame) => {
+    const named = Object.keys(frame.attach).map((n) => MARK_SITE.exec(n)).filter((m) => m !== null).map((m) => Number(m[1])).sort((a, b) => a - b);
+    let run = 0;
+    while (named.includes(run)) run++;
+    return { run, named };
+  };
+  const forms = new Map(); // `<form>/<tier>` in the order first met
+  const meet = (form, tier) => { if (!forms.has(`${form}/${tier}`)) forms.set(`${form}/${tier}`, { form, tier }); };
+
+  for (const part of parts) {
+    const layer = GROWTH_LAYERS[part.slot];
+    if (layer === undefined) {
+      problems.push(`part ${part.id}: a growth form has no part in slot ${part.slot}: its support is in torso, its foliage in bodyFeature, the mark stamps in back`);
+      continue;
+    }
+    if (part.slot === 'back') {
+      if (!GROWTH_MARKS.includes(part.kind)) problems.push(`part ${part.id}: no plant bears a mark named '${part.kind}' (${GROWTH_MARKS.join(', ')})`);
+      else if (part.variant !== 0) problems.push(`part ${part.id}: a mark stamp is asked for at v0 only`);
+    } else if (!isForm(part.kind)) problems.push(`part ${part.id}: no growth form is named '${part.kind}' (${formNames})`);
+    else if (part.variant >= GROWTH_ALTERNATES) problems.push(`part ${part.id}: a growth form has the alternates v0 and v1 only`);
+    else meet(part.kind, part.tier);
+    if (!Object.hasOwn(part.frames, 'rest')) problems.push(`part ${part.id}: no frame rest`);
+    const restSites = part.slot === 'torso' && Object.hasOwn(part.frames, 'rest') ? sitesOf(part.frames['rest']).run : null;
+    for (const [name, frame] of Object.entries(part.frames)) {
+      const where = `part ${part.id} frame ${name}`;
+      const bad = frame.pixels.find((v) => v !== 0 && (v < layer.first || v > layer.last));
+      if (bad !== undefined) problems.push(`${where}: draws value ${char(bad)}: a ${layer.name} is drawn in the ${layer.ramp} values ${char(layer.first)} to ${char(layer.last)} only`);
+      if (frame.layers !== undefined) problems.push(`${where}: a growth form takes no mark layers`);
+      if (part.slot !== 'torso') continue;
+      if (!Object.hasOwn(frame.attach, 'back')) problems.push(`${where}: missing attach point back (where the foliage's anchor goes)`);
+      const { run, named } = sitesOf(frame);
+      if (named.length > run) {
+        problems.push(`${where}: mark sites must be numbered from mark0 without a break: it has ${named.map((n) => `mark${n}`).join(', ')} and lacks mark${run}, and the game stops at the first number missing`);
+      } else if (run > GROWTH_MARK_SITES) problems.push(`${where}: ${run} mark sites: a support carries ${GROWTH_MARK_SITES} at most (mark0 to mark${GROWTH_MARK_SITES - 1})`);
+      else if (restSites !== null && run !== restSites) problems.push(`${where}: ${run} mark sites, frame rest has ${restSites}: the game counts the sites on rest, so every frame needs the same`);
+      const unused = Object.keys(frame.attach).filter((n) => n !== 'back' && !MARK_SITE.test(n));
+      if (unused.length > 0) problems.push(`${where}: attach point ${unused.join(', ')} is never used: a support carries back and mark0 to mark${GROWTH_MARK_SITES - 1}`);
+    }
+  }
+  for (const scaffold of scaffolds) {
+    const form = scaffold.id.split('/')[1];
+    if (!isForm(form)) {
+      problems.push(`scaffold ${scaffold.id}: no growth form is named '${form}' (${formNames})`);
+      continue;
+    }
+    meet(form, scaffold.tier);
+    const missing = GROWTH_POSES.filter((pose) => !Object.hasOwn(scaffold.poses, pose));
+    if (missing.length > 0) problems.push(`scaffold ${scaffold.id}: missing pose ${missing.join(', ')} (a growth form is held to the plant's poses: ${GROWTH_POSES.join(', ')})`);
+  }
+
+  const id = (slot, kind, tier, variant) => `${GROWTH_FAMILY}/${slot}/${kind}/${tier}/v${variant}`;
+  const alternates = Array.from({ length: GROWTH_ALTERNATES }, (_, v) => v);
+  for (const { form, tier } of forms.values()) {
+    const what = `growth form ${form} at ${tier}`;
+    if (!catalogue.scaffolds.has(`${GROWTH_FAMILY}/${form}/${tier}`)) problems.push(`${what}: no scaffold ${GROWTH_FAMILY}/${form}/${tier}: the game draws the fallback`);
+    if (!catalogue.parts.has(id('torso', form, tier, 0))) problems.push(`${what}: no support at v0 (${id('torso', form, tier, 0)}): the game draws the fallback, whatever else of the form the pack holds`);
+    for (const v of alternates) {
+      const [support, foliage] = [catalogue.parts.has(id('torso', form, tier, v)), catalogue.parts.has(id('bodyFeature', form, tier, v))];
+      if (support && !foliage) problems.push(`${what}: its support at v${v} has no foliage (${id('bodyFeature', form, tier, v)})`);
+      if (foliage && !support) problems.push(`${what}: its foliage at v${v} has no support (${id('torso', form, tier, v)}): nothing asks for it`);
+    }
+  }
+  const tiers = Object.keys(TIER_SIZE).filter((tier) => [...forms.values()].some((f) => f.tier === tier));
+  for (const tier of tiers) {
+    for (const mark of GROWTH_MARKS) {
+      if (!catalogue.parts.has(id('back', mark, tier, 0))) problems.push(`growth marks at ${tier}: no stamp ${id('back', mark, tier, 0)}: a plant that bears ${mark} there shows none`);
+    }
+  }
+  if (forms.size > 0) {
+    const ramps = Array.from({ length: GENE_LENGTHS.color }, (_, n) => [`c${n}`, `c${n}-under`]).flat();
+    const lacking = ramps.filter((name) => !Object.hasOwn(catalogue.palette.ramps, name));
+    if (lacking.length > 0) problems.push(`palette: no ramp ${lacking.join(', ')}: a generated plant of that colour would show black (check a growth form together with the palette file)`);
+  }
+
+  // Composed: each form, tier and alternate, in every pose, bare and with each mark the pack holds on every site.
+  const found = new Map(); // a finding once, with how many pictures met it and the first of them
+  const note = (key, text, picture) => {
+    const known = found.get(key);
+    if (known === undefined) found.set(key, { text, picture, count: 1 });
+    else known.count++;
+  };
+  const drawn = (frame) => frame.pixels.reduce((n, v) => n + (v === 0 ? 0 : 1), 0);
+  const differing = (a, b) => a.reduce((n, v, i) => n + (v === b[i] ? 0 : 1), 0);
+  // A plain plant's recipe at the tier, built from a catalogue with no growth form: only its tier and neutral fields are used.
+  const bare = { ...catalogue, parts: new Map(), scaffolds: new Map() };
+  for (const { form, tier } of forms.values()) {
+    const scaffold = catalogue.scaffolds.get(`${GROWTH_FAMILY}/${form}/${tier}`);
+    if (scaffold === undefined) continue;
+    const base = buildRecipe({ kingdom: 'flora', ...GENES_FOR_TIER[tier] }, [], bare);
+    for (const v of alternates) {
+      const support = catalogue.parts.get(id('torso', form, tier, v));
+      if (support === undefined || !Object.hasOwn(support.frames, 'rest')) continue;
+      const what = `growth form ${form} at ${tier} v${v}`;
+      const layers = [{ slot: 'torso', index: 0, partId: support.id, source: 'own' }];
+      if (catalogue.parts.has(id('bodyFeature', form, tier, v))) layers.push({ slot: 'bodyFeature', index: 0, partId: id('bodyFeature', form, tier, v), source: 'own' });
+      const sites = sitesOf(support.frames['rest']).run;
+      for (const mark of [null, ...GROWTH_MARKS.filter((m) => catalogue.parts.has(id('back', m, tier, 0)))]) {
+        const stamps = mark === null ? [] : Array.from({ length: Math.min(sites, GROWTH_MARK_SITES) }, (_, site) => ({ slot: 'back', index: site, partId: id('back', mark, tier, 0), source: 'own', at: { host: 'torso', point: `mark${site}` } }));
+        if (mark !== null && stamps.length === 0) continue;
+        const recipe = { ...base, scaffoldId: scaffold.id, template: GROWTH_TEMPLATE, parts: [...layers, ...stamps] };
+        for (const pose of Object.keys(scaffold.poses)) {
+          const picture = `pose ${pose}${mark === null ? ', no marks' : `, ${mark} on every site`}`;
+          let out;
+          try {
+            out = compose(recipe, pose, catalogue);
+          } catch (error) {
+            note(`${what} compose`, `${what}: compose failed: ${error instanceof Error ? error.message : String(error)}`, picture);
+            continue;
+          }
+          pictures++;
+          for (const gap of out.gaps) note(`${what} gap ${gap}`, `${what}: gap ${gap}`, picture);
+          if (touchesEdge(out.buffer)) note(`${what} edge`, `${what}: touches the canvas edge: every drawn pixel must be 2 pixels from it`, picture);
+          const whole = assemble(recipe, pose, catalogue).buffer.pixels;
+          // Each layer on the support is counted by what the picture loses without it. The support itself may lie
+          // wholly under its foliage (the base of a mat), so it is not counted.
+          recipe.parts.forEach((rp, k) => {
+            if (k === 0) return;
+            const part = catalogue.parts.get(rp.partId);
+            if (part === undefined || !Object.hasOwn(part.frames, 'rest')) return;
+            const without = assemble({ ...recipe, parts: recipe.parts.filter((_, j) => j !== k) }, pose, catalogue).buffer.pixels;
+            const visible = differing(whole, without);
+            const need = Math.min(HIDDEN_MIN, drawn(part.frames['rest']));
+            if (visible >= need) return;
+            if (rp.slot === 'bodyFeature') note(`${what} foliage`, `${what}: its foliage (${rp.partId}) shows ${visible} of the ${need} pixels it must: it lands off the canvas`, picture);
+            else note(`${what} site ${rp.index}`, `${what}: the stamp on mark site mark${rp.index} shows ${visible} of the ${need} pixels it must: the site lies off the canvas or under another stamp`, picture);
+          });
+        }
+      }
+    }
+  }
+  for (const { text, picture, count } of found.values()) problems.push(`${text} (in ${count} ${count === 1 ? 'picture' : 'pictures'}, e.g. ${picture})`);
+  return { problems, forms: forms.size, pictures };
+}
+
 const FOUND_LISTS = ['edge', 'detached', 'hidden', 'coveredEyes', 'coveredLimbs', 'mergedLimbs', 'fewerTips', 'sunkFeatures', 'undrawnParts', 'missingLids', 'acrossLids', 'unseenLids', 'poseSpurs', 'unreachable', 'neck'];
 
 /**
@@ -2071,7 +2257,7 @@ export function checkPack(text, options = {}) {
   try {
     catalogue = parseCatalogueText(text);
   } catch (error) {
-    return { ok: false, parseError: error instanceof Error ? error.message : String(error), summary: null, sampled: SAMPLED, partial: null, composed: 0, variants: 0, gaps: [], edge: [], detached: [], hidden: [], coveredEyes: [], coveredLimbs: [], mergedLimbs: [], fewerTips: [], sunkFeatures: [], counted: { pictures: 0, eyes: 0, limbs: 0, features: 0, silhouettes: 0 }, undrawnParts: [], missingLids: [], acrossLids: [], unseenLids: [], poseSpurs: [], countLevels: { ...COUNT_LEVELS }, structure: [], unreachable: [], failures: [], neck: [], info: [], coverage: null };
+    return { ok: false, parseError: error instanceof Error ? error.message : String(error), summary: null, sampled: SAMPLED, partial: null, composed: 0, variants: 0, gaps: [], edge: [], detached: [], hidden: [], coveredEyes: [], coveredLimbs: [], mergedLimbs: [], fewerTips: [], sunkFeatures: [], counted: { pictures: 0, eyes: 0, limbs: 0, features: 0, silhouettes: 0 }, undrawnParts: [], missingLids: [], acrossLids: [], unseenLids: [], poseSpurs: [], countLevels: { ...COUNT_LEVELS }, structure: [], unreachable: [], failures: [], neck: [], info: [], coverage: null, growth: { forms: 0, pictures: 0 } };
   }
   return reportOf(catalogue, options, levels, scaffoldFindings);
 }
@@ -2099,7 +2285,9 @@ export async function checkPackOnThreads(text, options = {}, jobs = DEFAULT_JOBS
   } catch {
     return checkPack(text, options);
   }
-  const scaffolds = [...catalogue.scaffolds.values()];
+  // The creature scaffolds only: the growth family is checked by its own pass, in reportOf.
+  const creatures = withoutGrowth(catalogue);
+  const scaffolds = [...creatures.scaffolds.values()];
   const threads = options.sample === undefined ? Math.min(jobs, scaffolds.length) : 1;
   if (threads <= 1) return reportOf(catalogue, options, levels, scaffoldFindings);
   const found = new Array(scaffolds.length);
@@ -2114,8 +2302,8 @@ export async function checkPackOnThreads(text, options = {}, jobs = DEFAULT_JOBS
       worker.on('exit', (code) => reject(new Error(`a thread stopped before its scaffolds were checked (exit code ${code})`)));
       worker.postMessage(text);
     }));
-    const kit = samplingKit(catalogue);
-    for (let at = Atomics.add(next, 0, 1); at < scaffolds.length; at = Atomics.add(next, 0, 1)) found[at] = scaffoldFindings(catalogue, scaffolds[at], kit);
+    const kit = samplingKit(creatures);
+    for (let at = Atomics.add(next, 0, 1); at < scaffolds.length; at = Atomics.add(next, 0, 1)) found[at] = scaffoldFindings(creatures, scaffolds[at], kit);
     await Promise.all(others);
   } finally {
     await Promise.all(workers.map((worker) => worker.terminate()));
@@ -2133,16 +2321,19 @@ function levelsOf(options) {
 }
 
 /** checkPack's report of a parsed pack at these levels, with each scaffold's findings taken from `findingsOf` (the catalogue, the scaffold, the kit, its place in the catalogue). */
-function reportOf(catalogue, options, countLevels, findingsOf) {
+function reportOf(whole, options, countLevels, findingsOf) {
   const sampled = options.sample ?? (() => true);
-  const parts = [...catalogue.parts.values()];
+  const parts = [...whole.parts.values()];
+  // Every creature check reads the pack without its growth forms; they have their own pass (growthFindings).
+  const catalogue = withoutGrowth(whole);
+  const growth = growthFindings(whole);
   const summary = {
     parts: parts.length,
     byFamily: countBy(parts, (p) => p.family),
     bySlot: countBy(parts, (p) => p.slot),
     byTier: countBy(parts, (p) => p.tier),
-    scaffolds: catalogue.scaffolds.size,
-    fallbacks: catalogue.fallbacks.size,
+    scaffolds: whole.scaffolds.size,
+    fallbacks: whole.fallbacks.size,
     species: catalogue.species.size,
     colours: catalogue.palette.colours.length,
     ramps: Object.keys(catalogue.palette.ramps).length,
@@ -2224,7 +2415,7 @@ function reportOf(catalogue, options, countLevels, findingsOf) {
   });
 
   const gaps = [...gapCounts].map(([gap, count]) => ({ gap, count, error: !gapIsInfo(gap) }));
-  const structure = structureProblems(catalogue);
+  const structure = [...structureProblems(catalogue), ...growth.problems];
   const failures = [...failed];
   const info = [];
   // A palette with no iris ramp is the old format: information. With some, every one must be there (structureProblems).
@@ -2239,7 +2430,7 @@ function reportOf(catalogue, options, countLevels, findingsOf) {
   const countsOk = counts.every(([list, check]) => list.every((found) => countLevels[check(found)] !== 'error'));
   const ok = gaps.every((g) => !g.error) && edge.length === 0 && detached.length === 0 && hidden.length === 0 && countsOk && structure.length === 0 && unreachable.length === 0 && failures.length === 0;
   const partial = skipped.length === 0 ? null : skipped;
-  return { ok, parseError: null, summary, sampled: SAMPLED, partial, composed, variants, gaps, edge, detached, hidden, coveredEyes, coveredLimbs, mergedLimbs, fewerTips, sunkFeatures, counted, undrawnParts, missingLids, acrossLids, unseenLids, poseSpurs, countLevels, structure, unreachable, failures, neck, info, coverage: coverageOf(catalogue, options.coverage ?? COVERAGE_SEEDS) };
+  return { ok, parseError: null, summary, sampled: SAMPLED, partial, composed, variants, gaps, edge, detached, hidden, coveredEyes, coveredLimbs, mergedLimbs, fewerTips, sunkFeatures, counted, undrawnParts, missingLids, acrossLids, unseenLids, poseSpurs, countLevels, structure, unreachable, failures, neck, info, coverage: coverageOf(catalogue, options.coverage ?? COVERAGE_SEEDS), growth: { forms: growth.forms, pictures: growth.pictures } };
 }
 
 const compact = (record) => Object.entries(record).map(([k, v]) => `${k} ${v}`).join(', ');
@@ -2271,6 +2462,8 @@ export function formatReport(report) {
     `scaffolds: ${s.scaffolds}, fallbacks: ${s.fallbacks}, species: ${s.species}, palette colours: ${s.colours}, ramps: ${s.ramps}`,
     `composed: ${report.composed} creature poses (${report.variants} forced variants). Sampled: ${report.sampled}`,
   ];
+  // Only a pack that holds growth forms has the line: every other pack's report is as it was.
+  if (report.growth.forms > 0) lines.push(`growth: ${report.growth.forms} growth forms (a form at a tier counts once), composed in ${report.growth.pictures} pictures: each alternate in every pose of its scaffold, bare and with each mark on every site`);
   for (const g of report.gaps) lines.push(`${g.error ? 'error' : 'info'}: gap ${g.gap} (x${g.count})`);
   for (const p of report.info) lines.push(`info: ${p}`);
   for (const [scaffold, items] of group(report.edge, (e) => [e.scaffold])) {
@@ -2367,7 +2560,7 @@ export function formatReport(report) {
 // counter and answers each with its place in the catalogue and its findings; null says it has no more to take.
 if (parentPort !== null && workerData?.checkPackNext !== undefined) {
   parentPort.once('message', (text) => {
-    const catalogue = parseCatalogueText(text);
+    const catalogue = withoutGrowth(parseCatalogueText(text));
     const scaffolds = [...catalogue.scaffolds.values()];
     const kit = samplingKit(catalogue);
     const next = workerData.checkPackNext;
