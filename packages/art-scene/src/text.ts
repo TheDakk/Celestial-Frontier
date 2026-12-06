@@ -7,10 +7,13 @@
  *   bare <ramp> <ramp>                                                          on a world with no plant life the first is shown as the second, but for the snow light
  *   route <land|island|reef|abyss|deck> wide=<x>,<y> tall=<x>,<y> [horizon=<row>]
  *   water <first row> <last row> <ramp>                                         at most one a route
- *   slot <name> <flora|ground|water|air|herd|settlement|titan|road|spot> <x> <ground>
+ *   slot <name> <flora|ground|water|air|herd|settlement|titan|road|spot|shore> <x> <ground>
  *   layer <name> line=<y> repeat=<0|1> ramps=<name>[,<name>...] [drift=<pixels>]
  *   alt [x=<column>]
  *   <rows of pixels, one character each as in the part format: . is 0, 1-9 then a-s are 10-28>
+ *
+ * A `shore` slot is of the land and the island routes: a place on the near bank's waterline, inside the water band.
+ * An `air` slot is above the horizon, or inside the water band: a flyer low over the water.
  *
  * Ramps and bare lines come before the first route. A pixel value 1-4 is the first ramp the layer names, 5-8 the
  * second, and so on. Every fault of a kit is found in one reading, each with its line, what is wrong and what is allowed.
@@ -149,23 +152,30 @@ export function readSceneKit(text: string): { kit: SceneKit; faults: readonly []
       }
       const ground = held.get('ground');
       if (ground && ground.drift !== 0) faults.push(`route ${r.route} line ${r.layerLines.get('ground')}: the ground layer drifts: plants and creatures stand on it at fixed places, so leave drift= out`);
+      const banked = r.route === 'land' || r.route === 'island';
+      r.slots.forEach((slot, i) => {
+        if (slot.kind === 'shore' && !banked) faults.push(`line ${r.slotLines[i]}: shore slot ${slot.name} is on route ${r.route}: a shore place is on a bank, and only the land and the island routes have one`);
+      });
       if (r.water) {
         const { y0, y1 } = r.water;
         r.slots.forEach((slot, i) => {
           const inBand = slot.ground >= y0 && slot.ground <= y1;
-          if (slot.kind !== 'water' && slot.kind !== 'air' && inBand) faults.push(`line ${r.slotLines[i]}: ${slot.kind} slot ${slot.name} stands on row ${slot.ground}, inside the water band (rows ${y0} to ${y1}): only a water slot is in the water`);
-          if (slot.kind === 'water' && !inBand && (r.route === 'land' || r.route === 'island')) faults.push(`line ${r.slotLines[i]}: water slot ${slot.name} is on row ${slot.ground}, outside the water band (rows ${y0} to ${y1}): a swimmer of this route is in the band`);
+          if (slot.kind !== 'water' && slot.kind !== 'air' && slot.kind !== 'shore' && inBand) faults.push(`line ${r.slotLines[i]}: ${slot.kind} slot ${slot.name} stands on row ${slot.ground}, inside the water band (rows ${y0} to ${y1}): only a water slot, a shore slot or an air slot low over the water is in the band`);
+          if ((slot.kind === 'water' || slot.kind === 'shore') && !inBand && banked) faults.push(`line ${r.slotLines[i]}: ${slot.kind} slot ${slot.name} is on row ${slot.ground}, outside the water band (rows ${y0} to ${y1}): ${slot.kind === 'water' ? 'a swimmer of this route is in the band' : 'a shore place is on the waterline, in the band'}`);
         });
       } else {
         r.slots.forEach((slot, i) => {
-          if (slot.kind === 'water' && (r.route === 'land' || r.route === 'island')) faults.push(`line ${r.slotLines[i]}: water slot ${slot.name} needs a water band, and route ${r.route} has none`);
+          if ((slot.kind === 'water' || slot.kind === 'shore') && banked) faults.push(`line ${r.slotLines[i]}: ${slot.kind} slot ${slot.name} needs a water band, and route ${r.route} has none`);
         });
         for (const name of WATER_STATE_LAYERS) if (held.has(name)) faults.push(`route ${r.route} line ${r.layerLines.get(name)}: layer ${name} is drawn in place of the water band, and the route has none`);
       }
       if (r.horizon !== null) {
         const row = r.horizon;
+        const band = r.water;
         r.slots.forEach((slot, i) => {
-          if (slot.kind === 'air' && slot.ground >= row) faults.push(`line ${r.slotLines[i]}: air slot ${slot.name} is on row ${slot.ground}, at or below the horizon (row ${row}): a flyer is in the sky`);
+          // Below the horizon a flyer has the land behind it, but for one low over the water: inside the band.
+          const overWater = band !== null && slot.ground >= band.y0 && slot.ground <= band.y1;
+          if (slot.kind === 'air' && slot.ground >= row && !overWater) faults.push(`line ${r.slotLines[i]}: air slot ${slot.name} is on row ${slot.ground}, at or below the horizon (row ${row})${band === null ? '' : ` and outside the water band (rows ${band.y0} to ${band.y1})`}: a flyer is in the sky${band === null ? '' : ', or low over the water'}`);
         });
       }
       const pickLayers = (names: readonly string[]): SceneLayer[] => names.flatMap((name) => { const l = held.get(name); return l ? [l] : []; });

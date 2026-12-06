@@ -47,8 +47,8 @@ describe('the scenery kit format', () => {
     expect(ATMOSPHERE_LAYERS).toEqual(['mist', 'shafts', 'drift', 'steam', 'halo', 'shimmer']);
     // Snow is a light: the day with snow lying. The legacy game's snow is a palette (13021), not a drawing.
     expect(SCENE_LIGHTS).toEqual(['day', 'dusk', 'night', 'storm', 'snow']);
-    expect(SLOT_KINDS).toEqual(['flora', 'ground', 'water', 'air', 'herd', 'settlement', 'titan', 'road', 'spot']);
-    expect(STANDS_ON).toEqual({ flora: 'ground', ground: 'ground', water: null, air: null, herd: 'middle', settlement: 'middle', titan: null, road: 'ground', spot: null });
+    expect(SLOT_KINDS).toEqual(['flora', 'ground', 'water', 'air', 'herd', 'settlement', 'titan', 'road', 'spot', 'shore']);
+    expect(STANDS_ON).toEqual({ flora: 'ground', ground: 'ground', water: null, air: null, herd: 'middle', settlement: 'middle', titan: null, road: 'ground', spot: null, shore: null });
     expect(SCENE_WIDTH).toBe(640);
     expect(CUT_SIZE).toEqual({ wide: [480, 270], tall: [292, 400] });
   });
@@ -162,7 +162,7 @@ describe('what the parser refuses', () => {
     expect(faults.map((f) => f.replace(/^line \d+: /, ''))).toEqual([
       "unknown light 'dawn': the lights are day, dusk, night, storm, snow",
       'water band 329 to 301: the first row is below the last',
-      "unknown slot kind 'rock': the kinds are flora, ground, water, air, herd, settlement, titan, road, spot",
+      "unknown slot kind 'rock': the kinds are flora, ground, water, air, herd, settlement, titan, road, spot, shore",
       'repeat=2: write repeat=1 (tiled across the canvas) or repeat=0 (drawn once)',
       'route land: no layer sky (every route has sky, far, middle, near, ground, frame)',
       'water slot water0 needs a water band, and route land has none',
@@ -220,9 +220,15 @@ describe('what the parser refuses', () => {
     ['a slot twice', (t: string) => planted('slot flora1 ', 'slot flora0 ', t), 'duplicate slot flora0'],
     ['a slot off the canvas', (t: string) => planted('slot flora0 flora 200 350', 'slot flora0 flora 640 350', t), 'slot flora0 at 640,350 is outside the canvas 640x400'],
     ['a slot with a value missing', (t: string) => planted('slot flora0 flora 200 350', 'slot flora0 flora 200', t), 'slot needs <name> <kind> <x> <ground>; it has 3 values'],
-    ['a creature slot in the water band', (t: string) => planted('slot ground0 ground 260 345', 'slot ground0 ground 260 310', t), 'ground slot ground0 stands on row 310, inside the water band (rows 301 to 329): only a water slot is in the water'],
+    ['a creature slot in the water band', (t: string) => planted('slot ground0 ground 260 345', 'slot ground0 ground 260 310', t), 'ground slot ground0 stands on row 310, inside the water band (rows 301 to 329): only a water slot, a shore slot or an air slot low over the water is in the band'],
     ['a swimmer out of the water', (t: string) => planted('slot water0 water 250 315', 'slot water0 water 250 350', t), 'water slot water0 is on row 350, outside the water band (rows 301 to 329): a swimmer of this route is in the band'],
-    ['a flyer below the horizon', (t: string) => planted('slot air0 air 300 180', 'slot air0 air 300 260', t), 'air slot air0 is on row 260, at or below the horizon (row 250): a flyer is in the sky'],
+    ['a flyer below the horizon', (t: string) => planted('slot air0 air 300 180', 'slot air0 air 300 260', t), 'air slot air0 is on row 260, at or below the horizon (row 250) and outside the water band (rows 301 to 329): a flyer is in the sky, or low over the water'],
+    ['a flyer below the water band', (t: string) => planted('slot air0 air 300 180', 'slot air0 air 300 330', t), 'air slot air0 is on row 330, at or below the horizon (row 250) and outside the water band (rows 301 to 329)'],
+    ['a shore place out of the water band', (t: string) => planted('slot water0 water 250 315', 'slot water0 water 250 315\nslot shore0 shore 250 330', t), 'shore slot shore0 is on row 330, outside the water band (rows 301 to 329): a shore place is on the waterline, in the band'],
+    ['a shore place above the water band', (t: string) => planted('slot water0 water 250 315', 'slot water0 water 250 315\nslot shore0 shore 250 300', t), 'shore slot shore0 is on row 300, outside the water band (rows 301 to 329)'],
+    ['a shore place on a route with no water band', () => tiny('slot shore0 shore 10 200'), 'shore slot shore0 needs a water band, and route land has none'],
+    ['a shore place under the sea', () => tiny('slot shore0 shore 10 200').replace('route land', 'route reef'), 'shore slot shore0 is on route reef: a shore place is on a bank, and only the land and the island routes have one'],
+    ['a kind that is nearly shore', (t: string) => planted('slot water0 water 250 315', 'slot water0 shores 250 315', t), "unknown slot kind 'shores': the kinds are flora, ground, water, air, herd, settlement, titan, road, spot, shore"],
     ['a horizon outside a cut', (t: string) => planted('horizon=250', 'horizon=120', t), 'horizon row 120 is not inside the wide cut (rows 131 to 399): both cuts show sky above it'],
     ['a layer line off the canvas', (t: string) => planted('line=399', 'line=400', t), 'line=400 is off the canvas (rows 0 to 399)'],
     ['a negative drift', (t: string) => planted('drift=24', 'drift=-1', t), 'drift=-1: write 0 to 639'],
@@ -250,6 +256,20 @@ describe('what the parser refuses', () => {
     const faults = faultsOf(change(TEXT));
     expect(faults.some((fault) => fault.includes(message)), `none of:\n${faults.join('\n')}`).toBe(true);
     expect(() => parseSceneKit(change(TEXT))).toThrow(message);
+  });
+
+  it('a shore place on the waterline and a flyer low over the water are read: each inside the water band', () => {
+    const shore = planted('slot water0 water 250 315', 'slot water0 water 250 315\nslot shore0 shore 240 301\nslot shore1 shore 300 329');
+    expect(faultsOf(shore)).toEqual([]);
+    const land = parseSceneKit(shore).routes[0]!;
+    expect(land.slots.filter((s) => s.kind === 'shore')).toEqual([{ name: 'shore0', kind: 'shore', x: 240, ground: 301 }, { name: 'shore1', kind: 'shore', x: 300, ground: 329 }]);
+    // A flyer on the band's first row and on its last; the row before the first is the bank, and refused above.
+    for (const row of [301, 329]) expect(faultsOf(planted('slot air0 air 300 180', `slot air0 air 300 ${row}`)), String(row)).toEqual([]);
+    expect(faultsOf(planted('slot air0 air 300 180', 'slot air0 air 300 300'))).toHaveLength(1);
+    // The island route has a bank too.
+    expect(faultsOf(tiny('water 100 300 a\nslot shore0 shore 10 200').replace('route land', 'route island'))).toEqual([]);
+    // A route with no horizon has no sky rule for a flyer, with or without a band.
+    expect(faultsOf(tiny('water 100 300 a\nslot air0 air 10 350'))).toEqual([]);
   });
 
   it('a water band may be taller than what is above it, and a cut may show it without the rows above: nothing of them is drawn in it', () => {

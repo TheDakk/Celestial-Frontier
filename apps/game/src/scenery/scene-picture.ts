@@ -2,8 +2,9 @@
    settlement), the world's creatures and plants on their places, and what falls from the sky.
 
    The kit's planes and the two drawings that never move are made once for a scene (`sceneLayers`); a frame lays the
-   creatures, the plants and the weather between them in the composer's own order (`paintScene`): swimmers under the
-   ground plane, then the creatures, the plants and the weather, then the kit's frame over them all.
+   creatures, the plants and the weather between them in the composer's own order (`paintScene`): what is in the
+   water or at the shore under the ground plane, then what stands on the ground, the weather, what is in the air,
+   then the kit's frame over them all. A stood picture's setting is that of the place it stands on.
 
    Drawn by code here, plainly, until each has its art: the aurora (curtains of three solid bands, behind the far
    ridge) and a settlement of its era on the kit's settlement place (blocks in four shades;
@@ -26,8 +27,17 @@ export interface ColouredPicture {
   readonly table: readonly number[];
   readonly rim: { readonly colour: number; readonly percent: 0 | 50 | 75 };
 }
-/** A picture stood in the scene: its lowest drawn row on `ground`, its middle drawn column on `x`. */
-export interface Stood { readonly picture: ColouredPicture; readonly x: number; readonly ground: number; readonly mirrored: boolean; readonly kind: StoodKind }
+/** Where a stood picture lives in the scene: on the ground, in the water, at the shore (part in the water) or in the air. */
+export type StoodSetting = 'land' | 'water' | 'shore' | 'air';
+/**
+ * A picture stood in the scene: its lowest drawn row on `ground`, its middle drawn column on `x`. `setting` is where
+ * it lives; left out, it is that of the scene's place at `x`, `ground` (a ground or a flora place is the land), and a
+ * picture stood where the scene marks no place has none: it is drawn among the creatures on the ground.
+ */
+export interface Stood {
+  readonly picture: ColouredPicture; readonly x: number; readonly ground: number; readonly mirrored: boolean; readonly kind: StoodKind;
+  readonly setting?: StoodSetting;
+}
 
 export interface SceneLayers {
   readonly w: number;
@@ -38,8 +48,12 @@ export interface SceneLayers {
   readonly behind: Uint16Array;
   readonly ground: Uint16Array;
   readonly frame: Uint16Array;
+  /** The setting of each place of the scene a creature or a plant stands on, by `<column>,<row>`. */
+  readonly settings: ReadonlyMap<string, StoodSetting>;
   readonly gaps: readonly string[];
 }
+/** The kinds of place something of each setting stands on; where two kinds mark one pixel the later here is its setting. */
+const SETTING_OF_PLACE = [['flora', 'land'], ['ground', 'land'], ['air', 'air'], ['water', 'water'], ['shore', 'shore']] as const;
 
 const AURORA = 0;
 const SETTLEMENT = 1;
@@ -129,7 +143,11 @@ export function sceneLayers(scene: ComposedScene, input: Readonly<{
   for (let i = 0; i < behind.length; i++) if (behind[i]! >= FLORA_BASE) behind[i] = kitCount + (behind[i]! - FLORA_BASE);
   const padded = (table: readonly number[]): number[] => Array.from({ length: FLORA_SPAN }, (_, i) => table[i] ?? 0);
   const kitColours = tint === null ? scene.colours : scene.colours.map((colour, i) => (i === 0 ? 0 : mixed(colour, tint.colour, tint.percent)));
-  return { w, h, colours: [...kitColours, ...padded(AURORA_COLOURS), ...padded(SETTLEMENT_COLOURS[light])], behind, ground: plane('ground'), frame: plane('frame'), gaps };
+  const settings = new Map<string, StoodSetting>();
+  for (const [kind, setting] of SETTING_OF_PLACE) for (const place of scene.slots[kind] ?? []) settings.set(`${place.x},${place.ground}`, setting);
+  return {
+    w, h, colours: [...kitColours, ...padded(AURORA_COLOURS), ...padded(SETTLEMENT_COLOURS[light])], behind, ground: plane('ground'), frame: plane('frame'), settings, gaps,
+  };
 }
 
 /** How many marks fall of each weather, on a scene of 480 by 270: fewer on a smaller one. */
@@ -185,10 +203,11 @@ function drawnBox(picture: ColouredPicture['buffer']): { x0: number; x1: number;
 export interface SceneFrame { readonly w: number; readonly h: number; readonly pixels: Uint16Array; readonly colours: readonly number[] }
 
 /**
- * One frame of a scene. `swimmers` are drawn under the ground plane; `stood` (creatures, then plants, in the order
- * given) over it; `falling` is the weather falling, or null; then the kit's frame lies over them all. Every stood
- * picture's colours pass through `stoodColours` (the light of this kit, light and route), and its rim is added
- * after, unlit. `ms` moves what falls.
+ * One frame of a scene. `swimmers` are drawn under the ground plane, and with them each of `stood` whose setting is
+ * the water or the shore; the rest of `stood` (creatures, then plants, in the order given) over the ground;
+ * `falling` is the weather falling, or null; then each of `stood` whose setting is the air; then the kit's frame lies
+ * over them all. Every stood picture's colours pass through `stoodColours` (the light of this kit, light and route),
+ * and its rim is added after, unlit. `ms` moves what falls.
  */
 export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: SceneLight, route: SceneRoute, input: Readonly<{
   swimmers: readonly Stood[]; stood: readonly Stood[]; falling: WeatherToken | null; seed: number; ms: number;
@@ -221,13 +240,18 @@ export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: Sce
     }
   };
   const lay = (plane: Uint16Array): void => { for (let i = 0; i < plane.length; i++) if (plane[i] !== 0) pixels[i] = plane[i]!; };
+  const settingOf = (one: Stood): StoodSetting | null => one.setting ?? layers.settings.get(`${one.x},${one.ground}`) ?? null;
+  const wet = (one: Stood): boolean => { const setting = settingOf(one); return setting === 'water' || setting === 'shore'; };
+  const flying = (one: Stood): boolean => settingOf(one) === 'air';
   for (const one of input.swimmers) stand(one);
+  for (const one of input.stood) if (wet(one)) stand(one);
   lay(layers.ground);
-  for (const one of input.stood) stand(one);
+  for (const one of input.stood) if (!wet(one) && !flying(one)) stand(one);
   if (input.falling !== null && FALLING[input.falling].count > 0) {
     colours.push(FALLING[input.falling].colour);
     drawFalling(pixels, w, h, input.falling, input.seed, input.ms, colours.length - 1);
   }
+  for (const one of input.stood) if (flying(one)) stand(one);
   lay(layers.frame);
   return { w, h, pixels, colours };
 }

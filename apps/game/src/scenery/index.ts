@@ -2,12 +2,12 @@ export { TINT_LIMITS, regionAtmosphere, regionFloraFamilies, regionHasFauna, reg
 export type { AtmosphereEffect, TintClass } from './profile';
 export { LANDING_WORDS, landingCard, landingLight, landingScene } from './landing-model';
 export type { LandingCard, LandingHeader, LandingInput, LandingScene, SettlementEra } from './landing-model';
-export { FAUNA_FREE_RULE, FLORA_COUNT, RESIDENT_ALERT, RESIDENT_COUNT, pickFlora, pickResidents, planResidents, residentClass, residentPose } from './residents';
-export type { Genome, Resident, ResidentClass, ResidentPlan, ResidentPose } from './residents';
+export { FAUNA_FREE_RULE, FLORA_COUNT, PLACEMENT_RULE, RESIDENT_ALERT, RESIDENT_COUNT, meetResidents, pickFlora, pickResidents, planResidents, residentClass, residentPose, residentSetting } from './residents';
+export type { Genome, Resident, ResidentClass, ResidentPlan, ResidentPose, ResidentSetting } from './residents';
 export { readSceneKits } from './scene-kits';
 export type { SceneKits } from './scene-kits';
 export { paintScene, sceneLayers } from './scene-picture';
-export type { ColouredPicture, SceneFrame, SceneLayers, Stood } from './scene-picture';
+export type { ColouredPicture, SceneFrame, SceneLayers, Stood, StoodSetting } from './scene-picture';
 export { stoodColours } from './stood-light';
 export type { StoodKind } from './stood-light';
 export { createWeatherClock } from './weather-clock';

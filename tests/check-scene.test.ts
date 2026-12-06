@@ -73,7 +73,7 @@ describe('checkSceneKit', () => {
     const two = checkSceneKit(planted('slot ground0 ground 260 345', 'slot ground0 ground 260 310', planted('3c6eaa', 'zzzzzz')));
     expect(two.parseErrors.map((f) => f.replace(/^line \d+: /, ''))).toEqual([
       "'zzzzzz' is not a colour: write six hex digits, as in 3c6eaa",
-      'ground slot ground0 stands on row 310, inside the water band (rows 301 to 329): only a water slot is in the water',
+      'ground slot ground0 stands on row 310, inside the water band (rows 301 to 329): only a water slot, a shore slot or an air slot low over the water is in the band',
     ]);
     expect(formatSceneReport(two).split('\n')).toHaveLength(4);
     expect(formatSceneReport(two).startsWith('check-scene: FAILED\nerror: line ')).toBe(true);

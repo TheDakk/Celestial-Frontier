@@ -7,11 +7,11 @@ import rosters from '../../../fixtures/current/rosters.json' with { type: 'json'
 import { prepareF4AuthorityUpdate } from '@cf/persistence';
 import type { GameEvents } from '../src/events';
 import { descentPromptV1 } from '../src/landing';
-import { landingScene, pickResidents } from '../src/scenery';
+import { landingScene, planResidents } from '../src/scenery';
 import type { LandingScreen } from '../src/screens/landing';
 import { LANDING_CATALOG } from '../src/screens/strings';
 import { pseudoLocalize } from '../src/ui';
-import { worldDescriptorAt, worldRulesAt } from '../src/world';
+import { canonicalWorldRoster, worldDescriptorAt, worldRulesAt } from '../src/world';
 import { SOL, landingSession, solWorld } from './landing-support';
 import { key } from './screen-map-support';
 import { control, pastTraining, stored, withCard } from './screen-survey-support';
@@ -108,8 +108,14 @@ describe('a landing opens the view of its region', () => {
       booted.env.bus.emit('landing:arrived', { address: solWorld(SOL.earth), regionKey: 'temperate', route: 'land', salt, firstLanding: false });
       return screen(booted).shown()!.residents.residents.map((one) => `${one.place.x},${one.place.ground}:${String(one.genome['seed'])}`).sort();
     };
-    const places = composeScene(parseSceneKit(testSceneKitText('land')), { worldSeed: 133, regionKey: 'temperate', route: 'land', stage: 'wide', light: 'day', vegetation: true, water: 'liquid' }).slots.ground;
-    const picked = (salt: number): string[] => pickResidents(earthRoster(), 133, salt, 'land').map((genome, i) => `${places[i]!.x},${places[i]!.ground}:${String(genome['seed'])}`).sort();
+    const places = composeScene(parseSceneKit(testSceneKitText('land')), { worldSeed: 133, regionKey: 'temperate', route: 'land', stage: 'wide', light: 'day', vegetation: true, water: 'liquid' }).slots;
+    // Each in its own setting, on the places the scene marks for it (placement by setting, the rule in force).
+    const named = canonicalWorldRoster(solWorld(SOL.earth), 0, worldRulesAt(solWorld(SOL.earth)));
+    if (!named.ok) throw new Error('no roster');
+    // The names are the game's own roster's: an Earth animal's name says where it lives.
+    expect(named.roster.view.all.map((genome) => genome['seed'])).toEqual(earthRoster().map((genome) => genome['seed']));
+    const picked = (salt: number): string[] => planResidents({ roster: named.roster.view.all, planetSeed: 133, salt, route: 'land', regionKey: 'temperate', sizeClass: 'wide', places, vegetation: true })
+      .residents.map((one) => `${one.place.x},${one.place.ground}:${String(one.genome['seed'])}`).sort();
     // Two salts whose picks differ, neither of them the pick of salt 0.
     const [a, b] = [1, 997];
     expect(picked(a)).not.toEqual(picked(b));

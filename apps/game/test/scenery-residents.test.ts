@@ -1,22 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { composeScene, parseSceneKit, type SceneSlot, type SlotKind } from '@cf/art-scene';
+import { composeScene, parseSceneKit, type ScenePlaces, type SceneSlot } from '@cf/art-scene';
 import { testCatalogue, testSceneKitText } from '@cf/art-testparts';
 import { BIOME_PROFILES_V1 } from '@cf/domain-biome-profile';
 import { earthLandingComposition, landingSalt } from '@cf/domain-landing';
 import { buildTimeline } from '@cf/motion';
 import rosters from '../../../fixtures/current/rosters.json' with { type: 'json' };
 import recorded from '../../../fixtures/v1/recorded/landing-residents.json' with { type: 'json' };
-import { FAUNA_FREE_RULE, RESIDENT_ALERT, pickFlora, pickResidents, planResidents, regionHasFauna, residentClass, residentPose, type Genome } from '../src/scenery';
+import {
+  FAUNA_FREE_RULE, PLACEMENT_RULE, RESIDENT_ALERT, meetResidents, pickFlora, pickResidents, planResidents, regionHasFauna, residentClass, residentPose, residentSetting, type Genome,
+} from '../src/scenery';
 
 const earth = (rosters as unknown as { earth: Genome[][] }).earth[0]!;
 const every = [...new Map(Object.values(rosters as unknown as Record<string, Genome[][]>).flat(2).map((g) => [JSON.stringify(g), g])).values()];
 const seeds = (genomes: readonly Genome[]): unknown[] => genomes.map((g) => g['seed']);
 const kit = parseSceneKit(testSceneKitText('land'));
-const places = (stage: 'wide' | 'tall'): Record<SlotKind, readonly SceneSlot[]> =>
-  composeScene(kit, { worldSeed: 133, regionKey: 'temperate', route: 'land', stage, light: 'day', vegetation: true, water: 'liquid' }).slots;
+const places = (stage: 'wide' | 'tall', of = kit): ScenePlaces =>
+  composeScene(of, { worldSeed: 133, regionKey: 'temperate', route: 'land', stage, light: 'day', vegetation: true, water: 'liquid' }).slots;
 const plan = (change: Partial<Parameters<typeof planResidents>[0]> = {}) => planResidents({
   roster: earth, planetSeed: 133, salt: landingSalt(0, 1, 1), route: 'land', regionKey: 'temperate', sizeClass: 'wide', places: places('wide'), vegetation: true, ...change,
 });
+/** The legacy game's placing: the land class alone, every one on a ground place. */
+const old = (change: Partial<Parameters<typeof planResidents>[0]> = {}) => plan({ placement: 'legacy', ...change });
 
 type Pick = { group: 'pick'; roster: string; seed: number; salt: number; region: string | null; output: { land: number[]; aqua: number[]; air: number[]; flora: number[] } };
 type Listed = { group: 'roster'; name: string; genomes: Genome[] };
@@ -101,17 +105,18 @@ describe('which creatures stand in a landing (the legacy game\'s picking)', () =
   });
 });
 
-describe('where they stand', () => {
+describe('where they stand under the legacy rule', () => {
   it('three on a wide or a medium view and one on a compact one, each on a ground place the kit marks', () => {
-    const wide = plan();
+    const wide = old();
     expect(wide.residents).toHaveLength(3);
-    expect(plan({ sizeClass: 'medium' }).residents).toHaveLength(3);
+    expect(wide.residents.every((r) => r.setting === 'land')).toBe(true);
+    expect(old({ sizeClass: 'medium' }).residents).toHaveLength(3);
     const marked = places('wide').ground.map((slot) => `${slot.x},${slot.ground}`);
     expect(marked).toHaveLength(3);
     expect(wide.residents.map((r) => `${r.place.x},${r.place.ground}`).sort()).toEqual([...marked].sort());
     // Far to near.
     expect(wide.residents.map((r) => r.place.ground)).toEqual([...wide.residents.map((r) => r.place.ground)].sort((a, b) => a - b));
-    const compact = plan({ sizeClass: 'compact', places: places('tall') });
+    const compact = old({ sizeClass: 'compact', places: places('tall') });
     expect(compact.residents).toHaveLength(1);
     // The one that stands is the first the landing picked, on the first place the world takes.
     expect(compact.residents[0]!.genome['seed']).toBe(pickResidents(earth, 133, landingSalt(0, 1, 1), 'land')[0]!['seed']);
@@ -121,10 +126,10 @@ describe('where they stand', () => {
 
   it('a scene with fewer places than residents stands as many as it has places, and says so', () => {
     const two = { ...places('wide'), ground: places('wide').ground.slice(0, 2) };
-    const short = plan({ places: two });
+    const short = old({ places: two });
     expect(short.residents).toHaveLength(2);
     expect(short.gaps).toEqual(['places:ground']);
-    expect(plan({ places: { ...places('wide'), ground: [] } }).residents).toEqual([]);
+    expect(old({ places: { ...places('wide'), ground: [] } }).residents).toEqual([]);
   });
 
   it('plants stand on the flora places, and none on a world with no plant life', () => {
@@ -141,6 +146,180 @@ describe('where they stand', () => {
     const facings = new Set<string>();
     for (let salt = 1; salt < 40; salt++) facings.add(plan({ salt }).residents.map((r) => (r.mirrored ? 'L' : 'R')).join(''));
     expect(facings.size).toBeGreaterThan(3);
+  });
+});
+
+describe('placement by setting (the named improvement on the legacy game)', () => {
+  const fauna = earth.filter((g) => g['kingdom'] === 'fauna');
+  const landOnly = fauna.filter((g) => residentClass(g) === 'land');
+  /** A roster of Earth animals by name, each a land-class genome of its own seed: only the name says where it lives. */
+  const zoo = (names: readonly string[]): Genome[] => names.map((name, i) => ({ ...landOnly[i % landOnly.length]!, seed: 9000 + i, _earthName: name }));
+  const nameOf = (r: { genome: Genome }): string => String(r.genome['_earthName']);
+  const at = (slot: { x: number; ground: number }): string => `${slot.x},${slot.ground}`;
+  const marked = (kind: 'ground' | 'water' | 'air' | 'shore', of: ScenePlaces = places('wide')): string[] => (of[kind] ?? []).map(at);
+  /** The test kit with two shore places marked on its waterline, both in the wide cut. */
+  const shoreKit = parseSceneKit(testSceneKitText('land').replace('slot water0 water 250 315', 'slot water0 water 250 315\nslot shore0 shore 250 320\nslot shore1 shore 500 325'));
+  const SALTS = Array.from({ length: 120 }, (_, i) => i + 1);
+
+  it('the game is wired to it; the legacy rule is still reachable and stands other residents', () => {
+    expect(PLACEMENT_RULE).toBe('setting');
+    expect(plan()).toEqual(plan({ placement: 'setting' }));
+    expect(SALTS.some((salt) => JSON.stringify(plan({ salt })) !== JSON.stringify(old({ salt })))).toBe(true);
+  });
+
+  it('an Earth animal lives where its profile says: the first medium, and at the shore when it is of both the ground and the water', () => {
+    const setting = (name: string, shore: boolean) => residentSetting({ ...landOnly[0]!, _earthName: name }, shore);
+    for (const shore of [true, false]) {
+      expect(setting('Sea Urchin', shore)).toBe('water');
+      expect(setting('Carp', shore)).toBe('water');
+      expect(setting('Civet', shore)).toBe('land');
+      expect(setting('Kingfisher', shore)).toBe('air');
+    }
+    // Ground first or water first, and a duck of all three: each is of both the ground and the water.
+    for (const name of ['Platypus', 'Seal', 'Duck']) {
+      expect(setting(name, true), name).toBe('shore');
+      expect(setting(name, false), name).toBe('land');
+    }
+    // A species with no Earth profile is classed as the legacy landing classes it.
+    expect(new Set(every.filter((g) => g['kingdom'] === 'fauna').map((g) => residentClass(g)))).toEqual(new Set(['land', 'aqua', 'air']));
+    for (const genome of every.filter((g) => g['kingdom'] === 'fauna')) {
+      const cls = residentClass(genome);
+      for (const shore of [true, false]) expect(residentSetting(genome, shore)).toBe(cls === 'aqua' ? 'water' : cls);
+      expect(residentSetting({ ...genome, _earthName: 'No Such Animal' }, true)).toBe(cls === 'aqua' ? 'water' : cls);
+    }
+  });
+
+  it('a sea urchin is never on a ground place: it is in the water, or it does not stand', () => {
+    const roster = zoo(['Sea Urchin', 'Civet', 'Sea Urchin', 'Jaguar', 'Wolf', 'Sea Urchin', 'Kingfisher']);
+    let inWater = 0;
+    for (const salt of SALTS) {
+      for (const stage of ['wide', 'tall'] as const) {
+        const stood = plan({ roster, salt, places: places(stage), sizeClass: stage === 'wide' ? 'wide' : 'compact' });
+        for (const one of stood.residents.filter((r) => nameOf(r) === 'Sea Urchin')) {
+          expect(marked('ground', places(stage))).not.toContain(at(one.place));
+          expect(marked('water', places(stage))).toContain(at(one.place));
+          expect(one.setting).toBe('water');
+          inWater += 1;
+        }
+        for (const one of stood.residents.filter((r) => nameOf(r) !== 'Sea Urchin' && nameOf(r) !== 'Kingfisher')) expect(marked('ground', places(stage))).toContain(at(one.place));
+      }
+      // A scene with no water place stands no urchin at all, and its three are the others.
+      const dry = plan({ roster, salt, places: { ...places('wide'), water: [] } });
+      expect(dry.residents.map(nameOf)).not.toContain('Sea Urchin');
+      expect(dry.residents).toHaveLength(3);
+      // Frozen or gone, the water holds nobody.
+      for (const water of ['frozen', 'none'] as const) expect(plan({ roster, salt, water }).residents.map(nameOf), water).not.toContain('Sea Urchin');
+    }
+    expect(inWater).toBeGreaterThan(100);
+    // Under the legacy rule the same urchin stands on the ground: the fault the improvement cures.
+    expect(SALTS.some((salt) => old({ roster, salt }).residents.some((r) => nameOf(r) === 'Sea Urchin' && marked('ground').includes(at(r.place))))).toBe(true);
+  });
+
+  it('each takes the next free place of its own setting, in the order the landing meets them', () => {
+    const roster = zoo(['Kingfisher', 'Civet', 'Sea Urchin', 'Jaguar', 'Carp', 'Wolf', 'Swift', 'Fox']);
+    for (const salt of SALTS) {
+      const met = meetResidents(roster, 133, salt);
+      expect(seeds(met).sort()).toEqual(seeds(roster).sort());
+      const free = { land: [...marked('ground')], water: [...marked('water')], air: [...marked('air')] };
+      const expected: string[] = [];
+      for (const genome of met) {
+        if (expected.length === 3) break;
+        const place = free[residentSetting(genome, false) as 'land' | 'water' | 'air'].shift();
+        if (place !== undefined) expected.push(`${String(genome['seed'])}@${place}`);
+      }
+      const stood = plan({ roster, salt });
+      expect(stood.residents.map((r) => `${String(r.genome['seed'])}@${at(r.place)}`).sort(), `salt ${salt}`).toEqual(expected.sort());
+      expect(stood.residents.map((r) => r.place.ground)).toEqual([...stood.residents.map((r) => r.place.ground)].sort((a, b) => a - b));
+      expect(stood.gaps).toEqual([]);
+    }
+    // The shuffle is the legacy landing's own stream: a roster of land animals alone is met in the legacy order.
+    for (const salt of SALTS.slice(0, 20)) expect(seeds(meetResidents(landOnly, 133, salt)).slice(0, 3)).toEqual(seeds(pickResidents(landOnly, 133, salt, 'land')));
+  });
+
+  it('one with no free place of its setting is passed over for the next, never moved to another setting', () => {
+    // Five flyers and one civet on a scene with two air places: two fly, the civet stands, nobody else.
+    const roster = zoo(['Kingfisher', 'Swift', 'Eagle', 'Owl', 'Bat', 'Civet']);
+    expect(marked('air')).toHaveLength(2);
+    for (const salt of SALTS) {
+      const stood = plan({ roster, salt });
+      expect(stood.residents).toHaveLength(3);
+      const flyers = stood.residents.filter((r) => r.setting === 'air');
+      expect(flyers.map((r) => at(r.place)).sort()).toEqual([...marked('air')].sort());
+      expect(stood.residents.filter((r) => nameOf(r) === 'Civet').map((r) => r.setting)).toEqual(['land']);
+      for (const one of stood.residents) expect(marked(one.setting === 'air' ? 'air' : 'ground')).toContain(at(one.place));
+    }
+    // With nobody but flyers the view holds two, and says which kind of place ran out.
+    const birds = plan({ roster: zoo(['Kingfisher', 'Swift', 'Eagle', 'Owl']) });
+    expect(birds.residents).toHaveLength(2);
+    expect(birds.residents.every((r) => r.setting === 'air')).toBe(true);
+    expect(birds.gaps).toEqual(['places:air']);
+    // No place of its setting at all: it does not stand, on any place.
+    const none = plan({ roster: zoo(['Kingfisher', 'Swift', 'Sea Urchin']), places: { ...places('wide'), air: [], water: [] } });
+    expect(none.residents).toEqual([]);
+    expect(none.gaps).toEqual(['places:air', 'places:water']);
+  });
+
+  it('an animal of both the ground and the water stands at the shore where the scene has a shore place, else on the ground', () => {
+    const roster = zoo(['Platypus', 'Civet', 'Otter', 'Seal', 'Jaguar']);
+    const withShore = places('wide', shoreKit);
+    expect(marked('shore', withShore)).toHaveLength(2);
+    expect(places('wide').shore).toBeUndefined();
+    let shore = 0;
+    for (const salt of SALTS) {
+      const stood = plan({ roster, salt, places: withShore });
+      for (const one of stood.residents) {
+        const amphibious = ['Platypus', 'Otter', 'Seal'].includes(nameOf(one));
+        expect(one.setting, nameOf(one)).toBe(amphibious ? 'shore' : 'land');
+        expect(marked(amphibious ? 'shore' : 'ground', withShore)).toContain(at(one.place));
+        if (amphibious) shore += 1;
+      }
+      // Three are of the shore and the scene has two shore places: never more than two stand there.
+      expect(stood.residents.filter((r) => r.setting === 'shore').length).toBeLessThanOrEqual(2);
+      // A kit that marks no shore place: every one of them is on the ground, and none in the water.
+      const plainKit = plan({ roster, salt });
+      expect(plainKit.residents).toHaveLength(3);
+      for (const one of plainKit.residents) {
+        expect(one.setting).toBe('land');
+        expect(marked('ground')).toContain(at(one.place));
+      }
+      // The water frozen or gone: the shore places hold nobody, and they stand on the ground.
+      for (const one of plan({ roster, salt, places: withShore, water: 'frozen' }).residents) expect(marked('ground', withShore)).toContain(at(one.place));
+    }
+    expect(shore).toBeGreaterThan(100);
+  });
+
+  it('a compact view holds one, the first the landing meets that has a place', () => {
+    const roster = zoo(['Sea Urchin', 'Kingfisher', 'Civet', 'Jaguar']);
+    for (const salt of SALTS.slice(0, 40)) {
+      const compact = plan({ roster, salt, sizeClass: 'compact', places: places('tall') });
+      expect(compact.residents).toHaveLength(1);
+      expect(compact.residents[0]!.genome['seed']).toBe(meetResidents(roster, 133, salt)[0]!['seed']);
+    }
+  });
+
+  it('the legacy switch stands the legacy game\'s recorded picks, every one on a ground place', () => {
+    let compared = 0;
+    for (const one of picks) {
+      const roster = listed.get(one.roster)!;
+      const stood = old({ roster, planetSeed: one.seed, salt: one.salt, regionKey: one.region });
+      expect(seeds(stood.residents.map((r) => r.genome)).sort(), `${one.roster} seed ${one.seed} salt ${one.salt}`).toEqual([...one.output.land].sort());
+      for (const r of stood.residents) expect(marked('ground')).toContain(at(r.place));
+      compared += stood.residents.length;
+    }
+    expect(compared).toBeGreaterThan(800);
+    // And the improvement does not: on some recorded landing it stands a swimmer or a flyer the legacy game never showed there.
+    expect(picks.some((one) => plan({ roster: listed.get(one.roster)!, planetSeed: one.seed, salt: one.salt }).residents.some((r) => r.setting !== 'land'))).toBe(true);
+  });
+
+  it('the deep, the reef and a deck are the legacy game\'s under either rule', () => {
+    for (const route of ['reef', 'abyss', 'deck'] as const) {
+      const scene = composeScene(parseSceneKit(testSceneKitText(route)), { worldSeed: 7, regionKey: 'coral', route, stage: 'wide', light: 'day', vegetation: true, water: 'liquid' }).slots;
+      const [now, then] = [plan({ roster: every, route, places: scene }), old({ roster: every, route, places: scene })];
+      expect(now).toEqual(then);
+      expect(now.residents.length).toBeGreaterThan(0);
+      expect(seeds(now.residents.map((r) => r.genome)).sort()).toEqual(seeds(pickResidents(every, 133, landingSalt(0, 1, 1), route).slice(0, now.residents.length)).sort());
+      expect(new Set(now.residents.map((r) => r.setting))).toEqual(new Set([route === 'deck' ? 'air' : 'water']));
+    }
   });
 });
 
@@ -172,7 +351,7 @@ describe('a fauna-free region', () => {
 
 describe('what a resident is doing', () => {
   const catalogue = testCatalogue();
-  const one = plan().residents[0]!;
+  const one = old().residents[0]!;
 
   it('it rests, and at the start of each of its alert periods it plays the motion kit\'s alert', () => {
     expect(one.alertEveryMs).toBeGreaterThanOrEqual(RESIDENT_ALERT.minGapMs);

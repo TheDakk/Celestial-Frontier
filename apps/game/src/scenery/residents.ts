@@ -14,16 +14,25 @@
    ported. Whether a region whose profile lists no fauna family stands none is `FAUNA_FREE_RULE` below.
 
    WHERE is the scenery kit's: each stands on a place the kit marks for its kind, in the order the world takes them.
+
+   PLACEMENT BY SETTING is an IMPROVEMENT on the legacy game (Dakk's rule B of 2026-12-05), switched by
+   `PLACEMENT_RULE` below. The legacy game shows only the land class on a land or a shore landing, every one on the
+   ground: a sea urchin stood on dry soil and no flyer was ever seen. Under the improvement such a landing draws its
+   residents by the same seeded shuffle from ALL the world's animals, and each stands in its own setting: on the
+   ground, in the water, at the shore (part in the water) or in the air. One with no free place of its setting is
+   passed over for the next in the shuffle; none ever stands in another setting. The deep, the reef and a deck are
+   as the legacy game has them under either rule.
    HOW MANY and the alert are the painted port's (`worldlife/residents.ts`): three on a wide or a medium view, one on
    a compact one; each plays the motion kit's `idle` and, every 6 to 14 seconds of its own, `alert`. Under reduced
    motion each stands at rest. */
 import type { Catalogue } from '@cf/art-format';
 import { recipeFor } from '@cf/art-recipe';
-import type { SceneSlot, SlotKind } from '@cf/art-scene';
+import type { ScenePlaces, SceneSlot, SlotKind } from '@cf/art-scene';
 import type { SceneRoute } from '@cf/domain-landing';
 import { hashInt, mulberry32 } from '@cf/domain-rand';
 import { habOf, locoOf } from '@cf/domain-speciestraits';
 import { TEMPLATE_NAMES, buildTimeline, restingAction, type TemplateName } from '@cf/motion';
+import { earthFaunaMedia } from '@cf/species-data';
 import { regionHasFauna } from './profile';
 
 export type Genome = Readonly<Record<string, unknown>>;
@@ -46,6 +55,17 @@ export const RESIDENT_ALERT = Object.freeze({ minGapMs: 6000, maxGapMs: 14000 })
  */
 export const FAUNA_FREE_RULE: 'legacy' | 'none' = 'legacy';
 
+/**
+ * Where a land or a shore landing stands its residents. `setting`: each in its own setting, drawn from all the
+ * world's animals (the improvement; Dakk's rule B of 2026-12-05). `legacy`: the legacy game's, the land class alone
+ * and every one on a ground place. Both are built and tested; this line chooses.
+ */
+export const PLACEMENT_RULE: 'setting' | 'legacy' = 'setting';
+/** Where a resident lives in the scene. `shore`: at the near bank's waterline, part in the water. */
+export type ResidentSetting = 'land' | 'water' | 'shore' | 'air';
+/** The kind of place a resident of each setting stands on. */
+const SETTING_PLACES: Readonly<Record<ResidentSetting, SlotKind>> = Object.freeze({ land: 'ground', water: 'water', shore: 'shore', air: 'air' });
+
 /** How a creature gets about, as the legacy landing classes it (11078-11083). */
 export function residentClass(genome: Genome): ResidentClass {
   const loco = locoOf(genome as Record<string, unknown>);
@@ -53,6 +73,22 @@ export function residentClass(genome: Genome): ResidentClass {
   if (/swim|filter|current/.test(loco) || /open ocean|sea shallows|vent fields/.test(habitat)) return 'aqua';
   if (/glider|floater|drift/.test(loco) || /cloud decks/.test(habitat)) return 'air';
   return 'land';
+}
+
+/**
+ * The setting a creature lives in. An Earth animal's is read from its profile's media: one of both the ground and
+ * the water lives at the shore where the scene has a shore place (`shore`), else on the ground; any other lives in
+ * the first medium its profile names. A species with no Earth profile is classed as the legacy landing classes it.
+ */
+export function residentSetting(genome: Genome, shore: boolean): ResidentSetting {
+  const name = genome['_earthName'];
+  const media = typeof name === 'string' ? earthFaunaMedia(name) : undefined;
+  if (media !== undefined && media.length > 0) {
+    if (media.includes('ground') && media.includes('water')) return shore ? 'shore' : 'land';
+    return media[0] === 'ground' ? 'land' : media[0]!;
+  }
+  const cls = residentClass(genome);
+  return cls === 'aqua' ? 'water' : cls;
 }
 
 /** The kind of creature each scene shows, and the kind of place it stands on. */
@@ -66,16 +102,27 @@ const SCENE_LIFE: Readonly<Record<SceneRoute, { readonly cls: ResidentClass; rea
 export function pickResidents(roster: readonly Genome[], planetSeed: number, salt: number, route: SceneRoute): Genome[] {
   const { cls } = SCENE_LIFE[route];
   const of = roster.filter((genome) => genome['kingdom'] === 'fauna' && residentClass(genome) === cls);
-  if (cls === 'land') {
-    const draw = mulberry32(hashInt(planetSeed, 0x5eed, salt + 7) >>> 0);
-    for (let i = of.length - 1; i > 0; i--) {
-      const j = (draw() * (i + 1)) | 0;
-      const held = of[i]!;
-      of[i] = of[j]!;
-      of[j] = held;
-    }
-  }
+  if (cls === 'land') shuffle(of, planetSeed, salt);
   return of.slice(0, LEGACY_MOST[cls]);
+}
+
+/** The legacy landing's shuffle (11108), in place: the stream of the world's seed and the landing's own salt. */
+function shuffle(of: Genome[], planetSeed: number, salt: number): void {
+  const draw = mulberry32(hashInt(planetSeed, 0x5eed, salt + 7) >>> 0);
+  for (let i = of.length - 1; i > 0; i--) {
+    const j = (draw() * (i + 1)) | 0;
+    const held = of[i]!;
+    of[i] = of[j]!;
+    of[j] = held;
+  }
+}
+
+/** Every animal of the roster in the order a land or a shore landing meets them under placement by setting: the
+ *  legacy shuffle, over all the world's animals and not the land class alone. */
+export function meetResidents(roster: readonly Genome[], planetSeed: number, salt: number): Genome[] {
+  const of = roster.filter((genome) => genome['kingdom'] === 'fauna');
+  shuffle(of, planetSeed, salt);
+  return of;
 }
 
 /** The plants a land or a shore scene stands: the first two land plants of the roster. */
@@ -87,7 +134,10 @@ export function pickFlora(roster: readonly Genome[], route: SceneRoute): Genome[
 export interface Resident {
   readonly genome: Genome;
   readonly kind: 'animal' | 'plant';
-  /** The place it stands on, in the scene's own pixels: its column and the row its feet rest on. */
+  /** Where it lives in the scene: the setting of the place it stands on. */
+  readonly setting: ResidentSetting;
+  /** The place it stands on, in the scene's own pixels: its column and the row its feet rest on (in the water and at
+   *  the shore, the row of the water's surface on it). */
   readonly place: { readonly x: number; readonly ground: number };
   /** Faces left. */
   readonly mirrored: boolean;
@@ -98,7 +148,8 @@ export interface ResidentPlan {
   /** Far to near: the order they are drawn in. */
   readonly residents: readonly Resident[];
   readonly flora: readonly Resident[];
-  /** `places:<kind>` when the scene marks fewer places than there are residents to stand. */
+  /** `places:<kind>` when the scene marks fewer places than there are residents to stand: under placement by
+   *  setting, each kind a species was passed over for, when fewer stand in the end than the view holds. */
   readonly gaps: readonly string[];
 }
 
@@ -110,28 +161,55 @@ export function planResidents(input: Readonly<{
   route: SceneRoute;
   regionKey: string | null;
   sizeClass: keyof typeof RESIDENT_COUNT;
-  places: Readonly<Record<SlotKind, readonly SceneSlot[]>>;
+  places: ScenePlaces;
   /** The world has plant life to draw (the card's Life row). */
   vegetation: boolean;
+  /** The scene's water (the scene request's): where it is frozen or gone no place in the water or at the shore is
+   *  free. Liquid when not said. */
+  water?: 'liquid' | 'frozen' | 'none';
   faunaFree?: typeof FAUNA_FREE_RULE;
+  placement?: typeof PLACEMENT_RULE;
 }>): ResidentPlan {
   const { route, places } = input;
   const gaps: string[] = [];
-  const stand = (genomes: readonly Genome[], kind: SlotKind, as: Resident['kind'], draw: () => number): Resident[] => {
-    const stood = genomes.slice(0, places[kind].length).map((genome, i): Resident => Object.freeze({
-      genome, kind: as, place: Object.freeze({ x: places[kind][i]!.x, ground: places[kind][i]!.ground }),
-      mirrored: draw() < 0.5,
-      alertEveryMs: as === 'plant' ? 0 : RESIDENT_ALERT.minGapMs + Math.floor(draw() * (RESIDENT_ALERT.maxGapMs - RESIDENT_ALERT.minGapMs)),
-    }));
+  const of = (kind: SlotKind): readonly SceneSlot[] => places[kind] ?? [];
+  const one = (genome: Genome, slot: SceneSlot, as: Resident['kind'], setting: ResidentSetting, draw: () => number): Resident => Object.freeze({
+    genome, kind: as, setting, place: Object.freeze({ x: slot.x, ground: slot.ground }),
+    mirrored: draw() < 0.5,
+    alertEveryMs: as === 'plant' ? 0 : RESIDENT_ALERT.minGapMs + Math.floor(draw() * (RESIDENT_ALERT.maxGapMs - RESIDENT_ALERT.minGapMs)),
+  });
+  const farToNear = (stood: Resident[]): Resident[] => stood.sort((a, b) => a.place.ground - b.place.ground);
+  const stand = (genomes: readonly Genome[], kind: SlotKind, as: Resident['kind'], setting: ResidentSetting, draw: () => number): Resident[] => {
+    const stood = genomes.slice(0, of(kind).length).map((genome, i) => one(genome, of(kind)[i]!, as, setting, draw));
     if (stood.length < genomes.length) gaps.push(`places:${kind}`);
-    return stood.sort((a, b) => a.place.ground - b.place.ground);
+    return farToNear(stood);
+  };
+  /** Each animal the landing meets takes the next free place of its own setting, until the view holds its count. */
+  const bySetting = (count: number, draw: () => number): Resident[] => {
+    const liquid = (input.water ?? 'liquid') === 'liquid';
+    const free: Record<ResidentSetting, SceneSlot[]> = { land: [...of('ground')], water: liquid ? [...of('water')] : [], shore: liquid ? [...of('shore')] : [], air: [...of('air')] };
+    const shore = free.shore.length > 0;
+    const stood: Resident[] = [];
+    const short = new Set<string>();
+    for (const genome of meetResidents(input.roster, input.planetSeed, input.salt)) {
+      if (stood.length >= count) break;
+      const setting = residentSetting(genome, shore);
+      const slot = free[setting].shift();
+      if (slot === undefined) short.add(`places:${SETTING_PLACES[setting]}`);
+      else stood.push(one(genome, slot, 'animal', setting, draw));
+    }
+    if (stood.length < count) gaps.push(...[...short].sort());
+    return farToNear(stood);
   };
   const empty = (input.faunaFree ?? FAUNA_FREE_RULE) === 'none' && input.regionKey !== null && !regionHasFauna(input.regionKey);
-  const picked = empty ? [] : pickResidents(input.roster, input.planetSeed, input.salt, route).slice(0, RESIDENT_COUNT[input.sizeClass]);
   // The painted port's stream for a resident's facing and alert, by the world and the landing.
   const draw = mulberry32(hashInt(input.planetSeed, 0x5e51, input.salt) >>> 0);
-  const residents = stand(picked, SCENE_LIFE[route].places, 'animal', draw);
-  const flora = stand(input.vegetation ? pickFlora(input.roster, route) : [], 'flora', 'plant', mulberry32(hashInt(input.planetSeed, 0xf10a, input.salt) >>> 0));
+  const life = SCENE_LIFE[route];
+  const count = Math.min(RESIDENT_COUNT[input.sizeClass], LEGACY_MOST[life.cls]);
+  const residents = empty ? []
+    : life.cls === 'land' && (input.placement ?? PLACEMENT_RULE) === 'setting' ? bySetting(count, draw)
+      : stand(pickResidents(input.roster, input.planetSeed, input.salt, route).slice(0, RESIDENT_COUNT[input.sizeClass]), life.places, 'animal', life.cls === 'aqua' ? 'water' : life.cls, draw);
+  const flora = stand(input.vegetation ? pickFlora(input.roster, route) : [], 'flora', 'plant', 'land', mulberry32(hashInt(input.planetSeed, 0xf10a, input.salt) >>> 0));
   return Object.freeze({ residents: Object.freeze(residents), flora: Object.freeze(flora), gaps: Object.freeze(gaps) });
 }
 

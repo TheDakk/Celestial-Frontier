@@ -243,9 +243,11 @@ describe('the cut', () => {
   });
 
   it('the places are given by kind where the cut shows them, and a place the cut does not show is not given', () => {
-    const sorted = (scene: ComposedScene, kind: (typeof SLOT_KINDS)[number]): string[] => scene.slots[kind].map((s) => `${s.name} ${s.x},${s.ground}`).sort();
+    const sorted = (scene: ComposedScene, kind: (typeof SLOT_KINDS)[number]): string[] => (scene.slots[kind] ?? []).map((s) => `${s.name} ${s.x},${s.ground}`).sort();
     const wide = composeScene(KIT, ask({ stage: 'wide' }));
-    expect(Object.keys(wide.slots)).toEqual([...SLOT_KINDS]);
+    // Every kind but shore: this kit marks no shore place, and its scenes are key for key what was recorded.
+    expect(Object.keys(wide.slots)).toEqual(SLOT_KINDS.filter((kind) => kind !== 'shore'));
+    expect(wide.slots.shore).toBeUndefined();
     expect(sorted(wide, 'flora')).toEqual(['flora0 120,220', 'flora1 250,230', 'flora2 440,220']);
     expect(sorted(wide, 'ground')).toEqual(['ground0 180,215', 'ground1 320,215', 'ground2 420,215']);
     expect(sorted(wide, 'water')).toEqual(['water0 170,185', 'water1 320,190']);
@@ -259,6 +261,25 @@ describe('the cut', () => {
     expect(sorted(tall, 'herd')).toEqual(['herd1 256,272']);
     expect(tall.horizon).toBe(250);
     expect(composeScene(KIT, ask({ route: 'abyss' })).horizon).toBeNull();
+  });
+
+  it('a kit that marks shore places gives them where the cut shows them, and nothing else of the scene changes', () => {
+    // Canvas 250,315 and 420,320 are in the wide cut (its corner is 80,130); the tall cut's columns are 174 to 465.
+    const text = testSceneKitText().replace('slot water0 water 250 315', 'slot water0 water 250 315\nslot shore0 shore 250 320\nslot shore1 shore 500 325');
+    expect(text).not.toBe(testSceneKitText());
+    const kit = parseSceneKit(text);
+    const [wide, plain] = [composeScene(kit, ask({ stage: 'wide' })), composeScene(KIT, ask({ stage: 'wide' }))];
+    expect(Object.keys(wide.slots)).toEqual([...SLOT_KINDS]);
+    expect([...wide.slots.shore!].map((s) => `${s.name} ${s.x},${s.ground}`).sort()).toEqual(['shore0 170,190', 'shore1 420,195']);
+    expect(wide.slots.shore!.every((s) => s.kind === 'shore')).toBe(true);
+    expect(composeScene(kit, ask({ stage: 'tall' })).slots.shore!.map((s) => s.name)).toEqual(['shore0']);
+    // The other kinds are taken in the same order, and the planes are the same: a new kind moves nothing.
+    const { shore: _shore, ...others } = wide.slots;
+    expect(others).toEqual(plain.slots);
+    expect(wide.steps).toEqual(plain.steps);
+    // A cut that shows no shore place has no shore key.
+    const far = parseSceneKit(testSceneKitText().replace('slot water0 water 250 315', 'slot water0 water 250 315\nslot shore1 shore 600 325'));
+    expect(composeScene(far, ask({ stage: 'tall' })).slots.shore).toBeUndefined();
   });
 
   it('the places of a kind are taken in an order the world\'s seed decides, not the order of the file', () => {

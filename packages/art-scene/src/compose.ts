@@ -45,6 +45,8 @@ export interface SceneRequest {
   /** The world's water: a liquid band is drawn as water (`water.ts`); a frozen one is the kit's `ice`, none its `dry` bed. */
   readonly water: 'liquid' | 'frozen' | 'none';
 }
+/** A scene's places by kind (see `ComposedScene.slots`). */
+export type ScenePlaces = Readonly<Record<Exclude<SlotKind, 'shore'>, readonly SceneSlot[]>> & { readonly shore?: readonly SceneSlot[] };
 export interface ScenePicture extends Picture { readonly w: number; readonly h: number; readonly pixels: Uint16Array }
 export type SceneStep =
   | { readonly kind: 'plane'; readonly name: PlaneName; readonly buffer: ScenePicture }
@@ -58,8 +60,12 @@ export interface ComposedScene {
   readonly steps: readonly SceneStep[];
   /** The colour (0xRRGGBB) of each kit pixel value in the light asked for, on a world with or without plant life as asked; index 0 is 0. The same table serves every plane. A scene with a water step has the band's four mixed colours after the kit's. */
   readonly colours: readonly number[];
-  /** The places the cut shows, by kind, in the cut's own coordinates, in the order this world takes them. */
-  readonly slots: Readonly<Record<SlotKind, readonly SceneSlot[]>>;
+  /**
+   * The places the cut shows, by kind, in the cut's own coordinates, in the order this world takes them. Every kind
+   * is here but `shore`, which is here only where the cut shows a shore place: a scene of a kit that marks none is
+   * what it was before the kind was read, key for key (the recorded scenes hold every key).
+   */
+  readonly slots: ScenePlaces;
   /** The row of the cut where the sky meets the land or the sea, or null when the route has none. */
   readonly horizon: number | null;
   /** `route:<asked>` when the kit lacks the route and its first is shown; `state:ice`, `state:dry` when the world's water has no layer in the kit. */
@@ -157,7 +163,8 @@ export function composeScene(kit: SceneKit, request: SceneRequest): ComposedScen
 
   const shown = route.slots.filter((slot) => slot.x >= cut.x && slot.x < cut.x + w && slot.ground >= cut.y && slot.ground < cut.y + h)
     .map((slot) => ({ ...slot, x: slot.x - cut.x, ground: slot.ground - cut.y }));
-  const slots = Object.fromEntries(SLOT_KINDS.map((kind) => [kind, orderPlaces(shown, kind, request.worldSeed, request.regionKey)])) as Record<SlotKind, SceneSlot[]>;
+  const slots = Object.fromEntries(SLOT_KINDS.map((kind) => [kind, orderPlaces(shown, kind, request.worldSeed, request.regionKey)] as const)
+    .filter(([kind, places]) => kind !== 'shore' || places.length > 0)) as unknown as ScenePlaces;
   const horizon = route.horizon === null ? null : route.horizon - cut.y;
   return { w, h, steps, colours, slots, horizon, gaps };
 }

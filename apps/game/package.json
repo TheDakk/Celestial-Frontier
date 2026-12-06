@@ -38,7 +38,8 @@
     "@cf/domain-worldkinds": "*",
     "@cf/motion": "*",
     "@cf/persistence": "*",
-    "@cf/scene": "*"
+    "@cf/scene": "*",
+    "@cf/species-data": "*"
   },
   "devDependencies": {
     "vite": "8.2.0"

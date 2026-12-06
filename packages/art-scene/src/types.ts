@@ -36,16 +36,18 @@ export type SceneStage = (typeof SCENE_STAGES)[number];
 /**
  * What stands at a place: one of the world's plants (`flora`), a creature on the ground (`ground`), a swimmer
  * (`water`), a flyer (`air`), a distant herd animal (`herd`), a settlement of the world's era (`settlement`), a titan
- * (`titan`), the foot of the settlement's road at the picture's near edge (`road`), a gas world's storm spot (`spot`).
+ * (`titan`), the foot of the settlement's road at the picture's near edge (`road`), a gas world's storm spot (`spot`),
+ * a creature of both the ground and the water at the near bank's waterline, part in the water (`shore`).
  */
-export const SLOT_KINDS = ['flora', 'ground', 'water', 'air', 'herd', 'settlement', 'titan', 'road', 'spot'] as const;
+export const SLOT_KINDS = ['flora', 'ground', 'water', 'air', 'herd', 'settlement', 'titan', 'road', 'spot', 'shore'] as const;
 export type SlotKind = (typeof SLOT_KINDS)[number];
 /**
  * The layer a thing of each kind stands on: it must be drawn there in every alternate. A swimmer, a flyer, a titan
- * (it looms in front of every ridge) and a storm spot stand on none; nor does a plant on a deck, where it floats.
+ * (it looms in front of every ridge), a storm spot and a creature at the shore (it is in the water band, and the
+ * ground plane is drawn over its foot) stand on none; nor does a plant on a deck, where it floats.
  */
 export const STANDS_ON: Readonly<Record<SlotKind, BaseLayerName | null>> = {
-  flora: 'ground', ground: 'ground', water: null, air: null, herd: 'middle', settlement: 'middle', titan: null, road: 'ground', spot: null,
+  flora: 'ground', ground: 'ground', water: null, air: null, herd: 'middle', settlement: 'middle', titan: null, road: 'ground', spot: null, shore: null,
 };
 
 export const SCENE_WIDTH = 640;
@@ -80,7 +82,7 @@ export interface SceneLayer {
   readonly ramps: readonly string[];
   readonly alternates: readonly SceneAlternate[];
 }
-/** A place something stands: its column and the canvas row its feet rest on (for a swimmer or a flyer, its lowest row). */
+/** A place something stands: its column and the canvas row its feet rest on (for a flyer, its lowest row; for a swimmer and at the shore, the row of the water's surface on it). */
 export interface SceneSlot { readonly name: string; readonly kind: SlotKind; readonly x: number; readonly ground: number }
 /** Rows `y0` to `y1` of the canvas are water in the colours of `ramp`: a calm body, darker under what stands over row `y0`. */
 export interface SceneWater { readonly y0: number; readonly y1: number; readonly ramp: string }
