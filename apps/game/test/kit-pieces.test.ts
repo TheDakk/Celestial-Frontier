@@ -1,171 +1,248 @@
 // @vitest-environment jsdom
-import { crc32, inflateSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
-import { PIECE_NAMES, drawPiece, parseInterfaceSheet, standInPiece, type InterfaceSheet } from '@cf/art-interface';
-import { testInterfaceSheetText } from '@cf/art-testparts';
-import { SCROLL_THUMB_PX, SLIDER_THUMB_PX, encodePng, installPieces, pieceGaps, piecesStyleText, placeholderSheet, pngAddress, skin, useSheet } from '../src/ui';
+import { PIECE_NAMES, parseInterfaceSheet, pieceRects, sliderParts, standInPiece, type InterfaceSheet, type Piece } from '@cf/art-interface';
+import { testInterfacePiecesText, testInterfaceSheetText } from '@cf/art-testparts';
+import { currentSheet, installKit, kitScale, kitStyleText, onSheetChange, pieceGaps, placeholderSheet, skin, useSheet, wornPiece } from '../src/ui';
+import { box, fillsOf, paintsOf, recordFills, setRatio, stubObservers, watching } from './support/kit-page';
 
-afterEach(() => { useSheet(null); pieceGaps.length = 0; document.head.innerHTML = ''; });
-
-/** A PNG as its chunks and, from them, the colour (0xRRGGBB) of each pixel, null where it is clear. Every chunk's
- *  check sum is checked as a browser checks it, and the packed pixels' own as inflating checks it. */
-function decode(bytes: Uint8Array): { w: number; h: number; colours: Array<number | null>; kinds: string[] } {
-  expect([...bytes.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const chunks = new Map<string, Uint8Array>();
-  const kinds: string[] = [];
-  for (let at = 8; at < bytes.length;) {
-    const length = view.getUint32(at);
-    const kind = String.fromCharCode(...bytes.subarray(at + 4, at + 8));
-    expect(view.getUint32(at + 8 + length), `the check sum of ${kind}`).toBe(crc32(bytes.subarray(at + 4, at + 8 + length)));
-    chunks.set(kind, bytes.subarray(at + 8, at + 8 + length));
-    kinds.push(kind);
-    at += 12 + length;
-  }
-  const head = chunks.get('IHDR')!;
-  const [w, h] = [new DataView(head.buffer, head.byteOffset).getUint32(0), new DataView(head.buffer, head.byteOffset).getUint32(4)];
-  expect([...head.subarray(8)]).toEqual([8, 3, 0, 0, 0]);
-  const palette = chunks.get('PLTE')!;
-  const clear = chunks.get('tRNS')!;
-  const raw = inflateSync(chunks.get('IDAT')!);
-  expect(raw.length).toBe(h * (w + 1));
-  const colours: Array<number | null> = [];
-  for (let y = 0; y < h; y++) {
-    expect(raw[y * (w + 1)]).toBe(0);
-    for (let x = 0; x < w; x++) {
-      const index = raw[y * (w + 1) + 1 + x]!;
-      colours.push(index < clear.length && clear[index] === 0 ? null : (palette[index * 3]! << 16) | (palette[index * 3 + 1]! << 8) | palette[index * 3 + 2]!);
-    }
-  }
-  return { w, h, colours, kinds };
-}
-const decodeAddress = (address: string): ReturnType<typeof decode> => {
-  expect(address.startsWith('data:image/png;base64,')).toBe(true);
-  return decode(Uint8Array.from(atob(address.slice('data:image/png;base64,'.length)), (c) => c.charCodeAt(0)));
-};
-
-describe('encodePng', () => {
-  it('is a PNG a decoder reads back to the same picture: each value in its colour, 0 clear', () => {
-    const picture = { w: 3, h: 2, pixels: [0, 1, 2, 2, 1, 0] };
-    const read = decode(encodePng(picture, [0x112233, 0xffe3a0]));
-    expect(read).toEqual({ w: 3, h: 2, colours: [null, 0x112233, 0xffe3a0, 0xffe3a0, 0x112233, null], kinds: ['IHDR', 'PLTE', 'tRNS', 'IDAT', 'IEND'] });
-  });
-  it('the same picture is the same bytes, and another picture is not', () => {
-    const picture = { w: 2, h: 1, pixels: [1, 0] };
-    expect(encodePng(picture, [0xff0000])).toEqual(encodePng({ ...picture }, [0xff0000]));
-    expect(encodePng(picture, [0xff0000])).not.toEqual(encodePng({ w: 2, h: 1, pixels: [0, 1] }, [0xff0000]));
-    expect(encodePng(picture, [0xff0000])).not.toEqual(encodePng(picture, [0x00ff00]));
-  });
-  it('a value above the colours is clear, never another colour', () => {
-    expect(decode(encodePng({ w: 2, h: 1, pixels: [2, 1] }, [0xabcdef])).colours).toEqual([null, 0xabcdef]);
-  });
-  it('a picture too large for one stored block reads back whole', () => {
-    const [w, h] = [300, 300];
-    const pixels = Uint8Array.from({ length: w * h }, (_, i) => (i % 7 === 0 ? 0 : 1 + (i % 2)));
-    const read = decode(encodePng({ w, h, pixels }, [0x010203, 0x040506]));
-    expect(read.colours).toEqual([...pixels].map((value) => (value === 0 ? null : value === 1 ? 0x010203 : 0x040506)));
-  });
-  it('refuses a picture with no pixels', () => {
-    expect(() => encodePng({ w: 0, h: 4, pixels: [] }, [1])).toThrow(RangeError);
-  });
-  it('pngAddress is that PNG as an address', () => {
-    expect(decodeAddress(pngAddress({ w: 1, h: 1, pixels: [1] }, [0x58d9db])).colours).toEqual([0x58d9db]);
-  });
-});
+stubObservers();
+recordFills();
+afterEach(() => { useSheet(null); setRatio(1); document.head.innerHTML = ''; document.body.innerHTML = ''; });
 
 const block = (name: string, head: string, rows: readonly string[]): string => `\npiece ${name} ${head}\n${rows.join('\n')}\n`;
 const BUTTON = block('button-rest', 'size=7,6 fixed=2,3,2,1 least=6,4 inset=1,2,3,0 colours=1,5,0', ['.111121', '1333321', '1333331', '1333331', '1333331', '2222222']);
-/** A slider 20 wide (a track of 7, a thumb of 13) and a scroll mark 20 high (a thumb of 15, a track of 5). */
-const SLIDER = block('slider', 'size=20,3 fixed=1,14,1,1 least=16,3 inset=0,0,0,0 colours=1,5', ['.......2222222222222', '.1111112222222222222', '.......2222222222222']);
-const SCROLL = block('scroll-mark', 'size=3,20 fixed=1,1,15,2 least=3,18 inset=0,0,0,0 colours=5,1', [...Array.from({ length: 15 }, () => '111'), ...Array.from({ length: 5 }, () => '.2.')]);
+const FOCUS = BUTTON.replace('button-rest', 'button-keyboard-focus');
 const WINDOW = block('viewing-window-frame', 'size=6,6 fixed=2,2,2,2 least=5,5 inset=1,1,1,1 colours=1', ['..11..', '.1..1.', '1....1', '1....1', '.1..1.', '..11..']);
 const sheetWith = (...blocks: string[]): InterfaceSheet => parseInterfaceSheet(testInterfaceSheetText() + blocks.join(''));
-const valueOf = (text: string, name: string): string => new RegExp(`--kp-${name}:(.*?);(?:--kp-|\\})`).exec(text)?.[1] ?? `(no --kp-${name})`;
+const withPieces = (): InterfaceSheet => parseInterfaceSheet(`${testInterfaceSheetText()}\n${testInterfacePiecesText()}`);
+const valueOf = (text: string, name: string): string => new RegExp(`--${name}:(.*?);(?:--|\\})`).exec(text)?.[1] ?? `(no --${name})`;
+const art = (n: number): string => `calc(${n}*var(--kit-px))`;
+/** What the fixed-corner rule paints on a box, as the colour of each pixel in a sheet's palette. */
+function ruled(sheet: InterfaceSheet, piece: Piece, w: number, h: number, k: number): string[][] {
+  const rows = Array.from({ length: h }, () => new Array<string>(w).fill(''));
+  for (const [x, y, rw, rh, value] of pieceRects(piece, w, h, k)) {
+    for (let j = y; j < y + rh; j++) rows[j]!.fill(`#${sheet.palette.colours[piece.colours[value - 1]!]!.toString(16).padStart(6, '0')}`, x, x + rw);
+  }
+  return rows;
+}
+const worn = (name: Parameters<typeof skin>[0]): HTMLCanvasElement => document.body.appendChild(skin(name));
 
-describe('piecesStyleText', () => {
-  it('gives a piece as a border image cut at its margins, with its inset, its least size and its own size', () => {
-    const sheet = sheetWith(BUTTON);
-    const text = piecesStyleText(sheet, []);
-    expect(text.startsWith(':root{') && text.endsWith('}')).toBe(true);
-    const image = valueOf(text, 'button-rest');
-    // Top, right, bottom, left, as the stylesheet reads four measures: the margins were written left, right, top, bottom.
-    expect(image).toMatch(/^url\("data:image\/png;base64,[A-Za-z0-9+/=]+"\) 2 3 1 2 fill \/ 2px 3px 1px 2px \/ 0 repeat$/);
-    expect(['pad', 'w', 'h', 'nw', 'nh'].map((part) => valueOf(text, `button-rest-${part}`))).toEqual(['3px 2px 0px 1px', '6px', '4px', '7px', '6px']);
-    // The picture at that address is the piece as drawn, in the palette's colours.
-    const piece = sheet.pieces.get('button-rest')!;
-    const read = decodeAddress(/url\("([^"]+)"\)/.exec(image)![1]!);
-    expect([read.w, read.h]).toEqual([7, 6]);
-    expect(read.colours).toEqual([...drawPiece(piece, 7, 6).pixels].map((value) => (value === 0 ? null : sheet.palette.colours[piece.colours[value - 1]!]!)));
-  });
-  it('names every piece of the shared list; the ones the sheet lacks are the plain box, and are told', () => {
-    const lacked: string[] = [];
-    const sheet = sheetWith(BUTTON);
-    const text = piecesStyleText(sheet, lacked);
-    expect(lacked).toEqual(PIECE_NAMES.filter((name) => name !== 'button-rest'));
-    const box = standInPiece(sheet.palette.ramps['ink']![1]);
-    for (const name of lacked) {
-      expect(valueOf(text, name), name).toMatch(/ 1 1 1 1 fill \/ 1px 1px 1px 1px \/ 0 repeat$/);
-      expect([valueOf(text, `${name}-w`), valueOf(text, `${name}-pad`)], name).toEqual(['9px', '4px 4px 4px 4px']);
-    }
-    const read = decodeAddress(/url\("([^"]+)"\)/.exec(valueOf(text, 'tab-rest'))![1]!);
-    expect(read.colours).toEqual([...box.pixels].map((value) => (value === 0 ? null : sheet.palette.colours[box.colours[value - 1]!]!)));
-    // Its middle is clear: laid over a view, it hides nothing of it.
-    expect(read.colours[4]).toBeNull();
-    // With every piece drawn, nothing is told.
-    const none: string[] = [];
-    piecesStyleText(sheetWith(...PIECE_NAMES.map((name) => BUTTON.replace('button-rest', name))), none);
-    expect(none).toEqual([]);
-  });
-  it('the slider gives its track and its thumb apart, and the scroll mark its own', () => {
-    const text = piecesStyleText(sheetWith(SLIDER, SCROLL), []);
-    expect([SLIDER_THUMB_PX, SCROLL_THUMB_PX]).toEqual([13, 15]);
-    expect([valueOf(text, 'slider-thumb-w'), valueOf(text, 'slider-thumb-h')]).toEqual(['13px', '3px']);
-    const thumb = decodeAddress(/url\("([^"]+)"\)/.exec(valueOf(text, 'slider-thumb'))![1]!);
-    expect([thumb.w, thumb.h, new Set(thumb.colours).size]).toEqual([13, 3, 1]);
-    // The track is the first 7 columns, and stretches between its one fixed column and none.
-    expect(valueOf(text, 'slider-track')).toMatch(/ 1 1 1 1 fill \/ 1px 1px 1px 1px \/ 0 repeat$/);
-    expect(decodeAddress(/url\("([^"]+)"\)/.exec(valueOf(text, 'slider-track'))![1]!).w).toBe(7);
-    expect([valueOf(text, 'scroll-mark-thumb-w'), valueOf(text, 'scroll-mark-thumb-h')]).toEqual(['3px', '15px']);
-    expect(valueOf(text, 'scroll-mark-track')).toMatch(/ 0 1 2 1 fill \/ 0px 1px 2px 1px \/ 0 repeat$/);
-    expect(decodeAddress(/url\("([^"]+)"\)/.exec(valueOf(text, 'scroll-mark-track'))![1]!).h).toBe(5);
-  });
-  it('a slider the sheet lacks is one plain box for its track and its thumb, and nothing throws', () => {
-    const text = piecesStyleText(placeholderSheet(), []);
-    expect([valueOf(text, 'slider-thumb-w'), valueOf(text, 'scroll-mark-thumb-h')]).toEqual(['3px', '3px']);
-  });
-  it('the frame of a window gives its outline, so art under it ends at its cut corners', () => {
-    const text = piecesStyleText(sheetWith(WINDOW), []);
-    expect(valueOf(text, 'viewing-window-frame-clip')).toBe('polygon(1px 2px,1px 1px,2px 1px,2px 0px,calc(100% - 2px) 0px,calc(100% - 2px) 1px,calc(100% - 1px) 1px,calc(100% - 1px) 2px,'
-      + 'calc(100% - 1px) calc(100% - 2px),calc(100% - 1px) calc(100% - 1px),calc(100% - 2px) calc(100% - 1px),calc(100% - 2px) 100%,2px 100%,2px calc(100% - 1px),1px calc(100% - 1px),1px calc(100% - 2px))');
+describe('kitScale', () => {
+  it('is the pixel ratio to the nearest whole number, never under one', () => {
+    expect([1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.625, 3, 3.5, 4].map(kitScale)).toEqual([1, 1, 2, 2, 2, 2, 3, 3, 3, 4, 4]);
+    expect([0.5, 0, Number.NaN, Number.POSITIVE_INFINITY].map(kitScale)).toEqual([1, 1, 1, 1]);
   });
 });
 
-describe('installPieces', () => {
-  it('writes one style element, and writes it again when another sheet comes into use', () => {
-    const stop = installPieces(document);
-    installPieces(document);
-    const styles = document.head.querySelectorAll('style[data-kit-pieces]');
-    expect(styles).toHaveLength(1);
-    expect(styles[0]!.textContent).toBe(piecesStyleText(placeholderSheet(), []));
-    expect(pieceGaps).toEqual(PIECE_NAMES);
+describe('kitStyleText', () => {
+  it('one art pixel is a whole number of device pixels at every ratio', () => {
+    for (const ratio of [1, 1.25, 1.5, 2, 2.625, 3, 3.5]) {
+      const length = valueOf(kitStyleText(placeholderSheet(), ratio, []), 'kit-px');
+      expect(length.endsWith('px')).toBe(true);
+      expect(Number.parseFloat(length) * ratio, `ratio ${ratio}`).toBeCloseTo(kitScale(ratio), 9);
+    }
+    expect(valueOf(kitStyleText(placeholderSheet(), 1, []), 'kit-px')).toBe('1px');
+  });
+  it('gives a piece\'s inset, its least size and its own size, counted in art pixels', () => {
+    const text = kitStyleText(sheetWith(BUTTON), 1, []);
+    expect(text.startsWith(':root{') && text.endsWith('}')).toBe(true);
+    // Top, right, bottom, left, as the stylesheet reads four measures: the inset was written left, right, top, bottom.
+    expect(valueOf(text, 'kp-button-rest-pad')).toBe([3, 2, 0, 1].map(art).join(' '));
+    expect(['w', 'h', 'nw', 'nh'].map((part) => valueOf(text, `kp-button-rest-${part}`))).toEqual([6, 4, 7, 6].map(art));
+  });
+  it('names every piece of the shared list, and tells the ones the sheet lacks', () => {
+    const lacked: string[] = [];
+    const text = kitStyleText(sheetWith(BUTTON), 1, lacked);
+    expect(lacked).toEqual(PIECE_NAMES.filter((name) => name !== 'button-rest'));
+    for (const name of PIECE_NAMES) expect(valueOf(text, `kp-${name}-w`), name).toMatch(/^calc\(\d+\*var\(--kit-px\)\)$/);
+    const none: string[] = [];
+    kitStyleText(withPieces(), 1, none);
+    expect(none).toEqual([]);
+  });
+  it('gives the size of the slider\'s thumb and of the scroll mark\'s, from the sheet or from the stand-in', () => {
+    const drawn = kitStyleText(withPieces(), 1, []);
+    expect(['slider-thumb-w', 'slider-thumb-h', 'scroll-mark-thumb-w', 'scroll-mark-thumb-h'].map((name) => valueOf(drawn, `kp-${name}`))).toEqual([13, 12, 4, 15].map(art));
+    const lacking = kitStyleText(placeholderSheet(), 1, []);
+    expect(['slider-thumb-w', 'slider-thumb-h', 'scroll-mark-thumb-w', 'scroll-mark-thumb-h'].map((name) => valueOf(lacking, `kp-${name}`))).toEqual([13, 13, 3, 15].map(art));
+    // A switch that is a stand-in is still as large as a switch.
+    expect([valueOf(lacking, 'kp-switch-off-nw'), valueOf(lacking, 'kp-switch-off-nh')]).toEqual([art(22), art(12)]);
+  });
+  it('gives up the game\'s outline on a held button only where the sheet itself draws the piece of that hold', () => {
+    expect(kitStyleText(sheetWith(FOCUS), 1, [])).toContain('--kit-focus-outline:none;');
+    expect(kitStyleText(sheetWith(BUTTON), 1, [])).not.toContain('--kit-focus-outline');
+    expect(kitStyleText(placeholderSheet(), 1, [])).not.toContain('--kit-focus-outline');
+  });
+  it('the frame of a window gives its outline, half a pixel inside its line, so art under it ends under that line', () => {
+    const u = (n: number): string => `calc(${n}*var(--kit-px))`;
+    const f = (n: number): string => `calc(100% - ${n}*var(--kit-px))`;
+    expect(valueOf(kitStyleText(sheetWith(WINDOW), 1, []), 'kp-viewing-window-frame-clip')).toBe(`polygon(${[
+      [u(1.5), u(2.5)], [u(1.5), u(1.5)], [u(2.5), u(1.5)], [u(2.5), u(0.5)], [f(2.5), u(0.5)], [f(2.5), u(1.5)], [f(1.5), u(1.5)], [f(1.5), u(2.5)],
+      [f(1.5), f(2.5)], [f(1.5), f(1.5)], [f(2.5), f(1.5)], [f(2.5), f(0.5)], [u(2.5), f(0.5)], [u(2.5), f(1.5)], [u(1.5), f(1.5)], [u(1.5), f(2.5)],
+    ].map((point) => point.join(' ')).join(',')})`);
+  });
+});
+
+describe('a skin', () => {
+  it('is a canvas hidden from a reader that says what it wears and when it shows', () => {
+    const plain = skin('panel-frame');
+    expect([plain.tagName, plain.className, plain.getAttribute('aria-hidden'), plain.dataset['piece'], plain.dataset['when']]).toEqual(['CANVAS', 'kit-skin', 'true', 'panel-frame', undefined]);
+    expect(skin('button-pressed', 'pressed').dataset['when']).toBe('pressed');
+  });
+  it('is painted on the device pixels of its box by the fixed-corner rule, in the sheet\'s colours', () => {
     const sheet = sheetWith(BUTTON);
     useSheet(sheet);
-    expect(styles[0]!.textContent).toBe(piecesStyleText(sheet, []));
-    // A name is recorded once, however often it is asked for.
+    const canvas = worn('button-rest');
+    box(canvas, 20, 11);
+    expect([canvas.width, canvas.height]).toEqual([20, 11]);
+    expect(fillsOf(canvas).rows).toEqual(ruled(sheet, sheet.pieces.get('button-rest')!, 20, 11, 1));
+    // The piece's own corner, a pixel each.
+    expect(fillsOf(canvas).rows[0]!.slice(0, 3)).toEqual(['', '#e9edff', '#e9edff']);
+  });
+  it('at a ratio that is no whole number every art pixel of a corner is a whole square of device pixels', () => {
+    const sheet = sheetWith(BUTTON);
+    useSheet(sheet);
+    setRatio(2.625);
+    const canvas = worn('button-rest');
+    box(canvas, 53, 29, [7, 3]);
+    const { rows } = fillsOf(canvas);
+    expect([canvas.width, canvas.height]).toEqual([53, 29]);
+    expect(rows).toEqual(ruled(sheet, sheet.pieces.get('button-rest')!, 53, 29, 3));
+    // The clear corner pixel is 3 by 3, and the line beside it begins at the fourth device pixel.
+    expect([0, 1, 2].map((y) => rows[y]!.slice(0, 4))).toEqual(new Array(3).fill(['', '', '', '#e9edff']));
+    // No pixel holds any colour but the piece's own three.
+    expect(new Set(rows.flat())).toEqual(new Set(['', '#e9edff', '#ffd27a', '#101018']));
+  });
+  it('the box is the browser\'s own count of device pixels where that agrees with its edges, and its edges where it does not', () => {
+    useSheet(sheetWith(BUTTON));
+    setRatio(2.625);
+    const agreed = worn('button-rest');
+    box(agreed, 53, 29, [0, 0], [54, 29]);
+    expect([agreed.width, agreed.height]).toEqual([54, 29]);
+    // A browser that emulates the ratio counts in CSS pixels: 20 by 11 here. The edges are right; the count is not.
+    const emulated = worn('button-rest');
+    box(emulated, 53, 29, [0, 0], [20, 11]);
+    expect([emulated.width, emulated.height]).toEqual([53, 29]);
+  });
+  it('a piece the sheet lacks is painted as its stand-in, and nothing throws', () => {
+    const canvas = worn('tab-chosen');
+    box(canvas, 12, 10);
+    const line = `#${placeholderSheet().palette.colours[placeholderSheet().palette.ramps['ink']![1]]!.toString(16).padStart(6, '0')}`;
+    expect(fillsOf(canvas).rows[0]).toEqual(new Array(12).fill(line));
+    expect(fillsOf(canvas).rows[5]).toEqual([line, ...new Array(10).fill(''), line]);
+    expect(wornPiece('tab-chosen').piece).toEqual(standInPiece('tab-chosen', placeholderSheet().palette.ramps['ink']![1]));
+  });
+  it('wears the track or the thumb of a piece that is cut in two', () => {
+    const sheet = withPieces();
+    useSheet(sheet);
+    expect(wornPiece('slider-thumb').piece).toEqual(sliderParts(sheet.pieces.get('slider')!).thumb);
+    expect([wornPiece('slider-track').piece.w, wornPiece('scroll-mark-thumb').piece.h, wornPiece('scroll-mark-track').piece.h]).toEqual([8, 15, 6]);
+  });
+  it('is painted again when its box changes, and not when it is told of the same box', () => {
+    useSheet(sheetWith(BUTTON));
+    const canvas = worn('button-rest');
+    box(canvas, 20, 11);
+    box(canvas, 20, 11);
+    expect(paintsOf(canvas)).toBe(1);
+    box(canvas, 30, 11);
+    expect([paintsOf(canvas), canvas.width]).toEqual([2, 30]);
+  });
+  it('tells what stands on it the device pixels of its box', () => {
+    const told: number[][] = [];
+    const canvas = document.body.appendChild(skin('slider-track', undefined, (w, h) => told.push([w, h])));
+    box(canvas, 200, 22);
+    box(canvas, 180, 22);
+    expect(told).toEqual([[200, 22], [180, 22]]);
+  });
+  it('a skin not on show has no box and is not painted; one taken off the page is let go of', () => {
+    const canvas = worn('button-rest');
+    box(canvas, 0, 0);
+    expect(paintsOf(canvas)).toBe(0);
+    expect(watching(canvas)).toHaveLength(1);
+    canvas.remove();
+    box(canvas, 0, 0);
+    expect(watching(canvas)).toHaveLength(0);
+  });
+});
+
+describe('installKit', () => {
+  it('writes one style element for the sheet in use and the page\'s ratio', () => {
+    setRatio(2.625);
+    const stop = installKit(document);
+    const again = installKit(document);
+    const styles = document.head.querySelectorAll('style[data-kit-pieces]');
+    expect(styles).toHaveLength(1);
+    expect(styles[0]!.textContent).toBe(kitStyleText(placeholderSheet(), 2.625, []));
+    again();
+    stop();
+  });
+  it('when another sheet comes into use the style is written again and every skin painted again', () => {
+    const stop = installKit(document);
+    const canvas = worn('button-rest');
+    box(canvas, 20, 11);
+    const before = fillsOf(canvas).rows;
+    const sheet = sheetWith(BUTTON);
+    useSheet(sheet);
+    expect(document.head.querySelector('style[data-kit-pieces]')!.textContent).toBe(kitStyleText(sheet, 1, []));
+    expect(fillsOf(canvas).rows).toEqual(ruled(sheet, sheet.pieces.get('button-rest')!, 20, 11, 1));
+    expect(fillsOf(canvas).rows).not.toEqual(before);
+    stop();
+  });
+  it('pieceGaps names the pieces the sheet in use lacks, and no others', () => {
+    const stop = installKit(document);
+    expect(pieceGaps).toEqual(PIECE_NAMES);
+    useSheet(sheetWith(BUTTON));
+    expect(pieceGaps).toEqual(PIECE_NAMES.filter((name) => name !== 'button-rest'));
+    useSheet(withPieces());
+    expect(pieceGaps).toEqual([]);
+    useSheet(null);
     expect(pieceGaps).toEqual(PIECE_NAMES);
     stop();
-    expect(document.head.querySelector('style[data-kit-pieces]')).toBeNull();
   });
-  it('once given up, a later sheet writes nothing', () => {
-    installPieces(document)();
+  it('when the pixel ratio changes the style is written and every skin painted for the new one', () => {
+    const asked: Array<{ query: string; listeners: Set<() => void> }> = [];
+    (window as unknown as { matchMedia: unknown }).matchMedia = (query: string) => {
+      const one = { query, listeners: new Set<() => void>() };
+      asked.push(one);
+      return { addEventListener: (_: string, told: () => void) => one.listeners.add(told), removeEventListener: (_: string, told: () => void) => one.listeners.delete(told) };
+    };
+    const sheet = sheetWith(BUTTON);
+    useSheet(sheet);
+    const stop = installKit(document);
+    const canvas = worn('button-rest');
+    box(canvas, 20, 11);
+    expect(asked.map((one) => one.query)).toEqual(['(resolution: 1dppx)']);
+    setRatio(2);
+    for (const told of [...asked[0]!.listeners]) told();
+    expect(document.head.querySelector('style[data-kit-pieces]')!.textContent).toBe(kitStyleText(sheet, 2, []));
+    expect(fillsOf(canvas).rows).toEqual(ruled(sheet, sheet.pieces.get('button-rest')!, 20, 11, 2));
+    // It listens for the ratio it has now, and no longer for the one it had.
+    expect([asked.map((one) => one.query), asked[0]!.listeners.size, asked[1]!.listeners.size]).toEqual([['(resolution: 1dppx)', '(resolution: 2dppx)'], 0, 1]);
+    stop();
+    expect(asked[1]!.listeners.size).toBe(0);
+    delete (window as unknown as { matchMedia?: unknown }).matchMedia;
+  });
+  it('given up, the style is gone and a later sheet writes nothing', () => {
+    installKit(document)();
     useSheet(sheetWith(BUTTON));
     expect(document.head.querySelector('style[data-kit-pieces]')).toBeNull();
   });
 });
 
-describe('skin', () => {
-  it('is hidden from a reader, and wears the piece it is given whatever the state', () => {
-    expect([skin().className, skin().getAttribute('aria-hidden'), skin().style.getPropertyValue('--skin')]).toEqual(['kit-skin', 'true', '']);
-    expect(skin('tile-brackets').style.getPropertyValue('--skin')).toBe('var(--kp-tile-brackets)');
+describe('a watcher of the sheet', () => {
+  it('is told of each sheet that comes into use, until it gives that up', () => {
+    let told = 0;
+    const stop = onSheetChange(() => { told += 1; });
+    useSheet(sheetWith(BUTTON));
+    stop();
+    useSheet(null);
+    expect(told).toBe(1);
+  });
+  it('one that fails does not stop the sheet coming into use, nor the watchers after it', () => {
+    let told = 0;
+    const stops = [onSheetChange(() => { throw new Error('a watcher failed'); }), onSheetChange(() => { told += 1; })];
+    const sheet = sheetWith(BUTTON);
+    expect(() => useSheet(sheet)).not.toThrow();
+    expect([currentSheet(), told]).toEqual([sheet, 1]);
+    for (const stop of stops) stop();
   });
 });

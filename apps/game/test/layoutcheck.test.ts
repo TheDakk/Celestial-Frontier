@@ -2,7 +2,10 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { sizeClass } from '../src/layout/size-class';
 import { LAYOUT_NARROWEST, LAYOUT_SIZES, checkLayout, narrowestState, type Box, type LayoutProblem } from '../src/layoutcheck/check';
-import { FAULTS, FAULT_KINDS, FAULT_STATES } from '../src/layoutcheck/faults';
+import { PIECE_NAMES } from '@cf/art-interface';
+import { FAULTS, FAULT_KINDS, FAULT_STATES, KIT_STILL_FAULTS } from '../src/layoutcheck/faults';
+import { KIT_CONTROLS } from '../src/layoutcheck/kit-check';
+import { KIT_BARE_FIXTURE, KIT_PROOF_FIXTURE } from '../src/layoutcheck/kit-proof';
 import { alphaOf } from '../src/layoutcheck/probe';
 
 const VIEW = { w: 390, h: 844 };
@@ -101,6 +104,16 @@ describe('the layout check', () => {
     expect(Object.keys(FAULT_KINDS)).toEqual([...FAULTS]);
     // A fault of the map beside a sheet is proved where a sheet stands beside the map: a wide view and a medium one.
     expect(new Function(`return ${/const FAULT_STATES = (\{.*\});/.exec(job)?.[1]}`)()).toEqual(FAULT_STATES);
-    expect(Object.values(FAULT_STATES).map(([, w, h]) => sizeClass(w, h))).toEqual(['wide', 'medium']);
+    // And a fault of the interface kit on the kit's proof, on a phone.
+    expect(Object.entries(FAULT_STATES).map(([fault, [state, w, h]]) => [fault.startsWith('kit-'), state.startsWith('interface-kit'), sizeClass(w, h)]))
+      .toEqual([[false, false, 'wide'], [false, false, 'medium'], ...new Array(5).fill([true, true, 'compact'])]);
+    // The tool's own proofs of the kit name the same faults, proofs, kinds of control and count of pieces as this folder.
+    const constant = (name: string): unknown => new Function(`return ${new RegExp(`const ${name} = (.*);`).exec(job)?.[1]}`)();
+    expect(Object.keys(constant('KIT_STILL_FAULTS') as object)).toEqual([...KIT_STILL_FAULTS]);
+    expect(constant('KIT_FIXTURES')).toEqual([KIT_PROOF_FIXTURE, KIT_BARE_FIXTURE]);
+    expect(constant('KIT_CONTROLS')).toEqual([...KIT_CONTROLS]);
+    expect(constant('KIT_PIECES')).toBe(PIECE_NAMES.length);
+    // The ratios the kit is proved at: whole ones, and ones that are not, the two commonest of phones among them.
+    expect(constant('KIT_RATIOS')).toEqual([1, 1.5, 2, 2.625, 3, 3.5]);
   });
 });

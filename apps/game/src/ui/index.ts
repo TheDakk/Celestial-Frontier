@@ -7,9 +7,13 @@ export { CAPTION_EDGE, edged } from './caption';
 export { icon } from './icon';
 export { LABEL_LEADING, LABEL_TRACKING, label } from './label';
 export type { LabelOptions, LabelSize, LabelTone } from './label';
-export { SCROLL_THUMB_PX, SLIDER_THUMB_PX, installPieces, pieceGaps, piecesStyleText, skin } from './piece';
-export type { PieceName } from './piece';
-export { encodePng, pngAddress } from './png';
+export { installKit, kitScale, kitStyleText, pieceGaps, skin, wornPiece } from './piece';
+export type { PieceName, SkinState, WornName } from './piece';
+export {
+  button, countBadge, dockButton, listRow, nameplate, panel, rowRule, rowValue, scrollArea, searchField, slider, switchControl, tab, tabs, tile, titlePlate,
+  viewFrame, viewingWindow, words,
+} from './kit';
+export type { ButtonOptions } from './kit';
 export type { IconName, IconUse } from './icon';
 export { hideVisually } from './hidden';
 export { compareNames } from './order';

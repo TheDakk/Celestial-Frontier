@@ -9,6 +9,9 @@ export function recordCanvasPainting(): void {
     if (kind !== '2d') return null;
     const canvas = this;
     return {
+      // Filled rectangles (the kit's skins) are not recorded here: support/kit-page.ts records those.
+      fillStyle: '',
+      fillRect(): void {},
       createImageData: (width: number, height: number) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }),
       putImageData(image: { width: number; height: number; data: Uint8ClampedArray }, x: number, y: number): void {
         if (x !== 0 || y !== 0 || image.width !== canvas.width || image.height !== canvas.height) throw new Error('painted off the canvas');

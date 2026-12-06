@@ -1,7 +1,7 @@
 /* A label in the pixel display face: the words of a control, a name, a number, a title. Each word is a picture of
    its own, so the browser breaks a long label between words as it would any text and the control grows by a line.
-   The letters are shown at a whole multiple of their art pixels: --label-scale for a label, --display-scale for a
-   title. A reader is given the text as it was written. Running sentences are not labels: they stay in the device face. */
+   The letters are shown at a whole multiple of the kit's art pixel (--kit-px, itself a whole number of device
+   pixels): --label-scale for a label, --display-scale for a title. A reader is given the text as it was written. Running sentences are not labels: they stay in the device face. */
 import { drawText, fontDraws } from '@cf/art-interface';
 import { paintPixels } from '../platform/canvas';
 import { hideVisually } from './hidden';
@@ -42,27 +42,27 @@ export function label(text: string, opts: LabelOptions = {}): HTMLElement {
   el.dataset['tone'] = tone;
   el.setAttribute('data-l10n-skip', '');
   const { font } = currentSheet();
-  el.style.setProperty('--line-gap', `${LABEL_LEADING}px`);
+  el.style.setProperty('--line-gap', String(LABEL_LEADING));
   const capitals = text.toUpperCase();
   const drawn = fontDraws(font, capitals) ? capitals : fontDraws(font, text) ? text : null;
   if (drawn === null) {
     el.classList.remove('display-text');
     el.classList.add('kit-label-device');
-    el.style.setProperty('--line', `${font.line}px`);
+    el.style.setProperty('--line', String(font.line));
     el.style.color = `#${(coloursOf(tone)[1] ?? 0).toString(16).padStart(6, '0')}`;
     el.textContent = text;
     return el;
   }
   const tracking = opts.tight === true ? LABEL_TRACKING.tight : LABEL_TRACKING.plain;
-  el.style.setProperty('--word-gap', `${font.space + 2 * tracking}px`);
+  el.style.setProperty('--word-gap', String(font.space + 2 * tracking));
   const colours = coloursOf(tone);
   for (const word of drawn.split(/\s+/).filter((one) => one !== '')) {
     const picture = drawText(font, word, { glyphs: [], icons: [], elements: [] }, tracking);
     const canvas = document.createElement('canvas');
     canvas.setAttribute('aria-hidden', 'true');
     paintPixels(canvas, picture, colours);
-    canvas.style.width = `calc(${picture.w}px * var(--scale))`;
-    canvas.style.height = `calc(${picture.h}px * var(--scale))`;
+    canvas.style.width = `calc(${picture.w} * var(--scale) * var(--kit-px))`;
+    canvas.style.height = `calc(${picture.h} * var(--scale) * var(--kit-px))`;
     el.append(canvas);
   }
   const reading = document.createElement('span');

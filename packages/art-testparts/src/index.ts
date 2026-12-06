@@ -52,6 +52,9 @@ export function testGrowthCatalogue(): Catalogue {
  */
 export const testCountsPackText = (): string => read('./counts.txt');
 export const testInterfaceSheetText = (): string => read('./interface.txt');
+/** The placeholder pieces of the interface kit (interface-pieces.txt): one plain cut-corner box for each name of the
+ *  shared list, each in colours of its own. Read after testInterfaceSheetText: it is no sheet alone. */
+export const testInterfacePiecesText = (): string => read('./interface-pieces.txt');
 /**
  * A placeholder scenery kit's text (scene-test-<route>.txt): flat bands and blocks, a kit alone. One kit for each
  * route, each of a biome the game lands on by that route: temperate (land), opensea (island), coral (reef), abyssal

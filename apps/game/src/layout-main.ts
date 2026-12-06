@@ -2,19 +2,25 @@
    address names, then measured. Address: ?fixture=<id>&save=ok|newer|unavailable&input=touch|mouse&text=|fs-lg|fs-xl
    &locale=en|qps-ploc&fault=<a planted fault>&kits=<address>,...&parts=<address>,... (the last two: scenery kits and
    parts packs fetched from this page's own server in place of the placeholder ones, for a still of real art)
-   &sheet=<address> (an interface sheet fetched the same way and used in place of the placeholder one)
+   &sheet=<address> (an interface sheet fetched the same way and used in place of the placeholder one; without it the
+   proof of the interface kit reads the placeholder pieces of the test parts)
    &motion=full (what moves is drawn moving, for a still of it; every check runs without it). Never part of the game's own page. */
 import { V5_SCHEMA_KEY, createMemoryBackend, importSaveV2, initializeFreshV5, type StorageBackend } from '@cf/persistence';
 import { createBus } from './bus';
 import type { GameEvents, InputMode } from './events';
-import { FAULTS, checkLayout, checkScrollCues, collectBoxes, collectScrollAreas, plantFault, scrollableAreas, type Fault, type LayoutProblem } from './layoutcheck';
+import {
+  FAULTS, KIT_BARE_FIXTURE, KIT_PROOF_FIXTURE, KIT_STILL_FAULTS, checkKit, checkLayout, checkScrollCues, collectBoxes, collectScrollAreas, kitFocus, kitSamples, mountKitProof, plantFault,
+  scrollableAreas, type Fault, type KitSample, type KitStillFault, type LayoutProblem,
+} from './layoutcheck';
 import { browserClocks } from './platform/clock';
 import { devicePreferences } from './platform/preferences';
 import { UPDATE_WORDS, type UpdateControl } from './offline';
 import { REGISTRY } from './save';
 import { parseInterfaceSheet } from '@cf/art-interface';
-import { KIT_PROOF_FIXTURE, browserShellEnv, chromeArrangement, mapNames, mountKitProof, startShell } from './screens';
+import { browserShellEnv, chromeArrangement, mapNames, startShell } from './screens';
 import { localeFromSearch, useSheet } from './ui';
+import placeholderSheetText from '../../../packages/art-testparts/src/interface.txt?raw';
+import placeholderPieces from '../../../packages/art-testparts/src/interface-pieces.txt?raw';
 import placeholderParts from '../../../packages/art-testparts/src/quadruped.txt?raw';
 import kitAbyss from '../../../packages/art-testparts/src/scene-test-abyss.txt?raw';
 import kitDeck from '../../../packages/art-testparts/src/scene-test-deck.txt?raw';
@@ -31,6 +37,10 @@ declare global {
     __cfLayoutReady?: Promise<readonly string[]>;
     /** What is wrong with the state drawn: as it opens, and again with each scroll area at its middle and at its foot. */
     __cfLayoutProblems?: () => Promise<LayoutProblem[]>;
+    /** On the proof of the interface kit: the control that holds the focus and whether the eye can tell; and the bare
+     *  pieces in the view with what the rule paints on each, for a still to be held to. */
+    __cfKitFocus?: () => ReturnType<typeof kitFocus>;
+    __cfKitSamples?: () => KitSample[];
   }
 }
 
@@ -101,7 +111,9 @@ async function show(): Promise<readonly string[]> {
   await shell.ready;
   // A sheet named by the address is the sheet in use from here on: what is drawn after this is drawn from it.
   const [sheetText] = await textsOf('sheet', []);
+  const fixtureAsked = params.get('fixture');
   if (sheetText !== undefined) useSheet(parseInterfaceSheet(sheetText));
+  else if (fixtureAsked === KIT_PROOF_FIXTURE) useSheet(parseInterfaceSheet(`${placeholderSheetText}\n${placeholderPieces}`));
   await frames(3);
   const docked = shell.registry.screens().filter((screen) => screen.dock !== undefined);
   const dockButton = (id: string): HTMLElement => host.querySelector<HTMLElement>(`.dock [data-screen="${id}"]`)!;
@@ -142,8 +154,9 @@ async function show(): Promise<readonly string[]> {
       const wrong = staged.arranged?.(host, ctx) ?? null;
       return wrong === null ? [] : [{ kind: 'arrangement', ids: [fixture], detail: wrong }];
     };
-  } else if (fixture === KIT_PROOF_FIXTURE) {
+  } else if (fixture === KIT_PROOF_FIXTURE || fixture === KIT_BARE_FIXTURE) {
     mountKitProof(host, localeFromSearch(location.search));
+    kitDrawn = true;
   } else if (fixture !== 'map' && fixture !== 'map-card') {
     throw new Error(`no such fixture: ${fixture}`);
   }
@@ -179,26 +192,30 @@ async function show(): Promise<readonly string[]> {
   if (staged !== undefined && !carded && !shown('.hud .nameplate, .hud .hud-chip')) throw new Error(`the state of ${fixture} is not drawn`);
   // A plate squeezed to nothing is no box at all: it must never pass for a plate cut with an ellipsis.
   if (staged !== undefined && !carded && (host.querySelector('.hud .nameplate')?.getBoundingClientRect().width ?? 0) <= 1) throw new Error(`the plate of ${fixture} is cut to nothing`);
-  if (fixture === KIT_PROOF_FIXTURE && !shown('.kit-proof .kit-button')) throw new Error('the proof of the interface kit is not drawn');
+  if (kitDrawn && !shown('.kit-proof .kit-button')) throw new Error('the proof of the interface kit is not drawn');
   if (!shown('canvas.map') || !shown('.map-captions canvas')) throw new Error('the map and its words are not drawn');
   if ((params.get('save') ?? 'ok') !== 'ok' && !shown('.notices .notice')) throw new Error('the held save shows no notice');
 
   const fault = params.get('fault');
   if (fault !== null) {
-    if (!(FAULTS as readonly string[]).includes(fault)) throw new Error(`no such fault: ${fault}`);
-    plantFault(fault as Fault, host);
+    if (![...FAULTS, ...KIT_STILL_FAULTS].includes(fault as Fault)) throw new Error(`no such fault: ${fault}`);
+    plantFault(fault as Fault | KitStillFault, host);
   }
   await frames(3);
-  return [...new Set([...MAP_FIXTURES, KIT_PROOF_FIXTURE, ...shell.registry.screens().flatMap((candidate) => candidate.fixtures.map((state) => state.id))])];
+  return [...new Set([...MAP_FIXTURES, KIT_PROOF_FIXTURE, KIT_BARE_FIXTURE, ...shell.registry.screens().flatMap((candidate) => candidate.fixtures.map((state) => state.id))])];
 }
 
+/** Whether the state drawn is the proof of the interface kit: then the kit's own faults are looked for too. */
+let kitDrawn = false;
+window.__cfKitFocus = () => kitFocus(document);
+window.__cfKitSamples = () => kitSamples(host);
 /** What the state drawn says of its own arrangement, when its screen has authored one for each view. */
 let arrangement: () => LayoutProblem[] = () => [];
 /** What the chrome about every state says of its own arrangement: the bar's, the dock's, and the map's beside a sheet. */
 let namedBefore: readonly string[] = [];
 const chrome = (): LayoutProblem[] => chromeArrangement(host, document.documentElement.dataset['sizeClass'] ?? '', namedBefore)
   .map(([part, wrong]) => ({ kind: 'arrangement' as const, ids: [part], detail: wrong }));
-const measured = (): LayoutProblem[] => [...arrangement(), ...chrome(), ...checkLayout(collectBoxes(host), { w: innerWidth, h: innerHeight }, input), ...checkScrollCues(collectScrollAreas(host))];
+const measured = (): LayoutProblem[] => [...arrangement(), ...chrome(), ...checkLayout(collectBoxes(host), { w: innerWidth, h: innerHeight }, input), ...checkScrollCues(collectScrollAreas(host)), ...(kitDrawn ? checkKit(host) : [])];
 window.__cfLayoutProblems = async () => {
   const problems = measured();
   const known = new Set(problems.map((problem) => `${problem.kind} ${problem.ids.join(' + ')}`));

@@ -64,11 +64,11 @@ export function iconOrStandIn(sheet: InterfaceSheet, name: string, gaps: Gaps): 
   return standIn;
 }
 
-/** A missing piece draws a plain box, a line of the second colour of the sheet's `ink` ramp, and is counted. */
+/** A missing piece draws its stand-in, lines of the second colour of the sheet's `ink` ramp, and is counted. */
 export function pieceOrStandIn(sheet: InterfaceSheet, name: string, lacked: string[]): Piece {
   const found = sheet.pieces.get(name);
   if (found !== undefined) return found;
   lacked.push(name);
   const ink = Object.hasOwn(sheet.palette.ramps, 'ink') ? sheet.palette.ramps['ink'] : undefined;
-  return standInPiece(ink?.[1] ?? 0);
+  return standInPiece(name, ink?.[1] ?? 0);
 }

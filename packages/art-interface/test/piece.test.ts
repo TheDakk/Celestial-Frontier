@@ -49,7 +49,8 @@ describe('a piece in the interface sheet', () => {
   it('the shared list names the 24 pieces of the kit, each once, each a name the sheet can hold', () => {
     expect(PIECE_NAMES).toHaveLength(24);
     expect(new Set(PIECE_NAMES).size).toBe(24);
-    for (const name of PIECE_NAMES) expect(parseInterfaceSheet(withLine(14, HEAD.replace('button-rest', name))).pieces.has(name)).toBe(true);
+    // The two pieces the app cuts in two have a rule of their own, proved with them (piece-device.test.ts).
+    for (const name of PIECE_NAMES.filter((one) => one !== 'slider' && one !== 'scroll-mark')) expect(parseInterfaceSheet(withLine(14, HEAD.replace('button-rest', name))).pieces.has(name)).toBe(true);
   });
   it.each([
     ['a field left out', withLine(14, HEAD.replace(' inset=1,1,1,1', '')), 'line 14: piece needs size, fixed, least, inset and colours'],
@@ -142,7 +143,7 @@ describe('a piece the sheet lacks', () => {
     expect(lacked).toEqual([]);
     const standIn = pieceOrStandIn(sheet, 'tab-rest', lacked);
     expect(lacked).toEqual(['tab-rest']);
-    expect(standIn).toEqual(standInPiece(1));
+    expect(standIn).toEqual(standInPiece('tab-rest', 1));
     expect(rowsOf(drawPiece(standIn, 9, 9))).toEqual(['111111111', ...Array.from({ length: 7 }, () => '1.......1'), '111111111']);
   });
 });

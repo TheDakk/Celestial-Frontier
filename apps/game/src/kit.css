@@ -1,134 +1,134 @@
-/* The interface kit: frames, plates and controls dressed in the stretching pieces of the interface sheet. The
-   pieces come to the page as custom properties (--kp-<piece>..., written by installPieces): this sheet only says
-   which piece each thing wears in each state, and how its contents are arranged. A piece is drawn one screen pixel
-   per art pixel, by the border-image rule: corners once, edges repeated, the middle filled. Nothing here is worn by
-   a screen until that screen is built from the kit's helpers (screens/kit.ts). */
+/* The interface kit: frames, plates and controls dressed in the stretching pieces of the interface sheet. A piece
+   is painted on a canvas under its part (ui/piece.ts), on the device's own pixels. Every length of the kit is counted
+   in art pixels: --kit-px is one art pixel, a whole number of device pixels whatever the device's ratio, and the
+   measures of each piece come as --kp-<piece>-... (both written by installKit). This sheet says how a part's
+   contents are arranged and which of its skins shows in which state. Nothing here is worn by a screen until that
+   screen is built from the kit's helpers (ui/kit.ts). */
 
-/* What wears a piece. --skin is the piece, --pad its content inset, --min-w and --min-h its least size. */
+/* What wears a piece. --pad is its content inset, --min-w and --min-h its least size. */
 .kit {
   --pad: 0px; --min-w: 0px; --min-h: 0px;
   position: relative; box-sizing: border-box; margin: 0; padding: var(--pad); min-width: var(--min-w); min-height: var(--min-h);
-  border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: inherit;
+  border: 0; border-radius: 0; background: none; font: inherit; text-align: inherit;
 }
-.kit-skin {
-  position: absolute; inset: 0; border: 1px solid transparent; border-image: var(--skin);
-  image-rendering: pixelated; pointer-events: none;
-}
+button.kit, button.kit[aria-pressed] { color: inherit; }
+.kit-skin { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .kit > :not(.kit-skin) { position: relative; }
+/* A skin of one state shows only in it: at rest, pressed (a finger, a key, or held so by the proof), or held by the
+   keyboard. Pressed outranks the keyboard's hold. */
+.kit-skin[data-when="pressed"], .kit-skin[data-when="focus"] { display: none; }
+.kit:is(:focus-visible, [data-kit-show="focus"]) > .kit-skin[data-when="focus"] { display: block; }
+.kit:is(:focus-visible, [data-kit-show="focus"]):has(> .kit-skin[data-when="focus"]) > .kit-skin[data-when="rest"] { display: none; }
+.kit:is(:active:not(:disabled), [data-kit-show="pressed"]) > .kit-skin[data-when="pressed"] { display: block; }
+.kit:is(:active:not(:disabled), [data-kit-show="pressed"]):has(> .kit-skin[data-when="pressed"]) > :is(.kit-skin[data-when="rest"], .kit-skin[data-when="focus"]) { display: none; }
+.kit:is(:active:not(:disabled), [data-kit-show="pressed"]):has(> .kit-skin[data-when="pressed"]) > .kit-label { top: var(--kit-px); }
+/* The game's outline shows the keyboard's hold on every control. A control with a skin for that hold gives the
+   outline up only where the sheet really draws that piece (--kit-focus-outline is then none). */
+.kit:focus-visible:has(> .kit-skin[data-when="focus"]):not([data-kit-show="pressed"]) { outline-style: var(--kit-focus-outline, solid); }
 /* A control: at least as large as a finger needs, and never smaller than its piece. */
 .kit-press {
   min-width: max(var(--target-min, 44px), var(--min-w)); min-height: max(var(--target-min, 44px), var(--min-h));
-  display: inline-flex; align-items: center; justify-content: center; gap: 7px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: calc(7 * var(--kit-px)); cursor: pointer;
 }
 .kit-press:disabled { opacity: 1; cursor: default; }
+/* An icon inside a part is counted in art pixels like the part. */
+.kit .icon > canvas { width: calc(16 * var(--kit-px)) !important; height: calc(16 * var(--kit-px)) !important; }
 
 /* Labels: pixel letters at a whole multiple, a word a picture, wrapped between words. */
 .kit-label {
   --scale: var(--label-scale, 1);
   display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; max-width: 100%;
-  gap: calc(var(--line-gap, 2px) * var(--scale)) calc(var(--word-gap, 8px) * var(--scale));
+  gap: calc(var(--line-gap, 2) * var(--scale) * var(--kit-px)) calc(var(--word-gap, 8) * var(--scale) * var(--kit-px));
 }
 .kit-label-title { --scale: var(--display-scale, 2); }
 .kit-label canvas { flex: none; image-rendering: pixelated; }
 .kit-label-device {
-  display: inline-block; font: calc(var(--line, 12px) * var(--scale)) / calc((var(--line, 12px) + var(--line-gap, 2px)) * var(--scale)) var(--ui);
-  letter-spacing: calc(1px * var(--scale)); text-transform: uppercase; text-align: center; overflow-wrap: anywhere;
+  display: inline-block; font: calc(var(--line, 12) * var(--scale) * var(--kit-px)) / calc((var(--line, 12) + var(--line-gap, 2)) * var(--scale) * var(--kit-px)) var(--ui);
+  letter-spacing: calc(var(--scale) * var(--kit-px)); text-transform: uppercase; text-align: center; overflow-wrap: anywhere;
 }
-/* A running sentence beside the kit's parts: the device face, on lines a whole number of pixels high, so what
-   follows it stands on whole pixels and its art is not drawn between two. */
-.kit-words { margin: 8px 0; color: var(--cf-color-text); font: var(--cf-type-body)/1.5 var(--ui); line-height: round(up, 1.5em, 1px); }
+/* A running sentence beside the kit's parts: the device face, on lines a whole number of pixels high. */
+.kit-words { margin: calc(8 * var(--kit-px)) 0; color: var(--cf-color-text); font: var(--cf-type-body)/1.5 var(--ui); line-height: round(up, 1.5em, 1px); }
 
 /* Frames. */
-.kit-panel { --skin: var(--kp-panel-frame); --pad: var(--kp-panel-frame-pad); --min-w: var(--kp-panel-frame-w); --min-h: var(--kp-panel-frame-h); display: block; }
-.kit-view-frame { --skin: var(--kp-whole-view-frame); }
+.kit-panel { --pad: var(--kp-panel-frame-pad); --min-w: var(--kp-panel-frame-w); --min-h: var(--kp-panel-frame-h); display: block; }
 .kit-window { --min-w: var(--kp-viewing-window-frame-w); --min-h: var(--kp-viewing-window-frame-h); display: block; overflow: hidden; }
 .kit-window-art { display: block; clip-path: var(--kp-viewing-window-frame-clip); }
-.kit-window > .kit-skin { --skin: var(--kp-viewing-window-frame); }
 .kit-window > .kit-window-title {
-  --skin: var(--kp-nameplate); --pad: var(--kp-nameplate-pad); --min-w: var(--kp-nameplate-w); --min-h: var(--kp-nameplate-h);
-  position: absolute; left: 9px; top: 8px; max-width: calc(100% - 18px); display: inline-flex; align-items: center; justify-content: center;
+  --pad: var(--kp-nameplate-pad); --min-w: var(--kp-nameplate-w); --min-h: var(--kp-nameplate-h);
+  position: absolute; left: calc(9 * var(--kit-px)); top: calc(8 * var(--kit-px)); max-width: calc(100% - 18 * var(--kit-px));
+  display: inline-flex; align-items: center; justify-content: center;
 }
 .kit-title {
-  --skin: var(--kp-title-plate); --pad: var(--kp-title-plate-pad); --min-w: var(--kp-title-plate-w); --min-h: var(--kp-title-plate-h);
-  display: inline-flex; align-items: center; justify-content: center; gap: 7px; max-width: 100%; line-height: 0;
+  --pad: var(--kp-title-plate-pad); --min-w: var(--kp-title-plate-w); --min-h: var(--kp-title-plate-h);
+  display: inline-flex; align-items: center; justify-content: center; gap: calc(7 * var(--kit-px)); max-width: 100%; line-height: 0;
 }
-.kit-rule { --skin: var(--kp-row-rule); --min-w: var(--kp-row-rule-w); display: block; height: var(--kp-row-rule-nh); margin: 6px 0; }
+.kit-rule { --min-w: var(--kp-row-rule-w); display: block; height: var(--kp-row-rule-nh); margin: calc(6 * var(--kit-px)) 0; }
 
-/* Buttons, and the states the kit draws: at rest, pressed, chosen, refused, and held by the keyboard. A chosen
-   button keeps its own piece under the keyboard and wears the game's outline. */
-.kit-button { --skin: var(--kp-button-rest); --pad: var(--kp-button-rest-pad); --min-w: var(--kp-button-rest-w); --min-h: var(--kp-button-rest-h); }
-.kit-button[aria-pressed="true"] { --skin: var(--kp-button-chosen); }
-.kit-button:focus-visible:not([aria-pressed="true"]), .kit-button[data-kit-show="focus"] { --skin: var(--kp-button-keyboard-focus); outline: none; }
-.kit-button:active, .kit-button[data-kit-show="pressed"] { --skin: var(--kp-button-pressed); }
-.kit-button:active > .kit-label, .kit-button[data-kit-show="pressed"] > .kit-label { top: 1px; }
-.kit-button:disabled { --skin: var(--kp-button-refused); }
-.kit-tab { --skin: var(--kp-tab-rest); --pad: var(--kp-tab-rest-pad); --min-w: var(--kp-tab-rest-w); --min-h: var(--kp-tab-rest-h); flex: none; }
-.kit-tab[aria-pressed="true"] { --skin: var(--kp-tab-chosen); }
-.kit-tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
-.kit-tabs::-webkit-scrollbar { display: none; }
-.kit-nameplate { --skin: var(--kp-nameplate); --pad: var(--kp-nameplate-pad); --min-w: var(--kp-nameplate-w); --min-h: var(--kp-nameplate-h); }
+/* Buttons, tabs, the nameplate. */
+.kit-button { --pad: var(--kp-button-rest-pad); --min-w: var(--kp-button-rest-w); --min-h: var(--kp-button-rest-h); }
+.kit-tab { --pad: var(--kp-tab-rest-pad); --min-w: var(--kp-tab-rest-w); --min-h: var(--kp-tab-rest-h); flex: none; }
+/* A row of tabs scrolls sideways when it is too long. Under a mouse it keeps the browser's own bar to drag; under
+   touch it is dragged itself. */
+.kit-tabs { display: flex; gap: calc(2 * var(--kit-px)); overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+[data-input="mouse"] .kit-tabs { scrollbar-width: thin; }
+.kit-nameplate { --pad: var(--kp-nameplate-pad); --min-w: var(--kp-nameplate-w); --min-h: var(--kp-nameplate-h); }
 
-/* The dock's button: on a phone the mark and its count stand over the name; wider, they stand in one line with
-   the count at the far end. */
-.kit-dock { --skin: var(--kp-dock-button); --pad: var(--kp-dock-button-pad); --min-w: var(--kp-dock-button-w); --min-h: var(--kp-dock-button-h); flex: 1 1 auto; }
-.kit-dock-mark { display: contents; }
-.kit-dock .kit-badge { order: 2; margin-left: auto; }
-.kit-dock > .kit-label { order: 1; flex: none; }
-[data-size-class="compact"] .kit-dock { flex-direction: column; gap: 4px; }
-[data-size-class="compact"] .kit-dock-mark { display: inline-flex; align-items: center; gap: 4px; }
-[data-size-class="compact"] .kit-dock .kit-badge { margin-left: 0; }
+/* The dock's button: its mark, its name, its count. In one line with the count at the far end; on a phone the mark
+   and the count stand over the name. */
+.kit-dock { --pad: var(--kp-dock-button-pad); --min-w: var(--kp-dock-button-w); --min-h: var(--kp-dock-button-h); flex: 1 1 auto; }
+.kit-dock > .kit-label { flex: none; }
+.kit-dock > .kit-badge { margin-left: auto; }
+[data-size-class="compact"] .kit-dock { display: inline-grid; grid-template-columns: auto auto; justify-content: center; justify-items: center; gap: calc(4 * var(--kit-px)); }
+[data-size-class="compact"] .kit-dock > .kit-label { grid-row: 2; grid-column: 1 / -1; }
+[data-size-class="compact"] .kit-dock > .kit-badge { grid-row: 1; grid-column: 2; margin-left: 0; }
+[data-size-class="compact"] .kit-dock:not(:has(> .kit-badge)) > .icon { grid-column: 1 / -1; }
 .kit-badge {
-  --skin: var(--kp-count-badge); --pad: var(--kp-count-badge-pad); --min-w: var(--kp-count-badge-w); --min-h: var(--kp-count-badge-h);
+  --pad: var(--kp-count-badge-pad); --min-w: var(--kp-count-badge-w); --min-h: var(--kp-count-badge-h);
   display: inline-flex; align-items: center; justify-content: center; flex: none;
 }
 
 /* A tile: its specimen over a rule and a caption band. */
-.kit-tile { --skin: var(--kp-tile-rest); --pad: var(--kp-tile-rest-pad); --min-w: var(--kp-tile-rest-w); --min-h: var(--kp-tile-rest-h); flex-direction: column; align-items: stretch; gap: 0; }
-.kit-tile[aria-pressed="true"] { --skin: var(--kp-tile-chosen); }
-.kit-tile-art { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; min-height: 48px; }
-.kit-tile > .kit-rule { margin: 0 6px; }
-.kit-tile-name { display: flex; align-items: flex-start; justify-content: center; min-height: 27px; padding: 8px 6px 7px; }
+.kit-tile { --pad: var(--kp-tile-rest-pad); --min-w: var(--kp-tile-rest-w); --min-h: var(--kp-tile-rest-h); flex-direction: column; align-items: stretch; gap: 0; }
+.kit-tile-art { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; min-height: calc(48 * var(--kit-px)); }
+.kit-tile > .kit-rule { margin: 0 calc(6 * var(--kit-px)); }
+.kit-tile-name { display: flex; align-items: flex-start; justify-content: center; min-height: calc(27 * var(--kit-px)); padding: calc(8 * var(--kit-px)) calc(6 * var(--kit-px)) calc(7 * var(--kit-px)); }
 
 /* A row of a list: its mark, its words, and at the far end its control. */
 .kit-row {
-  --skin: var(--kp-list-row); --pad: var(--kp-list-row-pad); --min-w: var(--kp-list-row-w); --min-h: max(54px, var(--kp-list-row-h));
-  display: flex; align-items: center; gap: 12px;
+  --pad: var(--kp-list-row-pad); --min-w: var(--kp-list-row-w); --min-h: max(calc(54 * var(--kit-px)), var(--kp-list-row-h));
+  display: flex; align-items: center; gap: calc(12 * var(--kit-px));
 }
 .kit-row > .kit-row-words { flex: 1 1 auto; min-width: 0; justify-content: flex-start; }
 .kit-row > .kit-row-words.kit-label-device, .kit-search-box > .kit-label-device { text-align: start; }
-.kit-row > .kit-row-end { flex: none; display: inline-flex; align-items: center; gap: 12px; max-width: 60%; }
+.kit-row > .kit-row-end { flex: none; display: inline-flex; align-items: center; gap: calc(12 * var(--kit-px)); max-width: 60%; }
 button.kit-row { width: 100%; cursor: pointer; }
 
 /* The switch: its word, then its track with the thumb at the active end. */
-.kit-switch { gap: 12px; }
-.kit-switch-track { --skin: var(--kp-switch-off); display: block; flex: none; width: var(--kp-switch-off-nw); height: var(--kp-switch-off-nh); }
-.kit-switch[aria-pressed="true"] > .kit-switch-track { --skin: var(--kp-switch-on); }
+.kit-switch { gap: calc(12 * var(--kit-px)); }
+.kit-switch-track { display: block; flex: none; width: var(--kp-switch-off-nw); height: var(--kp-switch-off-nh); }
 
-/* The slider: a real range input, its track and its thumb the two parts of one piece. */
+/* The slider: a real range input that draws nothing of its own, over the track and the thumb of one piece. The
+   input's own thumb is as large as the drawn one, so a press lands where the eye expects. */
 .kit-slider {
-  -webkit-appearance: none; appearance: none; background: none; border: 0; padding: 0; cursor: pointer;
-  min-width: 88px; min-height: max(var(--target-min, 44px), var(--kp-slider-thumb-h));
+  display: inline-flex; align-items: center; flex: 1 1 calc(120 * var(--kit-px)); max-width: calc(220 * var(--kit-px));
+  min-width: calc(88 * var(--kit-px)); min-height: max(var(--target-min, 44px), var(--kp-slider-thumb-h));
 }
-.kit-slider::-webkit-slider-runnable-track {
-  box-sizing: border-box; height: var(--kp-slider-thumb-h); border: 0 solid transparent; border-image: var(--kp-slider-track); image-rendering: pixelated;
+.kit-slider-rail { display: block; flex: 1 1 auto; height: var(--kp-slider-thumb-h); }
+.kit-slider-rail > .kit-slider-thumb { inset: 0 auto auto 0; width: var(--kp-slider-thumb-w); height: var(--kp-slider-thumb-h); }
+.kit-slider > input.kit-slider-input {
+  -webkit-appearance: none; appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; max-width: none;
+  margin: 0; padding: 0; border: 0; background: none; cursor: pointer;
 }
-.kit-slider::-webkit-slider-thumb {
-  -webkit-appearance: none; appearance: none; width: var(--kp-slider-thumb-w); height: var(--kp-slider-thumb-h);
-  border: 0; border-radius: 0; background: var(--kp-slider-thumb) no-repeat; image-rendering: pixelated;
-}
-.kit-slider::-moz-range-track {
-  box-sizing: border-box; height: var(--kp-slider-thumb-h); border: 0 solid transparent; border-image: var(--kp-slider-track); image-rendering: pixelated; background: none;
-}
-.kit-slider::-moz-range-thumb {
-  width: var(--kp-slider-thumb-w); height: var(--kp-slider-thumb-h); border: 0; border-radius: 0;
-  background: var(--kp-slider-thumb) no-repeat; image-rendering: pixelated;
-}
+.kit-slider-input::-webkit-slider-runnable-track { height: var(--kp-slider-thumb-h); background: none; border: 0; }
+.kit-slider-input::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: var(--kp-slider-thumb-w); height: var(--kp-slider-thumb-h); background: none; border: 0; }
+.kit-slider-input::-moz-range-track { height: var(--kp-slider-thumb-h); background: none; border: 0; }
+.kit-slider-input::-moz-range-thumb { width: var(--kp-slider-thumb-w); height: var(--kp-slider-thumb-h); background: none; border: 0; border-radius: 0; }
 
-/* The search field: a mark, then a real input; its prompt is a label that stands in the empty field. */
+/* The search field: a mark, then a real input; its prompt is a label that stands in the field while it is empty. */
 .kit-search {
-  --skin: var(--kp-search-field); --pad: var(--kp-search-field-pad); --min-w: var(--kp-search-field-w);
+  --pad: var(--kp-search-field-pad); --min-w: var(--kp-search-field-w);
   --min-h: max(var(--target-min, 44px), var(--kp-search-field-h));
-  display: inline-flex; align-items: stretch; gap: 8px; padding-top: 0; padding-bottom: 0; cursor: text;
+  display: inline-flex; align-items: stretch; gap: calc(8 * var(--kit-px)); padding-top: 0; padding-bottom: 0; cursor: text;
 }
 .kit-search > .icon { align-self: center; }
 .kit-search:focus-within { outline: 2px solid var(--cf-color-accent-teal); outline-offset: 2px; }
@@ -139,16 +139,13 @@ button.kit-row { width: 100%; cursor: pointer; }
   background: none; color: var(--cf-color-text); font: var(--cf-type-body)/1.5 var(--ui);
 }
 .kit-search-box > input::placeholder { color: transparent; }
-.kit-search-box > .kit-label { align-self: center; justify-self: start; justify-content: flex-start; margin: 6px 0; pointer-events: none; }
+.kit-search-box > .kit-label { align-self: center; justify-self: start; justify-content: flex-start; margin: calc(6 * var(--kit-px)) 0; pointer-events: none; }
 .kit-search-box > input:not(:placeholder-shown) + .kit-label { visibility: hidden; }
 
-/* A scroll area with the kit's mark at its far edge: the track from head to foot, the thumb where the window is. */
+/* A scroll area with the kit's mark at its far edge: the track from head to foot, the thumb where the window is.
+   The mark is a handle: pressed or dragged, it scrolls the area, so a mouse without a wheel can. */
 .kit-scroll { position: relative; display: flex; min-height: 0; }
-.kit-scroll-body { flex: 1 1 auto; min-width: 0; overflow-y: auto; scrollbar-width: none; padding-right: calc(var(--kp-scroll-mark-nw) + 6px); }
-.kit-scroll-body::-webkit-scrollbar { display: none; }
-.kit-scroll-mark { position: absolute; top: 0; bottom: 0; right: 0; width: var(--kp-scroll-mark-nw); pointer-events: none; }
-.kit-scroll-mark > .kit-skin { --skin: var(--kp-scroll-mark-track); }
-.kit-scroll-thumb {
-  position: absolute; top: 0; left: 0; width: var(--kp-scroll-mark-thumb-w); height: var(--kp-scroll-mark-thumb-h);
-  background: var(--kp-scroll-mark-thumb) no-repeat; image-rendering: pixelated;
-}
+.kit-scroll-body { flex: 1 1 auto; min-width: 0; overflow-y: auto; scrollbar-width: none; padding-right: calc(var(--kp-scroll-mark-nw) + 6 * var(--kit-px)); }
+.kit-scroll-mark { position: absolute; top: 0; bottom: 0; right: 0; width: max(12px, var(--kp-scroll-mark-nw)); cursor: grab; touch-action: none; }
+.kit-scroll-mark > .kit-skin { inset: 0 0 0 auto; width: var(--kp-scroll-mark-nw); }
+.kit-scroll-mark > .kit-scroll-thumb { inset: 0 0 auto auto; height: var(--kp-scroll-mark-thumb-h); }

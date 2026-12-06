@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { OPTIONAL_ICON_NAMES, PIECE_NAMES } from '@cf/art-interface';
+import { testInterfacePiecesText } from '@cf/art-testparts';
 import { checkInterface, formatInterfaceReport } from '../tools/check-interface.mjs';
 import { checkPurity } from '../tools/purity-check.mjs';
 
@@ -245,13 +246,24 @@ describe('stretching pieces in the checker', () => {
     expect(formatInterfaceReport(report)).toMatch(/0 size tiers, 2 pieces\n$/);
   });
   it('a sheet that draws every piece has no line about pieces', () => {
-    const report = checkInterface(PLACEHOLDER + PIECE_NAMES.map(piece).join(''));
-    expect([report.ok, report.undrawnPieces, report.summary?.pieces]).toEqual([true, [], PIECE_NAMES.length]);
+    // The placeholder pieces of the test parts: one for each name, the two that are cut in two as their rule asks.
+    const report = checkInterface(`${PLACEHOLDER}\n${testInterfacePiecesText()}`);
+    expect([report.ok, report.problems, report.undrawnPieces, report.summary?.pieces]).toEqual([true, [], [], PIECE_NAMES.length]);
     expect(formatInterfaceReport(report)).not.toContain('pieces not drawn');
   });
   it('a piece whose name is not in the shared list is a fault', () => {
     const report = checkInterface(PLACEHOLDER + piece('button-rest') + piece('rocket'));
     expect([report.ok, report.parseError, report.problems]).toEqual([false, null, ['unknown piece rocket']]);
+  });
+  it('a slider or a scroll mark whose margin does not hold its thumb is the parser\'s error: the checker cannot pass a sheet the app would cut wrongly', () => {
+    // Each thumb's first line is drawn like its track, so no other rule of the format refuses the narrower margin.
+    const slider = (fixed: string): string => `\npiece slider size=20,3 fixed=${fixed} least=16,3 inset=0,0,0,0 colours=1,5\n........222222222222\n.1111111222222222222\n........222222222222\n`;
+    const scroll = (fixed: string): string => `\npiece scroll-mark size=3,20 fixed=${fixed} least=3,18 inset=0,0,0,0 colours=5,1\n${'111\n'.repeat(14)}${'.2.\n'.repeat(6)}`;
+    expect(checkInterface(PLACEHOLDER + slider('1,13,1,1') + scroll('1,1,15,2')).ok).toBe(true);
+    const narrow = checkInterface(PLACEHOLDER + slider('1,12,1,1'));
+    expect([narrow.ok, narrow.parseError?.replace(/^line \d+: /, '')]).toEqual([false, 'piece slider: its fixed right margin (12) does not hold its thumb, the last 13 columns']);
+    const short = checkInterface(PLACEHOLDER + scroll('1,1,14,2'));
+    expect([short.ok, short.parseError?.replace(/^line \d+: /, '')]).toEqual([false, 'piece scroll-mark: its fixed top margin (14) does not hold its thumb, the first 15 rows']);
   });
   it('a piece that breaks a rule of the format is the parser\'s error, with its line', () => {
     const report = checkInterface(PLACEHOLDER + piece('button-rest').replace('least=3,3', 'least=2,3'));

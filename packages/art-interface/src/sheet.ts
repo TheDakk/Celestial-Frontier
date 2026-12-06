@@ -1,6 +1,6 @@
 import { MAX_PALETTE_COLOURS, PIXEL_CHARS } from '@cf/art-format';
 import type { Palette } from '@cf/art-format';
-import { MAX_PIECE_SIZE, pieceFault } from './piece';
+import { MAX_PIECE_SIZE, partFault, pieceFault } from './piece';
 import type { Piece, Sides } from './piece';
 
 export interface Glyph { readonly w: number; readonly h: number; readonly pixels: Uint8Array }
@@ -58,7 +58,8 @@ export function codePointLabel(codePoint: number): string {
  * A stretching piece is `piece <name> size=<w>,<h> fixed=<left>,<right>,<top>,<bottom> least=<w>,<h>
  * inset=<left>,<right>,<top>,<bottom> colours=<c>,<c>,...`, all five and each once: h rows of w; value 1 is the
  * first colour listed (a colour number of the palette), 2 the second, and so on, and no value is above their count;
- * 1 to 28 colours, each defined, each once and each used; the measures as `pieceFault` holds them.
+ * 1 to 28 colours, each defined, each once and each used; the measures as `pieceFault` holds them, and for the two
+ * pieces the app cuts in two (`slider`, `scroll-mark`) as `partFault` holds them.
  * Rows use the part format's pixel characters; a line starting with `#` is a comment. The space (U+0020) is never
  * drawn in the sheet: the font line's `space` is its width. Every sheet has a glyph U+FFFD (the box) and an icon
  * `missing` (the stand-in).
@@ -125,7 +126,7 @@ export function parseInterfaceSheet(text: string): InterfaceSheet {
       const { size, fixed, least, inset, colours } = done.piece;
       if (done.w !== size[0] || done.h !== size[1]) fail(done.line, `${done.label} is ${done.w} by ${done.h}, not ${size[0]} by ${size[1]}`);
       const piece: Piece = { w: done.w, h: done.h, pixels, colours, fixed, least, inset };
-      const fault = pieceFault(piece);
+      const fault = pieceFault(piece) ?? partFault(done.name, piece);
       if (fault !== undefined) fail(done.line, `${done.label}: ${fault}`);
       pieces.set(done.name, piece);
       return;

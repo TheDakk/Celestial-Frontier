@@ -15,7 +15,8 @@ const watchers = new Set<() => void>();
 /** Gives the sheet of the loaded `interface` pack, or null to go back to the placeholder. */
 export function useSheet(sheet: InterfaceSheet | null): void {
   pack = sheet;
-  for (const told of [...watchers]) told();
+  // A watcher that fails must not make a good sheet look refused to the one who gave it.
+  for (const told of [...watchers]) { try { told(); } catch { /* the sheet is in use all the same */ } }
 }
 
 /** Calls `told` each time another sheet comes into use. Returns the call that stops it. */
