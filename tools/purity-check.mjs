@@ -18,6 +18,63 @@ const APP_PLATFORM = /^apps\/game\/src\/platform\//;
 // device computes to the same bits. Of Math, these are the ones; `**` is not one, and Math may be reached no other way.
 const APP_SPACE = /^apps\/game\/src\/space\//;
 const EXACT_MATH = new Set(['abs', 'floor', 'ceil', 'round', 'trunc', 'min', 'max', 'sqrt', 'imul', 'sign']);
+// Exact maths everywhere that decides what is generated, rolled or saved: the domain packages, the scene model,
+// persistence, the motion kit, the species data, and the whole game app. The engine's own sin, cos, tan, exp, log,
+// pow, atan2, hypot and cbrt, and `**`, round their last place differently from device to device; the exact ones
+// live in @cf/domain-rand/exact-maths. Math.PI is a constant, the same on every device. The audio package is covered
+// too, so that each of its uses is a named allowance. The renderer packages have their own, stricter list below, and
+// the map folder keeps the stricter list above.
+const SPECIES_DATA_SRC = /^packages\/species-data\/src\//;
+const EXACT_ONLY = [DOMAIN_SRC, SCENE_SRC, PERSISTENCE_SRC, MOTION_SRC, SPECIES_DATA_SRC, AUDIO_SRC, APP_SRC];
+// Math.random is refused by its own rule, wherever that rule holds; it is not a question of exactness.
+const EXACT_MATH_OR_PI = new Set([...EXACT_MATH, 'PI', 'random']);
+/** Pure presentation that may use the engine's library maths: nothing generated, rolled or saved reads the result.
+ *  Each file may use exactly what is listed for it, and must still use it. */
+export const INEXACT_MATHS_ALLOWED = Object.freeze([
+  { path: 'apps/game/src/input/gestures.ts', uses: ['Math.hypot'], reason: 'pointer slop and pinch distance: input handling, nothing generated' },
+  { path: 'apps/game/src/ui/tooltips.ts', uses: ['Math.hypot'], reason: 'how far a press has moved before a tooltip lets go: input handling, nothing generated' },
+  { path: 'apps/game/src/screens/map.ts', uses: ['Math.pow'], reason: 'camera easing on frame time: animation driven by a real clock' },
+  { path: 'packages/audio/src/feedback-tones.ts', uses: ['Math.pow'], reason: 'sound pitch: a frequency handed to the browser oscillator, which is not exact itself' },
+  { path: 'packages/audio/src/creature-expression-voice.ts', uses: ['exponentiation'], reason: 'sound pitch: a frequency handed to the browser oscillator, which is not exact itself' },
+  { path: 'packages/audio/src/stings.verbatim.js', uses: ['Math.pow'], reason: 'sound pitch: a frequency handed to the browser oscillator, which is not exact itself' },
+]);
+/** Generator files that still call the engine's library maths. Each is a counted warning, not a pass: it leaves
+ *  this list when it is edited. */
+export const INEXACT_MATHS_AWAITING = Object.freeze([
+  { path: 'packages/domain/worldgen/src/worldgen.verbatim.js', uses: ['Math.atan2', 'Math.cos', 'Math.exp', 'Math.hypot', 'Math.log', 'Math.pow', 'Math.sin'], reason: "awaits Dakk's word on verbatim edits (step 7)" },
+  { path: 'packages/domain/strays/src/strays.verbatim.js', uses: ['Math.hypot'], reason: "awaits Dakk's word on verbatim edits (step 7)" },
+  { path: 'packages/domain/planetgen/src/planetgen.verbatim.js', uses: ['Math.hypot', 'Math.pow'], reason: "awaits Dakk's word on verbatim edits (step 7); its colour is not live" },
+]);
+const INEXACT_LISTED = new Map([...INEXACT_MATHS_ALLOWED, ...INEXACT_MATHS_AWAITING].map((entry) => [entry.path, entry]));
+
+/** What a file's code uses beyond the exact operations, each once, sorted: `Math.<name>`, `exponentiation`, or
+ *  `Math other than by a listed function`. */
+function inexactUses(bare) {
+  const uses = [...bare.matchAll(MATH_USE)];
+  const found = new Set(uses.map((m) => m[1]).filter((name) => !EXACT_MATH_OR_PI.has(name)).map((name) => `Math.${name}`));
+  if ((bare.match(/(?<![.\w$])Math\b/g) ?? []).length !== uses.length) found.add('Math other than by a listed function');
+  if (/\*\*/.test(bare)) found.add('exponentiation');
+  return [...found].sort();
+}
+
+/** The exact-maths problems of one file under an `EXACT_ONLY` folder. A listed file may use what is listed for it and
+ *  nothing else, and an allowance nothing uses is a problem too, so neither list can outlive its reason. */
+function checkExact(path, bare) {
+  const found = inexactUses(bare);
+  const listed = INEXACT_LISTED.get(path);
+  if (listed === undefined) return found.map((use) => `${path}: uses ${use}`);
+  return [
+    ...found.filter((use) => !listed.uses.includes(use)).map((use) => `${path}: uses ${use}`),
+    ...listed.uses.filter((use) => !found.includes(use)).map((use) => `${path}: is allowed ${use} (${listed.reason}) but does not use it: take it off the list`),
+  ];
+}
+
+/** One line per file of `INEXACT_MATHS_AWAITING` among these files: what it still uses, and why it is let through. */
+export function awaitingInexactMaths(files) {
+  const present = new Set(files.map((file) => file.path));
+  return INEXACT_MATHS_AWAITING.filter((entry) => present.has(entry.path)).map((entry) => `${entry.path}: uses ${entry.uses.join(', ')}: ${entry.reason}`);
+}
+
 // String and template literals are matched first and kept, so `//` or `/*` inside a string
 // does not start a comment; only the comment matches are removed.
 const LITERALS_OR_COMMENTS = /'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
@@ -120,14 +177,17 @@ function checkArt(path, text) {
 }
 
 /** True for a path the purity check examines. */
-const isChecked = (path) => ART_SRC.test(path) || APP_SRC.test(path) || GAMEPLAY_RULES.some(([folder]) => folder.test(path));
+const isChecked = (path) => ART_SRC.test(path) || EXACT_ONLY.some((folder) => folder.test(path));
 
 /** One message per reason per file; files under packages/domain/<name>/src/ and packages/scene/src/ get the
  *  gameplay rules, under packages/persistence/src/, packages/audio/src/ and packages/motion/src/ the clock, random and art-import
  *  rules, and under packages/art-<name>/src/ (except art-testparts) the renderer rules; files under
  *  apps/game/src/ get the clock, random and entropy rules, and inside its platform/ folder only the
  *  Math.random rule; files under apps/game/src/space/ may use of Math only abs, floor, ceil, round, trunc, min,
- *  max, sqrt, imul and sign, each by its name, and no `**`; everything else is ignored. A NUL byte in any examined file is reported. */
+ *  max, sqrt, imul and sign, each by its name, and no `**`. Every file of those folders outside the renderer and the
+ *  map folder, and of packages/species-data/src/, may use of Math only those functions and Math.PI, and no `**`, but
+ *  for the files and uses of `INEXACT_MATHS_ALLOWED` and `INEXACT_MATHS_AWAITING`. Everything else is ignored.
+ *  A NUL byte in any examined file is reported. */
 export function checkPurity(files) {
   const problems = [];
   for (const { path, text } of files) {
@@ -144,7 +204,11 @@ export function checkPurity(files) {
         for (const name of new Set(uses.map((m) => m[1]).filter((name) => !EXACT_MATH.has(name)))) problems.push(`${path}: uses Math.${name}`);
         if ((bare.match(/(?<![.\w$])Math\b/g) ?? []).length !== uses.length) problems.push(`${path}: uses Math other than by a listed function`);
         if (/\*\*/.test(bare)) problems.push(`${path}: uses exponentiation`);
-      }
+      } else problems.push(...checkExact(path, bare));
+      continue;
+    }
+    if (SPECIES_DATA_SRC.test(path)) {
+      problems.push(...checkExact(path, scanCode(text).bare));
       continue;
     }
     const rules = GAMEPLAY_RULES.find(([folder]) => folder.test(path))?.[1];
@@ -153,6 +217,7 @@ export function checkPurity(files) {
     // is not a use); imports are found as before, in the comment-free text that keeps string literals.
     const { bare } = scanCode(text);
     for (const [re, reason] of rules) if (re.test(bare)) problems.push(`${path}: ${reason}`);
+    problems.push(...checkExact(path, bare));
     const specs = importedSpecifiers(stripComments(text));
     if (specs.some((s) => s.startsWith('@cf/art'))) problems.push(`${path}: imports an art package`);
     if (specs.some((s) => s === 'pixi.js')) problems.push(`${path}: imports pixi.js`);
@@ -161,8 +226,16 @@ export function checkPurity(files) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const problems = checkPurity(readRepoFiles(isChecked));
+  const files = readRepoFiles(isChecked);
+  const problems = checkPurity(files);
+  const present = new Set(files.map((file) => file.path));
+  for (const { path } of INEXACT_LISTED.values()) if (!present.has(path)) problems.push(`${path}: is on the inexact-maths list but is not a file: take it off the list`);
   for (const p of problems) console.error(p);
   if (problems.length > 0) process.exit(1);
-  console.log('purity check: ok');
+  const awaiting = awaitingInexactMaths(files);
+  if (awaiting.length > 0) {
+    console.log(`purity check: WARNING: ${awaiting.length} generator ${awaiting.length === 1 ? 'file is' : 'files are'} still let through with the engine's library maths:`);
+    for (const line of awaiting) console.log(`  ${line}`);
+  }
+  console.log(`purity check: ok (${INEXACT_MATHS_ALLOWED.length} presentation files are allowed library maths, each by name and reason)`);
 }

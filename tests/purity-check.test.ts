@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { checkPurity } from '../tools/purity-check.mjs';
+import { INEXACT_MATHS_ALLOWED, INEXACT_MATHS_AWAITING, awaitingInexactMaths, checkPurity } from '../tools/purity-check.mjs';
+
+/** The generator files let through with the engine's library maths until they are edited. */
+const AWAITING = [
+  'packages/domain/worldgen/src/worldgen.verbatim.js',
+  'packages/domain/strays/src/strays.verbatim.js',
+  'packages/domain/planetgen/src/planetgen.verbatim.js',
+];
 
 const P = 'packages/domain/x/src/a.ts';
 const run = (text: string, path = P) => checkPurity([{ path, text }]);
@@ -352,10 +359,10 @@ describe('purity check: the game app', () => {
       expect(run('Math.random(); Date.now(); crypto.randomUUID();', path)).toEqual([]);
     }
   });
-  it.each(['sin', 'cos', 'tan', 'atan', 'atan2', 'pow', 'exp', 'log', 'hypot'])('flags Math.%s under apps/game/src/space and nowhere else in the app', (name) => {
+  it.each(['sin', 'cos', 'tan', 'atan', 'atan2', 'pow', 'exp', 'log', 'hypot'])('flags Math.%s under apps/game/src/space and everywhere else in the app', (name) => {
     const text = `const v = Math.${name}(1);`;
-    for (const path of ['apps/game/src/space/project.ts', 'apps/game/src/space/deep/x.ts']) expect(run(text, path)).toEqual([`${path}: uses Math.${name}`]);
-    for (const path of [SAVE, ROOT, CLOCK, 'apps/game/src/spacesuit/x.ts', 'apps/game/test/space-project.test.ts']) expect(run(text, path)).toEqual([]);
+    for (const path of ['apps/game/src/space/project.ts', 'apps/game/src/space/deep/x.ts', SAVE, ROOT, CLOCK, 'apps/game/src/spacesuit/x.ts']) expect(run(text, path)).toEqual([`${path}: uses Math.${name}`]);
+    expect(run(text, 'apps/game/test/space-project.test.ts')).toEqual([]);
   });
   it('the space folder may use the exact maths functions, and keeps the app rules', () => {
     const path = 'apps/game/src/space/project.ts';
@@ -367,7 +374,8 @@ describe('purity check: the game app', () => {
   it.each(['cbrt', 'tanh', 'sinh', 'cosh', 'asin', 'acos', 'log2', 'log10', 'log1p', 'expm1', 'fround', 'PI'])('flags Math.%s under apps/game/src/space: only the listed exact functions pass', (name) => {
     const path = 'apps/game/src/space/project.ts';
     expect(run(`const v = Math.${name};`, path)).toEqual([`${path}: uses Math.${name}`]);
-    expect(run(`const v = Math.${name};`, SAVE)).toEqual([]);
+    // The rest of the app is held to the same functions, and may also read the constant Math.PI.
+    expect(run(`const v = Math.${name};`, SAVE)).toEqual(name === 'PI' ? [] : [`${SAVE}: uses Math.${name}`]);
   });
   it.each(['abs', 'floor', 'ceil', 'round', 'trunc', 'min', 'max', 'sqrt', 'imul', 'sign'])('passes Math.%s under apps/game/src/space', (name) => {
     expect(run(`const v = Math.${name}(4);`, 'apps/game/src/space/project.ts')).toEqual([]);
@@ -379,10 +387,10 @@ describe('purity check: the game app', () => {
     ['const M = Math; M.sin(1);', 'uses Math other than by a listed function'],
     ["const s = Math['sin'](1);", 'uses Math other than by a listed function'],
     ['const s = Math?.sin(1);', 'uses Math other than by a listed function'],
-  ])('flags %s under apps/game/src/space and nowhere else in the app', (text, reason) => {
+  ])('flags %s under apps/game/src/space and everywhere else in the app', (text, reason) => {
     const path = 'apps/game/src/space/label-place.ts';
     expect(run(text, path)).toEqual([`${path}: ${reason}`]);
-    expect(run(text, SAVE)).toEqual([]);
+    expect(run(text, SAVE)).toEqual([`${SAVE}: ${reason}`]);
     expect(run(`/** ${text} */\nconst s = '${text.replaceAll("'", '"')}'; const d = (a - b) * (a - b);`, path)).toEqual([]);
   });
   it.each([
@@ -407,5 +415,80 @@ describe('purity check: the game app', () => {
     expect(at('export const a = performance.now();')).toEqual(['packages/motion/src/timing.ts: uses performance.now']);
     expect(at('export const a = Math.floor(7 / 2);')).toEqual([]);
     expect(checkPurity([{ path: 'packages/motion/test/a.test.ts', text: 'Date.now()' }])).toEqual([]);
+  });
+});
+
+describe('purity check: exact maths wherever something is generated, rolled or saved', () => {
+  const COVERED = [
+    'packages/domain/landing/src/region.ts', 'packages/domain/x/src/deep/a.verbatim.js', 'packages/scene/src/charter.ts', 'packages/persistence/src/world-identity.ts',
+    'packages/motion/src/timing.ts', 'packages/species-data/src/index.ts', 'packages/audio/src/voice.ts',
+    'apps/game/src/atlas/chart.ts', 'apps/game/src/platform/clock.ts', 'apps/game/src/main.ts',
+  ];
+  const INEXACT = ['sin', 'cos', 'tan', 'exp', 'log', 'pow', 'atan2', 'hypot', 'cbrt', 'asin', 'acos', 'atan', 'log2', 'log10', 'log1p', 'expm1', 'sinh', 'cosh', 'tanh', 'fround', 'E', 'LN2', 'SQRT2'];
+
+  it.each(COVERED)('refuses every library function of Math in %s', (path) => {
+    for (const name of INEXACT) expect(run(`const v = Math.${name}(2);`, path), name).toEqual([`${path}: uses Math.${name}`]);
+  });
+  it.each(COVERED)('passes the exact operations and Math.PI in %s', (path) => {
+    expect(run('const v = Math.sqrt(a * a + b * b) / Math.max(1, Math.abs(c)) + Math.floor(Math.PI) + Math.round(d) + Math.trunc(e) + Math.ceil(f) + Math.min(g, h) + Math.imul(3, 4) + Math.sign(i) + (1 << 5) + j % 3;', path)).toEqual([]);
+  });
+  it.each(COVERED)('refuses `**` and Math reached by another road in %s', (path) => {
+    expect(run('const d = 2 ** bits;', path)).toEqual([`${path}: uses exponentiation`]);
+    expect(run('let d = 3; d **= n;', path)).toEqual([`${path}: uses exponentiation`]);
+    for (const text of ['const { sin } = Math;', 'const M = Math; M.pow(2, 3);', "const p = Math['pow'](2, 3);", 'const p = Math?.pow(2, 3);']) {
+      expect(run(text, path), text).toEqual([`${path}: uses Math other than by a listed function`]);
+    }
+  });
+  it('reports each use once beside the other rules, and passes the same text in comments and strings', () => {
+    const path = 'packages/domain/landing/src/region.ts';
+    expect(run('Math.pow(a, b); Math . pow(c, d); Math.sin(e); f ** g; Date.now();', path)).toEqual([`${path}: uses Date.now`, `${path}: uses Math.pow`, `${path}: uses Math.sin`, `${path}: uses exponentiation`]);
+    expect(run('// Math.pow(a, b) ** c\n/** x ** y */ const s = "Math.sin(1) ** 2"; const t = `Math.cos`; const o = { pow: 1 }; o.pow;', path)).toEqual([]);
+    expect(run('Math.random();', path)).toEqual([`${path}: uses Math.random`]);
+  });
+  it('does not examine tests, tools, the diagnostics app or a built copy', () => {
+    for (const path of ['packages/domain/landing/test/region.test.ts', 'packages/scene/test/a.test.ts', 'apps/game/test/a.test.ts', 'tools/a.mjs', 'tests/a.test.ts', 'apps/diagnostics/src/main.ts', 'apps/game/dist-layout/a.js']) {
+      expect(run('Math.pow(2, 3) ** Math.sin(1);', path), path).toEqual([]);
+    }
+  });
+
+  it('the allowances are a short list of presentation files, each with what it may use and why', () => {
+    expect(INEXACT_MATHS_ALLOWED.map((entry) => [entry.path, entry.uses])).toEqual([
+      ['apps/game/src/input/gestures.ts', ['Math.hypot']],
+      ['apps/game/src/ui/tooltips.ts', ['Math.hypot']],
+      ['apps/game/src/screens/map.ts', ['Math.pow']],
+      ['packages/audio/src/feedback-tones.ts', ['Math.pow']],
+      ['packages/audio/src/creature-expression-voice.ts', ['exponentiation']],
+      ['packages/audio/src/stings.verbatim.js', ['Math.pow']],
+    ]);
+    for (const entry of [...INEXACT_MATHS_ALLOWED, ...INEXACT_MATHS_AWAITING]) expect(entry.reason.length, entry.path).toBeGreaterThan(20);
+  });
+  it('an allowed file may use what is listed for it, and nothing else', () => {
+    const path = 'apps/game/src/input/gestures.ts';
+    expect(run('const d = Math.hypot(a, b);', path)).toEqual([]);
+    expect(run('const d = Math.hypot(a, b) + Math.pow(c, 2);', path)).toEqual([`${path}: uses Math.pow`]);
+    expect(run('const d = Math.hypot(a, b) ** 2;', path)).toEqual([`${path}: uses exponentiation`]);
+    expect(run('const f = 440 * (2 ** (cents / 1200));', 'packages/audio/src/creature-expression-voice.ts')).toEqual([]);
+    expect(run('const f = 440 * Math.pow(2, cents / 1200);', 'packages/audio/src/creature-expression-voice.ts'))
+      .toEqual(['packages/audio/src/creature-expression-voice.ts: uses Math.pow', expect.stringContaining('is allowed exponentiation')]);
+  });
+  it('an allowance its file no longer uses is a problem: the list cannot outlive its reason', () => {
+    const path = 'apps/game/src/screens/map.ts';
+    expect(run('const k = 1;', path)).toEqual([`${path}: is allowed Math.pow (camera easing on frame time: animation driven by a real clock) but does not use it: take it off the list`]);
+  });
+  it('the generator files still awaiting an edit are let through by name, and counted as a warning', () => {
+    const awaiting = INEXACT_MATHS_AWAITING.map((entry) => entry.path);
+    expect(awaiting).toEqual(AWAITING);
+    for (const entry of INEXACT_MATHS_AWAITING) {
+      const text = entry.uses.map((use) => `${use}(1, 2);`).join(' ');
+      expect(run(text, entry.path), entry.path).toEqual([]);
+      expect(run(`${text} Math.tan(1);`, entry.path), entry.path).toEqual([`${entry.path}: uses Math.tan`]);
+      expect(run('const a = 1;', entry.path).length, entry.path).toBe(entry.uses.length);
+    }
+    expect(awaitingInexactMaths(AWAITING.map((path) => ({ path }))).length).toBe(AWAITING.length);
+    expect(awaitingInexactMaths([{ path: 'packages/domain/landing/src/region.ts' }])).toEqual([]);
+  });
+  it('the same calls in a generator file that is not on the list fail', () => {
+    const path = 'packages/domain/worldgen/src/other.verbatim.js';
+    expect(run('const d = Math.hypot(a, b); const e = Math.exp(-d);', path)).toEqual([`${path}: uses Math.exp`, `${path}: uses Math.hypot`]);
   });
 });
