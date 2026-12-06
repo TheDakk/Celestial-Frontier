@@ -7,7 +7,9 @@
    The region is the view of a landing: its scenery and the residents met there. The world's anchor biome
    (`biomeFor` of @cf/domain-strays), which sets veins, odds and generation, is not changed by it.
 
-   The arithmetic keeps the legacy game's order of operations, so the shares are the same numbers to the last bit.
+   The arithmetic keeps the legacy game's order of operations, so the shares are the same numbers to the last bit,
+   but for the one power (13317): here it is the true value correctly rounded (`powCR`), the same on every device,
+   where the legacy game asked the device's own power function, whose last place differs between devices.
 
    Four of the legacy game's lines are kept though today's biome sets never reach them, so no test holds them: the
    land cover of 90 when a region names none (13312; every region names one), the whole set when no region fits the
@@ -15,6 +17,7 @@
    lands exactly on a boundary (13354).
    Pure: no clock, no entropy. */
 import { hashInt, mulberry32 } from '@cf/domain-rand';
+import { powCR } from '@cf/domain-rand/exact-maths';
 import { BIOME_SETS, biomeOf } from '@cf/domain-strays';
 
 /** One region of a world type's biome set, as far as a landing reads it. The set's entries carry more fields. */
@@ -66,7 +69,7 @@ export function biomeComposition(planet: LandingPlanet, band: string): readonly 
     if (b.bands && b.bands.includes('cold')) w *= (0.5 + ice * 1.5);
     if (b.bands && b.bands.includes('hot')) w *= (1.3 - ice * 0.7);
     w *= (0.8 + relief * 0.4);
-    w = Math.pow(Math.max(w, 0.001), gamma);
+    w = powCR(Math.max(w, 0.001), gamma);
     total += w;
     return { biome: b, w };
   });

@@ -15,7 +15,12 @@
    2026-07-31, when the corpus was EXTENDED (addition-only, diff-verified: all
    25 pre-existing generators byte-identical). clamp / mix / TAU remain
    corpus-unsampled but are pinned transitively by every consumer (surfaceColor,
-   crossGenome anchor drift, the noise fBm itself). */
+   crossGenome anchor drift, the noise fBm itself).
+
+   EDITED 2026-12-06 (exact maths): the noise's `Math.pow(0.5, oct || 4)` is `halfTo(oct || 4)`, repeated halving,
+   which no device can round differently. The values are the same bits as before. */
+
+import { halfTo } from './exact-maths.js';
 
 export const TAU: number = Math.PI * 2;
 
@@ -64,7 +69,7 @@ export function makeNoise(seed: number): (x: number, y: number, oct?: number) =>
   return function fbm(x: number, y: number, oct?: number): number {
     let a = 0, amp = 0.5, f = 1;
     for (let o = 0; o < (oct || 4); o++) { a += amp * n2(x * f, y * f); amp *= 0.5; f *= 2; }
-    return a / (1 - Math.pow(0.5, oct || 4));
+    return a / (1 - halfTo(oct || 4));
   };
 }
 

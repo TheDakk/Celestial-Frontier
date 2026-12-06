@@ -6,6 +6,7 @@
    2 = Long-Range Array, the whole home galaxy · 3 = Intergalactic Drive
    (or all chapters done), everywhere. Reach (universe scale) grows by
    REGIONS as prime signatures are collected. */
+import { insideRadius } from '@cf/domain-rand/exact-maths';
 import { REGIONS, ASC_RING_R } from '@cf/domain-strays';
 import { HOME_GAL_SEED, SOL_SEED, SOL_POS, HOME_POS } from '@cf/domain-worldconfig';
 import { isCanonicalCF1Address, type CanonicalCF1WorldAddress } from './address.js';
@@ -28,7 +29,7 @@ export function ascAllowsStar(stage: number, galSeed: number, star: { x: number;
   if (galSeed !== HOME_GAL_SEED) return false;      /* foreign STARS wait for the IG drive */
   if (stage >= 2) return true;                      /* array: the whole home galaxy */
   if (star.seed === SOL_SEED) return true;
-  if (stage === 1) return Math.hypot(star.x - SOL_POS.x, star.y - SOL_POS.y) <= (ASC_RING_R as number);
+  if (stage === 1) return insideRadius(star.x - SOL_POS.x, star.y - SOL_POS.y, ASC_RING_R as number);
   return false;                                     /* stage 0: Sol only */
 }
 
@@ -53,7 +54,7 @@ export function ascAllowsCanonicalStar(
     && star.y === SOL_POS.y;
   if (isSolStar) return true;
   if (stage === 1) {
-    return Math.hypot(star.x - SOL_POS.x, star.y - SOL_POS.y) <= (ASC_RING_R as number);
+    return insideRadius(star.x - SOL_POS.x, star.y - SOL_POS.y, ASC_RING_R as number);
   }
   return false;
 }
@@ -67,7 +68,7 @@ export function currentRegionOf(primeCount: number): { name: string; sigs: numbe
 }
 export function reachRadiusOf(primeCount: number): number { return currentRegionOf(primeCount).r; }
 export function withinReachOf(primeCount: number, x: number, y: number): boolean {
-  return Math.hypot(x - HOME_POS.x, y - HOME_POS.y) <= reachRadiusOf(primeCount);
+  return insideRadius(x - HOME_POS.x, y - HOME_POS.y, reachRadiusOf(primeCount));
 }
 
 /**

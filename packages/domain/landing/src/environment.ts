@@ -9,6 +9,7 @@
    The clock is an argument, in seconds. The legacy game passes seconds since the page was opened (`perfTime` 6009).
    Pure: no clock, no entropy. */
 import { TAU, mulberry32 } from '@cf/domain-rand';
+import { cos, sin } from '@cf/domain-rand/exact-maths';
 
 /** The weather a world can have falling. */
 export type WeatherToken = 'rain' | 'snow' | 'dust' | 'ash' | 'haze';
@@ -75,11 +76,11 @@ export function hasSeasons(planet: { readonly type: string }, env: WorldEnvironm
 /** The season, from -1 (deep winter) to 1; 0 on a world with no seasons. */
 export function seasonAt(planet: { readonly seed: number; readonly type: string }, env: WorldEnvironment, seconds: number): number {
   if (!hasSeasons(planet, env)) return 0;
-  return Math.sin(frac(seconds / env.yearLen + env.phase / TAU) * TAU);
+  return sin(frac(seconds / env.yearLen + env.phase / TAU) * TAU);
 }
 
 /** Day, twilight or night at this time, by how high the light stands in the world's day. */
 export function timeOfDayAt(env: WorldEnvironment, seconds: number): TimeOfDay {
-  const light = 0.5 + 0.5 * Math.cos((frac(seconds / env.dayLen + env.phase / TAU) - 0.5) * TAU);
+  const light = 0.5 + 0.5 * cos((frac(seconds / env.dayLen + env.phase / TAU) - 0.5) * TAU);
   return light > 0.72 ? 'day' : (light > 0.42 ? 'twilight' : 'night');
 }

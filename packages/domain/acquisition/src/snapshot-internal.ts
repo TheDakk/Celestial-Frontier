@@ -11,6 +11,7 @@ import {
 } from '@cf/domain-loot';
 import { MAX_ACTIVE_PLAY_MS } from '@cf/domain-progression';
 import { hashInt, mulberry32 } from '@cf/domain-rand';
+import { insideRadius } from '@cf/domain-rand/exact-maths';
 import {
   createSessionRNG,
   DOMAINS,
@@ -136,7 +137,7 @@ function checkedText(value: unknown, label: string, maximum: number): string {
 
 function checkedCaptureRing(address: CanonicalCF1WorldAddress): CaptureRingV1 {
   if (address.galaxy.seed === HOME_GAL_SEED) {
-    return (Math.hypot(address.star.x - SOL_POS.x, address.star.y - SOL_POS.y) <= ASC_RING_R
+    return (insideRadius(address.star.x - SOL_POS.x, address.star.y - SOL_POS.y, ASC_RING_R)
       ? 0 : 1) as CaptureRingV1;
   }
   return (2 + Math.max(0, Math.min(3, regionAt(address.galaxy.x, address.galaxy.y)))) as CaptureRingV1;

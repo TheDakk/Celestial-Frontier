@@ -8,6 +8,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@cf/domain-rand": "*",
     "@cf/domain-worldgen": "*",
     "@cf/domain-worldconfig": "*",
     "@cf/domain-worldidentity": "*",

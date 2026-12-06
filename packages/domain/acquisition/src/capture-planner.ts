@@ -59,6 +59,10 @@ export const CAPTURE_PLANNER_POLICY_BLOCKERS_V1 = Object.freeze({
   playerControlExposed: true,
 } as const);
 
+/** 0.9 to the power of the ring, 0 through 5: each the nearest number to the true value, written out so that no
+    device's own power function is asked. */
+const RING_ODDS_V1 = Object.freeze([1, 0.9, 0.81, 0.7290000000000001, 0.6561, 0.5904900000000001] as const);
+
 export interface CaptureChanceInputV1 {
   readonly verb: AcquisitionVerbV1;
   readonly tier: CaptureTierV1;
@@ -82,7 +86,7 @@ export function captureChanceV1(input: CaptureChanceInputV1): number {
   let base: number = TAME_ODDS_V1[input.tier];
   if (input.verb === 'scavenge') base = Math.min(0.95, base * 1.6);
   else if (input.verb === 'sample') base = Math.min(0.90, base * 1.5);
-  base *= Math.pow(0.9, input.ring);
+  base *= RING_ODDS_V1[input.ring];
   const gear = Math.min(0.25, input.contactCapturePoints * 0.015);
   return clamp(base + gear, 0.02, 0.95);
 }

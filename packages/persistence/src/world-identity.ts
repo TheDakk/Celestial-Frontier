@@ -199,8 +199,8 @@ function decodeBase64Url(value: unknown): Uint8Array | null {
     bits += 6;
     while (bits >= 8) {
       bits -= 8;
-      bytes.push(Math.floor(accumulator / (2 ** bits)) & 255);
-      accumulator %= 2 ** bits;
+      bytes.push(Math.floor(accumulator / (1 << bits)) & 255);
+      accumulator %= (1 << bits);
     }
   }
   if (bits > 0 && accumulator !== 0) return null;

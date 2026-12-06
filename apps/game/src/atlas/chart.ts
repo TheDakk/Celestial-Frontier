@@ -16,6 +16,7 @@
    and its three faint colour washes are the art layer, drawn here as stepped discs and left out. The fixed star
    field skips the nine random values the washes took, so its stars stand where the legacy game's do. */
 import { mulberry32 } from '@cf/domain-rand';
+import { cos, sin } from '@cf/domain-rand/exact-maths';
 import type { AtlasRow } from './entries';
 
 /** Screen pixels to one pixel of the picture. */
@@ -92,7 +93,7 @@ export function atlasChart(rows: readonly AtlasRow[], width: number, here: Reado
       else if (row.fav && labelled < LABELLED_PLACES) label = `★ ${row.title.slice(0, 12)}`;
       if (label !== null) labelled += 1;
       lights.push(Object.freeze({
-        id: row.id, x: base.x + Math.cos(i * GOLDEN) * radius, y: base.y + Math.sin(i * GOLDEN) * radius,
+        id: row.id, x: base.x + cos(i * GOLDEN) * radius, y: base.y + sin(i * GOLDEN) * radius,
         colour: KIND[row.id[0] ?? ''] ?? OTHER, home: row.home, fav: row.fav, label,
       }));
     });
@@ -103,12 +104,12 @@ export function atlasChart(rows: readonly AtlasRow[], width: number, here: Reado
 /** The light a press at this point of the chart travels to: the nearest within reach, or null. */
 export function atlasChartPick(chart: AtlasChart, x: number, y: number): string | null {
   let best: AtlasChartLight | null = null;
-  let distance = Infinity;
+  let distance = Infinity;   // squared: the nearest light is found without a root
   for (const light of chart.lights) {
-    const d = Math.hypot(light.x - x, light.y - y);
+    const d = (light.x - x) * (light.x - x) + (light.y - y) * (light.y - y);
     if (d < distance) { distance = d; best = light; }
   }
-  return best !== null && distance <= ATLAS_CHART_PICK ? best.id : null;
+  return best !== null && distance <= ATLAS_CHART_PICK * ATLAS_CHART_PICK ? best.id : null;
 }
 
 type Picture = { w: number; h: number; pixels: Uint8Array };
