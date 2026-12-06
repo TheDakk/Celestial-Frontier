@@ -7,8 +7,8 @@ export type { Genome, Resident, ResidentClass, ResidentPlan, ResidentPose, Resid
 export { readSceneKits } from './scene-kits';
 export type { SceneKits } from './scene-kits';
 export { paintScene, sceneLayers } from './scene-picture';
-export type { ColouredPicture, SceneFrame, SceneLayers, Stood, StoodSetting } from './scene-picture';
+export type { ColouredPicture, SceneFrame, SceneLayers, Stood } from './scene-picture';
 export { stoodColours } from './stood-light';
-export type { StoodKind } from './stood-light';
+export type { StoodKind, StoodSetting } from './stood-light';
 export { createWeatherClock } from './weather-clock';
 export type { WeatherClock } from './weather-clock';

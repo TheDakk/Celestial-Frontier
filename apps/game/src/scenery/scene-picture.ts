@@ -26,7 +26,9 @@ import {
 import type { WeatherToken } from '@cf/domain-landing';
 import { mulberry32 } from '@cf/domain-rand';
 import type { SettlementEra } from './landing-model';
-import { stoodColours, type StoodKind } from './stood-light';
+import { stoodColours, type StoodKind, type StoodSetting } from './stood-light';
+
+export type { StoodSetting };
 
 /** A creature's or a plant's picture: its pixel values, the colour of each value by day (`table`), and the rim it is
  *  lit along when shown (the creature pictures' own three fields). */
@@ -35,8 +37,6 @@ export interface ColouredPicture {
   readonly table: readonly number[];
   readonly rim: { readonly colour: number; readonly percent: 0 | 50 | 75 };
 }
-/** Where a stood picture lives in the scene: on the ground, in the water, at the shore (part in the water) or in the air. */
-export type StoodSetting = 'land' | 'water' | 'shore' | 'air';
 /**
  * A picture stood in the scene: its lowest drawn row on `ground`, its middle drawn column on `x`. `setting` is where
  * it lives; left out, it is that of the scene's place at `x`, `ground` (a ground or a flora place is the land), and a
@@ -225,8 +225,8 @@ export interface SceneFrame { readonly w: number; readonly h: number; readonly p
  * One frame of a scene. `swimmers` are drawn under the ground plane, and with them each of `stood` whose setting is
  * the water or the shore; the rest of `stood` (creatures, then plants, in the order given) over the ground;
  * `falling` is the weather falling, or null; then each of `stood` whose setting is the air; then the kit's frame lies
- * over them all. Every stood picture's colours pass through `stoodColours` (the light of this kit, light and route),
- * and its rim is added after, unlit. `ms` moves what falls.
+ * over them all. Every stood picture's colours pass through `stoodColours` (the light of this kit, light and route,
+ * and the scene's own colour for the picture's setting), and its rim is added after, unlit. `ms` moves what falls.
  *
  * Contact, by a picture's setting, with a kit: on the land a shadow is laid on the kit's pixels before the picture is
  * stood (never on water, never on another stood picture); in the water or at the shore of a scene with liquid water,
@@ -268,12 +268,13 @@ export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: Sce
 
   const stand = (one: Stood): void => {
     const picture = one.picture.buffer;
-    const shown = showColours(picture, stoodColours(kit, light, route, one.picture.table, one.kind), one.picture.rim);
+    const setting = kit === null ? null : settingOf(one);
+    // A picture on no place of the scene is coloured as on the land.
+    const shown = showColours(picture, stoodColours(kit, light, route, one.picture.table, one.kind, setting ?? 'land'), one.picture.rim);
     const { x0, x1, y0, y1 } = drawnBox(picture);
     if (x1 < 0) return;
     const middle = (x0 + x1) >> 1;
     const column = (px: number): number => one.x + (one.mirrored ? middle - px : px - middle);
-    const setting = kit === null ? null : settingOf(one);
     if (setting === 'land') {
       const rest = drawnBox((one.rest ?? one.picture).buffer);
       if (rest.x1 >= 0) layShadow(pixels, w, h, one, shadowWidth(rest.x1 - rest.x0 + 1, one.kind), input.seed, shadowed);

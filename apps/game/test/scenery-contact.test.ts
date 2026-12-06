@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PIXEL_EYE } from '@cf/art-format';
 import { composeScene, parseSceneKit, shadowColour, shadowShade, waterSteps } from '@cf/art-scene';
 import { testSceneKitText } from '@cf/art-testparts';
 import { paintScene, sceneLayers, type SceneLayers, type Stood } from '../src/scenery';
@@ -8,6 +9,12 @@ const kit = parseSceneKit(testSceneKitText('land'));
 const scene = (light: 'day' | 'night', water: 'liquid' | 'frozen' = 'liquid') => composeScene(kit, { worldSeed: 133, regionKey: 'temperate', route: 'land', stage: 'wide', light, vegetation: true, water });
 const still = { swimmers: [], stood: [], falling: null, seed: 133, ms: 0 } as const;
 const plain = { seed: 133, light: 'night', aurora: false, era: 'none', tint: null } as const;
+const rim = { colour: 0, percent: 0 } as const;
+const PINK = 0xff00ff;
+/** A picture's colours with one entry pink: the eye, which is shown as given in every light and setting, so the picture's own pixels can be told from the scene's. */
+const PINK_TABLE = Array.from({ length: PIXEL_EYE + 1 }, (_, v) => (v === PIXEL_EYE ? PINK : 0));
+/** A whole block of that pink. */
+const block = (w: number, h: number) => ({ buffer: { w, h, pixels: new Uint8Array(w * h).fill(PIXEL_EYE) }, table: PINK_TABLE, rim });
 
 describe('where a stood picture is drawn', () => {
   it('a picture is drawn at the point of its setting: the water and the shore under the ground plane, the air over the weather', () => {
@@ -17,9 +24,7 @@ describe('where a stood picture is drawn', () => {
     const kinds = (['flora', 'ground', 'water', 'air'] as const).flatMap((kind) => composed.slots[kind].map((slot) => [`${slot.x},${slot.ground}`, kind === 'flora' || kind === 'ground' ? 'land' : kind] as const));
     expect(kinds.length).toBeGreaterThan(8);
     expect([...layers.settings].sort()).toEqual([...kinds].sort());
-    const rim = { colour: 0, percent: 0 } as const;
-    const block = (w: number, h: number) => ({ buffer: { w, h, pixels: new Uint8Array(w * h).fill(1) }, table: [0, 0xff00ff], rim });
-    const reds = (frame: { pixels: Uint16Array; colours: readonly number[] }): number => frame.pixels.reduce((n, v) => n + (frame.colours[v] === 0xff00ff ? 1 : 0), 0);
+    const reds = (frame: { pixels: Uint16Array; colours: readonly number[] }): number => frame.pixels.reduce((n, v) => n + (frame.colours[v] === PINK ? 1 : 0), 0);
     // A pixel the ground plane draws and the frame does not.
     const on = layers.ground.findIndex((v, i) => v !== 0 && layers.frame[i] === 0);
     const [gx, gy] = [on % layers.w, Math.floor(on / layers.w)];
@@ -48,10 +53,6 @@ describe('where a stood picture is drawn', () => {
 describe('contact (the named improvement)', () => {
   const composed = scene('day');
   const layers = sceneLayers(composed, { ...plain, light: 'day' });
-  const rim = { colour: 0, percent: 0 } as const;
-  const PINK = 0xff00ff;
-  /** A whole block, and a body: a block with a row of legs under it, three columns in from each side. */
-  const block = (w: number, h: number) => ({ buffer: { w, h, pixels: new Uint8Array(w * h).fill(1) }, table: [0, PINK], rim });
   const paint = (stood: readonly Stood[], of: SceneLayers = layers, seed = 133) => paintScene(of, kit, 'day', 'land', { ...still, stood, seed });
   const bare = paint([]);
   const lightness = (c: number): number => (77 * ((c >>> 16) & 255) + 150 * ((c >>> 8) & 255) + 29 * (c & 255)) >> 8;
@@ -108,7 +109,7 @@ describe('contact (the named improvement)', () => {
       return Math.max(...xs) - Math.min(...xs) + 1;
     };
     // The row under the feet is whole but for a column at each end and a seeded 0 to 2 more: a tall thin picture hides none of it.
-    const thin = (w: number) => ({ buffer: { w, h: 2, pixels: Uint8Array.from({ length: w * 2 }, (_, i) => (i < w ? 1 : 0)) }, table: [0, PINK], rim });
+    const thin = (w: number) => ({ buffer: { w, h: 2, pixels: Uint8Array.from({ length: w * 2 }, (_, i) => (i < w ? PIXEL_EYE : 0)) }, table: PINK_TABLE, rim });
     const animal = widest(stoodOn(place, thin(64)));
     const plant = widest(stoodOn(place, thin(64), 'plant'));
     expect(animal).toBeLessThanOrEqual(48 - 2);

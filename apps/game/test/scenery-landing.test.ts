@@ -258,37 +258,60 @@ describe('the picture of a scene', () => {
     expect(Math.max(...rows)).toBe(place.ground);
   });
 
-  it('a stood picture is drawn in its own colours, its feet on its place, and the kit\'s frame lies over it', () => {
+  it('a stood picture is drawn in its own colours as the scene shows them, its feet on its place, and the kit\'s frame lies over it', () => {
     const composed = scene('day');
     const layers = sceneLayers(composed, { ...plain, light: 'day' });
     const rim = { colour: 0, percent: 0 } as const;
     const picture = { buffer: { w: 3, h: 2, pixels: Uint8Array.from([1, 2, 0, 1, 1, 0]) }, table: [0, 0xff0000, 0x00ff00], rim };
     const frame = paintScene(layers, kit, 'day', 'land', { ...still, stood: [{ picture, x: 100, ground: 40, mirrored: false, kind: 'animal' }] });
     const at = (x: number, y: number): number => frame.colours[frame.pixels[y * frame.w + x]!]!;
+    // Its two colours as the scene shows an animal's on the land by day: each its own, with a share of the scene's.
+    const [red, green] = litColours(kit, 'day', picture.table, 'animal', 'land', 'land').slice(1);
+    expect(red! >>> 16).toBeGreaterThan(200);
+    expect((green! >>> 8) & 255).toBeGreaterThan(200);
     // Its drawn columns are 0 and 1: the middle one, 0, stands on the place's column.
-    expect([at(100, 40), at(101, 40), at(100, 39), at(101, 39)]).toEqual([0xff0000, 0xff0000, 0xff0000, 0x00ff00]);
+    expect([at(100, 40), at(101, 40), at(100, 39), at(101, 39)]).toEqual([red, red, red, green]);
     const turned = paintScene(layers, kit, 'day', 'land', { ...still, stood: [{ picture, x: 100, ground: 40, mirrored: true, kind: 'animal' }] });
-    expect(turned.colours[turned.pixels[39 * turned.w + 99]!]).toBe(0x00ff00);
+    expect(turned.colours[turned.pixels[39 * turned.w + 99]!]).toBe(green);
     // The kit's frame lies over a picture stood behind it: a block stood across the frame's edge shows only where the frame is not drawn.
     const edge = layers.frame.findIndex((v, i) => v !== 0 && layers.frame[i - layers.w] === 0 && i > layers.w * 8);
     const [ex, ey] = [edge % layers.w, Math.floor(edge / layers.w)];
     const over = paintScene(layers, kit, 'day', 'land', { ...still, stood: [{ picture: { buffer: { w: 1, h: 8, pixels: new Uint8Array(8).fill(1) }, table: [0, 0xff0000], rim }, x: ex, ground: ey + 3, mirrored: false, kind: 'plant' }] });
     expect(over.pixels[edge]).toBe(layers.frame[edge]);
-    expect(over.colours[over.pixels[edge - layers.w]!]).toBe(0xff0000);
+    expect(over.colours[over.pixels[edge - layers.w]!]).toBe(litColours(kit, 'day', [0, 0xff0000], 'plant', 'land', 'land')[1]);
   });
 
-  it('a stood picture takes the scene\'s light through the one seam: by day its own colours, at night the composer\'s for its kind', () => {
+  it('a stood picture takes the scene\'s light and colour through the one seam: the composer\'s for its light, its kind and its setting', () => {
     const table = Array.from({ length: 29 }, (_, v) => (v === 0 ? 0 : 0x406080 + v));
     const picture = { buffer: { w: 1, h: 1, pixels: Uint8Array.from([3]) }, table, rim: { colour: 0, percent: 0 } as const };
-    const shownAt = (light: 'day' | 'night', kind: 'animal' | 'plant'): number => {
-      const frame = paintScene(sceneLayers(scene(light), { ...plain, light }), kit, light, 'land', { ...still, stood: [{ picture, x: 50, ground: 30, mirrored: false, kind }] });
-      return frame.colours[frame.pixels[30 * frame.w + 50]!]!;
+    const shownAt = (light: 'day' | 'night', kind: 'animal' | 'plant', setting?: 'land' | 'water' | 'shore' | 'air', place = { x: 50, ground: 30 }): number => {
+      const frame = paintScene(sceneLayers(scene(light), { ...plain, light }), kit, light, 'land', { ...still, stood: [{ picture, x: place.x, ground: place.ground, mirrored: false, kind, ...(setting === undefined ? {} : { setting }) }] });
+      return frame.colours[frame.pixels[place.ground * frame.w + place.x]!]!;
     };
-    expect(shownAt('day', 'animal')).toBe(table[3]);
-    expect(shownAt('night', 'animal')).toBe(litColours(kit, 'night', table, 'animal', 'land')[3]);
-    expect(shownAt('night', 'plant')).toBe(litColours(kit, 'night', table, 'plant', 'land')[3]);
-    expect(shownAt('night', 'animal')).not.toBe(table[3]);
-    expect(stoodColours(null, 'night', 'land', table, 'animal')).toBe(table);
+    const seen = new Set<number>();
+    for (const light of ['day', 'night'] as const) for (const kind of ['animal', 'plant'] as const) {
+      // On no place of the scene and with no setting said, it is coloured as on the land.
+      expect(shownAt(light, kind), `${light} ${kind}`).toBe(litColours(kit, light, table, kind, 'land', 'land')[3]);
+      expect(shownAt(light, kind)).not.toBe(table[3]);
+      // Told its setting, it takes that setting's colour; in the air it is over everything, so its pixel is seen.
+      expect(shownAt(light, kind, 'air')).toBe(litColours(kit, light, table, kind, 'land', 'air')[3]);
+      expect(shownAt(light, kind, 'air')).not.toBe(shownAt(light, kind));
+      seen.add(shownAt(light, kind)).add(shownAt(light, kind, 'air'));
+    }
+    expect(seen.size).toBe(8);
+    // By its place alone: on an air place it takes the air's colour, on a ground place the land's.
+    const composed = scene('day');
+    const [air, ground] = [composed.slots.air[0]!, composed.slots.ground[0]!];
+    expect(shownAt('day', 'animal', undefined, air)).toBe(litColours(kit, 'day', table, 'animal', 'land', 'air')[3]);
+    expect(shownAt('day', 'animal', undefined, ground)).toBe(litColours(kit, 'day', table, 'animal', 'land', 'land')[3]);
+    // In the water its one pixel is on the surface row, and takes the water's colour.
+    const water = composed.slots.water[0]!;
+    expect(shownAt('day', 'animal', undefined, water)).toBe(litColours(kit, 'day', table, 'animal', 'land', 'water')[3]);
+    expect(new Set([shownAt('day', 'animal', undefined, air), shownAt('day', 'animal', undefined, ground), shownAt('day', 'animal', undefined, water)]).size).toBe(3);
+    // The seam itself: the setting is passed on, the land when not said; with no kit the table is the picture's own.
+    for (const setting of ['land', 'water', 'shore', 'air'] as const) expect(stoodColours(kit, 'day', 'land', table, 'plant', setting)).toEqual(litColours(kit, 'day', table, 'plant', 'land', setting));
+    expect(stoodColours(kit, 'night', 'land', table, 'animal')).toEqual(litColours(kit, 'night', table, 'animal', 'land', 'land'));
+    expect(stoodColours(null, 'night', 'land', table, 'animal', 'air')).toBe(table);
   });
 
   it('what falls moves with the clock, is the same at the same millisecond, and is nothing under a clear sky', () => {
