@@ -32,6 +32,20 @@ export function testSpeciesCatalogue(): Catalogue {
   cachedSpecies ??= parseCatalogueText(`${testPartsText()}\n${testSpeciesPackText()}`);
   return cachedSpecies;
 }
+/** The placeholder growth forms' text (growth.txt): read after testPartsText, whose palette and fallbacks it uses. */
+export const testGrowthPackText = (): string => read('./growth.txt');
+
+let cachedGrowth: Catalogue | undefined;
+
+/**
+ * The placeholder catalogue with the placeholder growth forms read after it (growth.txt): every growth form a
+ * generated plant, fungus or microbe can take, in both alternates, at the small, medium and large tiers, and the three
+ * mark stamps. A catalogue of its own: testCatalogue holds none of it, so a plant drawn with that one takes its fallback.
+ */
+export function testGrowthCatalogue(): Catalogue {
+  cachedGrowth ??= parseCatalogueText(`${testPartsText()}\n${testGrowthPackText()}`);
+  return cachedGrowth;
+}
 /**
  * The counts pack's text (counts.txt), a catalogue of its own: one four-legged body and one radial body at the medium
  * tier, drawn so that every eye and every limb can be counted in every pose (the pack checker's counting checks).

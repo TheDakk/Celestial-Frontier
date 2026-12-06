@@ -1,5 +1,6 @@
 import { BONE_RAMP, IRIS_RAMP_COUNT, VARIANTS } from '@cf/art-format';
 import type { Catalogue, SizeTier, SlotName, ThemeName } from '@cf/art-format';
+import { planGrowthParts } from './growth';
 import { eyesLaidOut, planBodyParts, planSpeciesParts, torsoKindOf } from './requests';
 import { resolveBody, seedShape } from './route';
 import { irisOf } from './states';
@@ -19,7 +20,7 @@ export interface Recipe {
   version: number; identity: string; family: string; tier: SizeTier; scaffoldId: string;
   legs: number; // the anatomy's limb count, 0 outside fauna
   eyes: number; // the eye count the eyes are laid out for; 0 when the body draws its two pits or asks for no eye; 1 when it draws its count's eye kind
-  parts: readonly RecipePart[]; // in DRAW_ORDER, then by index
+  parts: readonly RecipePart[]; // in DRAW_ORDER, then by index (a growth form's: support, foliage, then its marks by site)
   ramps: { primary: string; accent: string; underside: string; iris: string };
   marking: { pattern: number; strength: 0 | 1 | 2; phase: number }; // strength 0 hint, 1 clear, 2 full; phase 0-14
   shift: { head: readonly [number, number]; tail: readonly [number, number] }; // each component -1, 0 or 1
@@ -57,7 +58,8 @@ function deepFreeze<T>(value: T): T {
 }
 
 /**
- * The plain description of one generated creature, drawn as the animal the original draws (bodyOf, planBodyParts).
+ * The plain description of one generated creature, drawn as the animal the original draws (bodyOf, planBodyParts),
+ * or, a plant, fungus or microbe, from its growth form where the catalogue holds it (planGrowthParts).
  * Pure: the same inputs always give a deeply equal, frozen recipe. The torso variant is the caller's bulk step
  * (`condition.bulk`, default normal); a bulk step outside 0 to 2, or a condition that is not an object, throws.
  * Named species keep buildSpeciesRecipe.
@@ -87,10 +89,12 @@ function buildRecipeAt(
   const stream = (name: string): (() => number) => artStream(identity, name, version);
   const d = drawStreams(stream);
   const b = resolveBody(genome, seedShape(genome));
-  const { parts, gaps } = planBodyParts(b, { ...d.variants, torso: bulk }, stream, catalogue);
+  // A plant, fungus or microbe whose growth form the catalogue holds is drawn from that form's parts, on its scaffold.
+  const growth = planGrowthParts(b, genome, stream, catalogue);
+  const { parts, gaps } = growth ?? planBodyParts(b, { ...d.variants, torso: bulk }, stream, catalogue);
   return deepFreeze({
     version, identity, family: b.family, tier: b.tier,
-    scaffoldId: `${b.family}/${torsoKindOf(b)}/${b.tier}`,
+    scaffoldId: growth?.scaffoldId ?? `${b.family}/${torsoKindOf(b)}/${b.tier}`,
     legs: b.limbs,
     eyes: eyesLaidOut(b, catalogue),
     parts,
