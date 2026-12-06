@@ -232,6 +232,11 @@ export interface SceneFrame { readonly w: number; readonly h: number; readonly p
  * stood (never on water, never on another stood picture); in the water or at the shore of a scene with liquid water,
  * on a place inside the band, the picture's lower sixteenths stand below the place's row and are not drawn, but as a
  * wake, and the waterline is drawn at its sides; in the air, and with no setting, nothing.
+ *
+ * The points by setting and the waterline are of a bank: a landing by the land or the island route. On the deep, the
+ * reef and a deck (`route`, whatever kit stands in for theirs) the pictures are drawn as the legacy game orders
+ * them, `swimmers` under the ground plane and `stood` over it under the weather, and nothing wades: there the
+ * swimmer is under the water, not at its surface.
  */
 export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: SceneLight, route: SceneRoute, input: Readonly<{
   swimmers: readonly Stood[]; stood: readonly Stood[]; falling: WeatherToken | null; seed: number; ms: number;
@@ -240,6 +245,7 @@ export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: Sce
   const pixels = Uint16Array.from(layers.behind);
   const colours = [...layers.colours];
   const places = new Map<number, number>();
+  const banked = route === 'land' || route === 'island';
   const settingOf = (one: Stood): StoodSetting | null => one.setting ?? layers.settings.get(`${one.x},${one.ground}`) ?? null;
 
   // The water: the values of the band, and of the route's water ramp wherever the kit draws in it (a puddle on the bank).
@@ -254,7 +260,8 @@ export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: Sce
   const shadowed = (value: number, whole: boolean): number => {
     const held = under.get(value);
     if (held !== undefined) return whole && !held[1] ? shadowed(held[0], true) : value; // a whole shadow over a half one is whole
-    if (shade === null || value <= 0 || value >= layers.kitValues || isWater(value)) return value;
+    // A frame's values end at 65535: past it a pixel is left unshaded.
+    if (shade === null || value <= 0 || value >= layers.kitValues || isWater(value) || colours.length > 0xffff) return value;
     const key = value * 2 + (whole ? 1 : 0);
     let place = shadows.get(key);
     if (place === undefined) {
@@ -280,7 +287,7 @@ export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: Sce
       if (rest.x1 >= 0) layShadow(pixels, w, h, one, shadowWidth(rest.x1 - rest.x0 + 1, one.kind), input.seed, shadowed);
     }
     // In the water: the rows below the surface, which is the place's row.
-    const wet = band !== null && (setting === 'water' || setting === 'shore') && one.ground >= band.first && one.ground <= band.last ? band : null;
+    const wet = banked && band !== null && (setting === 'water' || setting === 'shore') && one.ground >= band.first && one.ground <= band.last ? band : null;
     const wade = wet === null ? 0 : wadeRows(y1 - y0 + 1, setting as 'water' | 'shore');
     const wake = wet === null ? null : wakeCells(w, one, input.seed);
     for (let py = y0; py <= y1; py++) {
@@ -317,8 +324,8 @@ export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: Sce
     }
   };
   const lay = (plane: Uint16Array): void => { for (let i = 0; i < plane.length; i++) if (plane[i] !== 0) pixels[i] = plane[i]!; };
-  const inWater = (one: Stood): boolean => { const setting = settingOf(one); return setting === 'water' || setting === 'shore'; };
-  const flying = (one: Stood): boolean => settingOf(one) === 'air';
+  const inWater = (one: Stood): boolean => { const setting = settingOf(one); return banked && (setting === 'water' || setting === 'shore'); };
+  const flying = (one: Stood): boolean => banked && settingOf(one) === 'air';
   for (const one of input.swimmers) stand(one);
   for (const one of input.stood) if (inWater(one)) stand(one);
   lay(layers.ground);

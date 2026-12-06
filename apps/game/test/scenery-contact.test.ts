@@ -221,6 +221,82 @@ describe('contact (the named improvement)', () => {
     expect(changed(paint([stoodOn(on('water'), block(30, tall))]))).toEqual(changed(paint([{ ...stoodOn(on('water'), block(30, tall)), setting: 'water' }])));
   });
 
+  it('the waterline is at the sides of the body as it is drawn: a lopsided picture, facing either way', () => {
+    const place = on('water');
+    // A block above the surface with one leg down its left side: on the surface row only the leg is drawn (columns 0 to 9 of 30).
+    const pixels = Uint8Array.from({ length: 30 * 32 }, (_, i) => (i < 30 * 16 || i % 30 < 10 ? PIXEL_EYE : 0));
+    const lopsided = { buffer: { w: 30, h: 32, pixels }, table: PINK_TABLE, rim };
+    for (const mirrored of [false, true]) {
+      const frame = paint([{ picture: lopsided, x: place.x, ground: place.ground, mirrored, kind: 'animal', setting: 'water' }]);
+      const row = (y: number): number[] => Array.from({ length: frame.w }, (_, x) => x).filter((x) => frame.colours[frame.pixels[y * frame.w + x]!] === PINK);
+      // The leg on the surface row: left of the middle as drawn, right of it mirrored.
+      const leg = row(place.ground);
+      expect([leg[0], leg.at(-1)], `mirrored ${mirrored}`).toEqual(mirrored ? [place.x + 5, place.x + 14] : [place.x - 14, place.x - 5]);
+      const ripples = changed(frame).filter(([, y]) => y === place.ground).map(([x]) => x);
+      expect(ripples.length).toBeGreaterThan(0);
+      // Every ripple on the surface is within eight columns of the leg's own sides, and none is under the block's far half.
+      for (const x of ripples) expect(x >= leg[0]! - 8 && x <= leg.at(-1)! + 9 && (x < leg[0]! || x > leg.at(-1)!), `mirrored ${mirrored} ripple at ${x}, leg ${leg[0]} to ${leg.at(-1)}`).toBe(true);
+      // The darker row under the body is under the leg, not under where the leg would be facing the other way.
+      for (const [x] of changed(frame).filter(([, y]) => y === place.ground + 1)) expect(x >= leg[0]! && x <= leg.at(-1)!).toBe(true);
+    }
+  });
+
+  it('a surface is of the band and of a bank: off the band, on the deep, the reef and a deck nothing wades, and the wake never leaves the band', () => {
+    // A picture of water everywhere, in the band's own tone, with the band on rows 10 to 20.
+    const [w, h] = [60, 40];
+    const tone = layers.water!.base + 1;
+    const sea: SceneLayers = { ...layers, w, h, behind: new Uint16Array(w * h).fill(tone), ground: new Uint16Array(w * h), frame: new Uint16Array(w * h), settings: new Map(), water: { ...layers.water!, first: 10, last: 20 } };
+    const swimmer = (ground: number): Stood => ({ picture: block(20, 16), x: 30, ground, mirrored: false, kind: 'animal', setting: 'water' });
+    const look = (frame: ReturnType<typeof paint>) => {
+      const pink = [...frame.pixels].flatMap((v, i) => (frame.colours[v] === PINK ? [Math.floor(i / w)] : []));
+      const marks = [...frame.pixels].flatMap((v, i) => (v !== tone && frame.colours[v] !== PINK ? [Math.floor(i / w)] : []));
+      return { top: Math.min(...pink), foot: Math.max(...pink), marks };
+    };
+    // In the band: seven sixteenths under, and marks on the surface row and the three under it.
+    const inBand = look(paint([swimmer(15)], sea));
+    expect([inBand.top, inBand.foot]).toEqual([15 - 8, 15]);
+    expect([Math.min(...inBand.marks), Math.max(...inBand.marks)]).toEqual([15, 18]);
+    // On the band's last row but one: the wake's rows past the band are not drawn, though the water there is the same tone.
+    const atFoot = look(paint([swimmer(19)], sea));
+    expect(atFoot.foot).toBe(19);
+    expect(atFoot.marks.length).toBeGreaterThan(0);
+    expect(Math.max(...atFoot.marks)).toBe(20);
+    // Off the band, above it and below: the picture is whole on its place and no water changes.
+    for (const ground of [9, 21, 30]) {
+      const off = look(paint([swimmer(ground)], sea));
+      expect([off.top, off.foot, off.marks], `row ${ground}`).toEqual([Math.max(0, ground - 15), ground, []]);
+    }
+    // Under the sea and on a deck, whatever kit stands in: the same swimmer in the same band is whole, given either way.
+    for (const route of ['reef', 'abyss', 'deck'] as const) {
+      for (const input of [{ swimmers: [swimmer(15)], stood: [] }, { swimmers: [], stood: [swimmer(15)] }]) {
+        const under = look(paintScene(sea, kit, 'day', route, { ...still, ...input }));
+        expect([under.top, under.foot, under.marks], route).toEqual([0, 15, []]);
+      }
+    }
+    expect(look(paintScene(sea, kit, 'day', 'island', { ...still, stood: [swimmer(15)] }))).toEqual(inBand);
+  });
+
+  it('on the deep, the reef and a deck the pictures keep the legacy order: under the weather, and over the ground plane unless given as swimmers', () => {
+    const pinks = (frame: ReturnType<typeof paint>): number => frame.pixels.reduce((n, v) => n + (frame.colours[v] === PINK ? 1 : 0), 0);
+    const air = on('air');
+    const flyer: Stood = { picture: block(60, 40), x: air.x, ground: air.ground, mirrored: false, kind: 'animal' };
+    const whole = pinks(paint([flyer]));
+    const rained = (route: 'land' | 'deck' | 'reef'): number => pinks(paintScene(layers, kit, 'day', route, { ...still, stood: [flyer], falling: 'rain', ms: 400 }));
+    // On a bank the air is over the weather; on a deck the rain crosses the flyer, as the legacy game draws it.
+    expect(rained('land')).toBe(whole);
+    expect(rained('deck')).toBeLessThan(whole);
+    expect(rained('reef')).toBeLessThan(whole);
+    // A picture on a water place the ground plane covers: hidden on a bank, drawn over the plane on the reef unless it is given as a swimmer.
+    const covered = layers.ground.findIndex((v, i) => v !== 0 && layers.frame[i] === 0);
+    const one: Stood = { picture: block(1, 1), x: covered % layers.w, ground: Math.floor(covered / layers.w), mirrored: false, kind: 'animal', setting: 'water' };
+    const shown = (route: 'land' | 'reef' | 'abyss', input: { swimmers: Stood[]; stood: Stood[] }): number => pinks(paintScene(layers, kit, 'day', route, { ...still, ...input }));
+    expect(shown('land', { swimmers: [], stood: [one] })).toBe(0);
+    for (const route of ['reef', 'abyss'] as const) {
+      expect(shown(route, { swimmers: [], stood: [one] }), route).toBe(1);
+      expect(shown(route, { swimmers: [one], stood: [] }), route).toBe(0);
+    }
+  });
+
   it('where the water is ice there is no surface to stand in: the picture is whole and nothing round it changes', () => {
     const frozen = sceneLayers(scene('day', 'frozen'), { ...plain, light: 'day' });
     expect(frozen.water).toBeNull();

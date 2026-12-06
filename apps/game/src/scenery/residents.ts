@@ -23,10 +23,11 @@
    passed over for the next in the shuffle; none ever stands in another setting. The deep, the reef and a deck are
    as the legacy game has them under either rule.
 
-   NEAR BIRDS STAND (the ruling from art trial 0756): no species has a flight picture yet, and a bird at rest on an
-   air place stands feet down in the sky. Until `hasFlightPicture` says a species has one, an Earth animal whose first
-   medium is the air lives in the air only if its media hold nothing else: one that is also of the ground stands on
-   the ground at rest, with a shadow; one also of the water and not of the ground is in the water.
+   NEAR BIRDS STAND (the ruling from art trial 0756), for every species, named or generated: no species has a flight
+   picture yet, and a flyer at rest on an air place stands feet down in the sky. Until `hasFlightPicture` says a
+   species has one, an animal whose first medium is the air lives in the air only if its media hold nothing else: one
+   that is also of the ground stands on the ground at rest, with a shadow; one also of the water and not of the
+   ground is in the water. A generated flyer (the legacy air class) is of the air and the ground.
    HOW MANY and the alert are the painted port's (`worldlife/residents.ts`): three on a wide or a medium view, one on
    a compact one; each plays the motion kit's `idle` and, every 6 to 14 seconds of its own, `alert`. Under reduced
    motion each stands at rest. */
@@ -37,7 +38,7 @@ import type { SceneRoute } from '@cf/domain-landing';
 import { hashInt, mulberry32 } from '@cf/domain-rand';
 import { habOf, locoOf } from '@cf/domain-speciestraits';
 import { TEMPLATE_NAMES, buildTimeline, restingAction, type TemplateName } from '@cf/motion';
-import { earthFaunaMedia } from '@cf/species-data';
+import { earthFaunaMedia, type FaunaMedium } from '@cf/species-data';
 import { regionHasFauna } from './profile';
 
 export type Genome = Readonly<Record<string, unknown>>;
@@ -65,6 +66,9 @@ export const FAUNA_FREE_RULE: 'legacy' | 'none' = 'legacy';
  * Where a land or a shore landing stands its residents. `setting`: each in its own setting, drawn from all the
  * world's animals (the improvement; Dakk's rule B of 2026-12-05). `legacy`: the legacy game's, the land class alone
  * and every one on a ground place. Both are built and tested; this line chooses.
+ *
+ * PLACEMENT ONLY. `legacy` gives the old game's picks on ground places, not the old game's picture: contact (the
+ * shadow) and the scene's colour and soft outline are the painter's and apply under either value.
  */
 export const PLACEMENT_RULE: 'setting' | 'legacy' = 'setting';
 /** Where a resident lives in the scene. `shore`: at the near bank's waterline, part in the water. */
@@ -90,26 +94,34 @@ export function hasFlightPicture(_genome: Genome): boolean {
   return false;
 }
 
-/** The setting of an animal whose profile names these media, in order (at least one): see `residentSetting`. */
-export function mediaSetting(media: readonly ('ground' | 'water' | 'air')[], shore: boolean, flies: boolean): ResidentSetting {
+/** The media of each legacy class, for a species with no profile of its own: a flyer is of the air and, at rest, of the ground. */
+const CLASS_MEDIA: Readonly<Record<ResidentClass, readonly FaunaMedium[]>> = Object.freeze({ land: ['ground'], aqua: ['water'], air: ['air', 'ground'] });
+
+/**
+ * The media a species lives in, in order: its profile's where its name has one (the Earth animals do), else its
+ * legacy class's. The rules that follow read the media alone, the same for every species whatever its origin.
+ */
+export function residentMedia(genome: Genome): readonly FaunaMedium[] {
+  const name = genome['_earthName'];
+  const media = typeof name === 'string' ? earthFaunaMedia(name) : undefined;
+  return media !== undefined && media.length > 0 ? media : CLASS_MEDIA[residentClass(genome)];
+}
+
+/** The setting of an animal of these media, in order (at least one): see `residentSetting`. */
+export function mediaSetting(media: readonly FaunaMedium[], shore: boolean, flies: boolean): ResidentSetting {
   if (media.includes('ground') && media.includes('water')) return shore ? 'shore' : 'land';
   if (media[0] === 'air' && !flies) return media.includes('ground') ? 'land' : media.includes('water') ? 'water' : 'air';
   return media[0] === 'ground' || media[0] === undefined ? 'land' : media[0];
 }
 
 /**
- * The setting a creature lives in. An Earth animal's is read from its profile's media: one of both the ground and
- * the water lives at the shore where the scene has a shore place (`shore`), else on the ground; any other lives in
- * the first medium its profile names, but that one of the air with no flight picture (`flies` false) lives in the
- * air only when its media hold nothing else: also of the ground, it is on the ground; else also of the water, in the
- * water. A species with no Earth profile has no media, and is classed as the legacy landing classes it.
+ * The setting a creature lives in, read from its media (`residentMedia`): one of both the ground and the water lives
+ * at the shore where the scene has a free shore place (`shore`), else on the ground; any other lives in the first
+ * medium, but that one of the air with no flight picture (`flies` false) lives in the air only when its media hold
+ * nothing else: also of the ground, it is on the ground; else also of the water, in the water.
  */
 export function residentSetting(genome: Genome, shore: boolean, flies: boolean = hasFlightPicture(genome)): ResidentSetting {
-  const name = genome['_earthName'];
-  const media = typeof name === 'string' ? earthFaunaMedia(name) : undefined;
-  if (media !== undefined && media.length > 0) return mediaSetting(media, shore, flies);
-  const cls = residentClass(genome);
-  return cls === 'aqua' ? 'water' : cls;
+  return mediaSetting(residentMedia(genome), shore, flies);
 }
 
 /** The kind of creature each scene shows, and the kind of place it stands on. */
@@ -169,8 +181,10 @@ export interface ResidentPlan {
   /** Far to near: the order they are drawn in. */
   readonly residents: readonly Resident[];
   readonly flora: readonly Resident[];
-  /** `places:<kind>` when the scene marks fewer places than there are residents to stand: under placement by
-   *  setting, each kind a species was passed over for, when fewer stand in the end than the view holds. */
+  /** `places:<kind>` when the scene marks fewer places than there are residents to stand. Under placement by
+   *  setting: a kind the scene marks NO place of, when a species the landing met needed one (the kit lacks them,
+   *  and it is said whether or not the view filled); and a kind whose places were all taken or not free, only when
+   *  fewer stand in the end than the view holds. */
   readonly gaps: readonly string[];
 }
 
@@ -211,17 +225,20 @@ export function planResidents(input: Readonly<{
   const bySetting = (count: number, draw: () => number): Resident[] => {
     const liquid = (input.water ?? 'liquid') === 'liquid';
     const free: Record<ResidentSetting, SceneSlot[]> = { land: [...of('ground')], water: liquid ? [...of('water')] : [], shore: liquid ? [...of('shore')] : [], air: [...of('air')] };
+    // Decided once for the landing, from the places free as it opens: when every shore place is taken a further
+    // animal of the shore is passed over (none stands in another setting), and with no shore place free at all
+    // (a kit that marks none, a frozen or dry river) each stands on the ground.
     const shore = free.shore.length > 0;
     const stood: Resident[] = [];
-    const short = new Set<string>();
+    const [lacking, taken] = [new Set<string>(), new Set<string>()];
     for (const genome of meetResidents(input.roster, input.planetSeed, input.salt)) {
       if (stood.length >= count) break;
       const setting = residentSetting(genome, shore, (input.flight ?? hasFlightPicture)(genome));
       const slot = free[setting].shift();
-      if (slot === undefined) short.add(`places:${SETTING_PLACES[setting]}`);
-      else stood.push(one(genome, slot, 'animal', setting, draw));
+      if (slot !== undefined) stood.push(one(genome, slot, 'animal', setting, draw));
+      else (of(SETTING_PLACES[setting]).length === 0 ? lacking : taken).add(`places:${SETTING_PLACES[setting]}`);
     }
-    if (stood.length < count) gaps.push(...[...short].sort());
+    gaps.push(...[...new Set([...lacking, ...(stood.length < count ? taken : [])])].sort());
     return farToNear(stood);
   };
   const empty = (input.faunaFree ?? FAUNA_FREE_RULE) === 'none' && input.regionKey !== null && !regionHasFauna(input.regionKey);

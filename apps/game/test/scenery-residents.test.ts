@@ -179,12 +179,12 @@ describe('placement by setting (the named improvement on the legacy game)', () =
       expect(setting(name, true), name).toBe('shore');
       expect(setting(name, false), name).toBe('land');
     }
-    // A species with no Earth profile is classed as the legacy landing classes it.
+    // A species with no profile has its legacy class's media (scenery-settings.test.ts): the land class is on the land, the swimmers in the water.
     expect(new Set(every.filter((g) => g['kingdom'] === 'fauna').map((g) => residentClass(g)))).toEqual(new Set(['land', 'aqua', 'air']));
-    for (const genome of every.filter((g) => g['kingdom'] === 'fauna')) {
+    for (const genome of every.filter((g) => g['kingdom'] === 'fauna' && residentClass(g) !== 'air')) {
       const cls = residentClass(genome);
-      for (const shore of [true, false]) expect(residentSetting(genome, shore)).toBe(cls === 'aqua' ? 'water' : cls);
-      expect(residentSetting({ ...genome, _earthName: 'No Such Animal' }, true)).toBe(cls === 'aqua' ? 'water' : cls);
+      for (const shore of [true, false]) expect(residentSetting(genome, shore)).toBe(cls === 'aqua' ? 'water' : 'land');
+      expect(residentSetting({ ...genome, _earthName: 'No Such Animal' }, true)).toBe(cls === 'aqua' ? 'water' : 'land');
     }
   });
 
@@ -226,12 +226,6 @@ describe('placement by setting (the named improvement on the legacy game)', () =
       }
     }
     expect(birds).toBeGreaterThan(100);
-    // A species with no Earth profile has no media: a floater of the legacy air class is in the air as before.
-    const floaters = every.filter((g) => g['kingdom'] === 'fauna' && residentClass(g) === 'air');
-    expect(floaters.length).toBeGreaterThan(2);
-    for (const genome of floaters) expect(residentSetting(genome, true)).toBe('air');
-    expect(plan({ roster: floaters }).residents.every((r) => r.setting === 'air' && marked('air').includes(at(r.place)))).toBe(true);
-    expect(plan({ roster: floaters }).residents.length).toBe(2);
   });
 
   it('a sea urchin is never on a ground place: it is in the water, or it does not stand', () => {
@@ -328,8 +322,15 @@ describe('placement by setting (the named improvement on the legacy game)', () =
         expect(one.setting).toBe('land');
         expect(marked('ground')).toContain(at(one.place));
       }
-      // The water frozen or gone: the shore places hold nobody, and they stand on the ground.
-      for (const one of plan({ roster, salt, places: withShore, water: 'frozen' }).residents) expect(marked('ground', withShore)).toContain(at(one.place));
+      // The water frozen or gone, on the kit WITH shore places: they hold nobody, and the amphibians stand on the
+      // ground with the rest, three in all: none is passed over for a shore place that is not there to take.
+      for (const water of ['frozen', 'none'] as const) {
+        const iced = plan({ roster, salt, places: withShore, water });
+        expect(iced.residents, `${water} salt ${salt}`).toHaveLength(3);
+        expect(seeds(iced.residents.map((r) => r.genome))).toEqual(seeds(plan({ roster, salt }).residents.map((r) => r.genome)));
+        for (const one of iced.residents) { expect(one.setting).toBe('land'); expect(marked('ground', withShore)).toContain(at(one.place)); }
+        expect(iced.gaps).toEqual([]);
+      }
     }
     expect(shore).toBeGreaterThan(100);
   });

@@ -123,6 +123,8 @@ describe('a landing opens the view of its region', () => {
     expect(picked(b)).not.toEqual(picked(0));
     expect(stoodFor(a)).toEqual(picked(a));
     expect(stoodFor(b)).toEqual(picked(b));
+    // One landing held literally: a swimmer on a water place and two of the land on ground places.
+    expect(stoodFor(a)).toEqual(['180,215:1193089256', '320,190:2598368726', '420,215:2492583870']);
   });
 
   it('a compact view shows the tall cut and one resident; a wide one three', async () => {

@@ -109,6 +109,19 @@ describe('a shadow', () => {
       expect(() => layShadow(edge, W, H, place, 48, 7, () => 2)).not.toThrow();
       expect(edge.length).toBe(W * H);
     }
+    // A shadow that crosses a side edge of the picture is cut there: it never runs onto the far end of another row.
+    for (const [place, from, to] of [[{ x: 2, ground: 20 }, 0, 28], [{ x: W - 2, ground: 20 }, W - 24, W], [{ x: -10, ground: 20 }, 0, 16], [{ x: W + 10, ground: 20 }, W - 12, W]] as const) {
+      const side = new Uint16Array(W * H).fill(1);
+      layShadow(side, W, H, place, 48, 7, () => 2);
+      const marks = [...side].flatMap((v, i) => (v === 2 ? [[i % W, Math.floor(i / W)] as const] : []));
+      expect(marks.length, `place ${place.x}`).toBeGreaterThan(20);
+      for (const [x, y] of marks) {
+        expect(x, `place ${place.x} row ${y}`).toBeGreaterThanOrEqual(from);
+        expect(x).toBeLessThan(to);
+        expect(y).toBeGreaterThanOrEqual(19);
+        expect(y).toBeLessThanOrEqual(23);
+      }
+    }
     // A picture with no width has no shadow.
     const none = new Uint16Array(W * H).fill(1);
     layShadow(none, W, H, PLACE, 0, 7, () => 2);
