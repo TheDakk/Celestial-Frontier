@@ -104,12 +104,13 @@ export function slicePiece(piece: Piece, x0: number, y0: number, x1: number, y1:
   for (let y = 0; y < h; y++) pixels.set(piece.pixels.subarray((y0 + y) * piece.w + x0, (y0 + y) * piece.w + x1), y * w);
   const within = (measure: number, cut: number, length: number): number => Math.min(Math.max(measure - cut, 0), length);
   const fixed = { left: within(piece.fixed.left, x0, w), right: within(piece.fixed.right, piece.w - x1, w), top: within(piece.fixed.top, y0, h), bottom: within(piece.fixed.bottom, piece.h - y1, h) };
-  // A part with no stretch of its own has no margins to keep, and is never drawn under its own size.
+  // A part with no stretch of its own is all margin but its last column (or row), which is what repeats if it is
+  // ever asked larger, and it is never drawn under its own size.
   const stretchW = fixed.left + fixed.right < w;
   const stretchH = fixed.top + fixed.bottom < h;
   return {
     w, h, pixels, colours: piece.colours,
-    fixed: { left: stretchW ? fixed.left : 0, right: stretchW ? fixed.right : 0, top: stretchH ? fixed.top : 0, bottom: stretchH ? fixed.bottom : 0 },
+    fixed: { left: stretchW ? fixed.left : w - 1, right: stretchW ? fixed.right : 0, top: stretchH ? fixed.top : h - 1, bottom: stretchH ? fixed.bottom : 0 },
     least: { w: stretchW ? fixed.left + fixed.right + 1 : w, h: stretchH ? fixed.top + fixed.bottom + 1 : h },
     inset: { left: 0, right: 0, top: 0, bottom: 0 },
   };

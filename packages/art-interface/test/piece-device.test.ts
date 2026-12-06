@@ -92,8 +92,12 @@ describe('the pieces the app cuts in two', () => {
     const { track, thumb } = sliderParts(parseInterfaceSheet(slider('1,13,1,1')).pieces.get('slider')!);
     expect([rowsOf(track), rowsOf(thumb)]).toEqual([['.......', '.111111', '.......'], ['.222222222222', '1222222222222', '.222222222222']]);
     expect([track.fixed.left, track.fixed.right, track.least.w, thumb.least.w]).toEqual([1, 0, 2, 13]);
+    // The thumb has no stretch: on device pixels it is itself, every pixel a square, at one to one and at three.
+    expect(raster(pieceRects(thumb, 13, 3, 1), 13, 3)).toEqual(rowsOf(thumb));
+    expect(raster(pieceRects(thumb, 39, 9, 3), 39, 9)).toEqual(enlarged(rowsOf(thumb), 3));
     const mark = scrollMarkParts(parseInterfaceSheet(scroll('1,1,15,2')).pieces.get('scroll-mark')!);
     expect([mark.thumb.h, mark.track.h, mark.track.fixed.top, mark.track.fixed.bottom, mark.thumb.least.h]).toEqual([15, 5, 0, 2, 15]);
+    expect(raster(pieceRects(mark.thumb, 6, 30, 2), 6, 30)).toEqual(enlarged(rowsOf(mark.thumb), 2));
     expect(rowsOf(mark.track)[0]).toBe('.2.');
   });
 });
@@ -134,6 +138,9 @@ describe('the stand-in for each piece', () => {
     const { track, thumb } = sliderParts(standInPiece('slider', 1));
     expect([thumb.w, thumb.h, track.w]).toEqual([13, 13, 8]);
     expect(rowsOf(thumb)[0]).toBe('1111111111111');
+    // Drawn, the thumb is the hollow box it is, not one column smeared across.
+    expect(raster(pieceRects(thumb, 13, 13, 1), 13, 13)).toEqual(rowsOf(thumb));
+    expect(rowsOf(thumb)[6]).toBe('1...........1');
     expect(rowsOf(track)[6]).toBe('11111111');
     const mark = scrollMarkParts(standInPiece('scroll-mark', 1));
     expect([mark.thumb.h, rowsOf(mark.thumb)[0], rowsOf(mark.track)[0]]).toEqual([15, '111', '.1.']);

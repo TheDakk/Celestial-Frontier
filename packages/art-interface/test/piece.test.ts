@@ -126,7 +126,10 @@ describe('slicePiece', () => {
   it('a part that is all margin is drawn only at its own size', () => {
     const cap = slicePiece(piece(), 4, 0, 7, 6);
     expect(rowsOf(cap).slice(0, 2)).toEqual(['121', '321']);
-    expect([cap.fixed.left, cap.fixed.right, cap.least.w]).toEqual([0, 0, 3]);
+    // All of it is margin but its last column, so every pixel of it is drawn where it lies.
+    expect([cap.fixed.left, cap.fixed.right, cap.least.w]).toEqual([2, 0, 3]);
+    expect(rowsOf(drawPiece(cap, 3, 6))).toEqual(rowsOf(cap));
+    expect(rowsOf(drawPiece(cap, 5, 6))[0]).toBe('12111');
     expect(drawPiece(cap, 3, 9).h).toBe(9);
   });
   it('refuses a part that is empty or leaves the piece', () => {
