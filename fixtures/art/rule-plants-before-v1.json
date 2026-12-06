@@ -1,7 +1,6 @@
 {
   "rendererVersion": 1,
   "catalogue": "art-testparts",
-  "recordedAt": "b786d595",
   "block": 100,
   "runs": [
     { "kingdom": "fauna", "seeds": 20000, "poses": ["rest","strike"], "blocks": [

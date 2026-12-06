@@ -2,8 +2,9 @@
 // into fixtures/art/rule-plants-before-v1.json: for each kingdom, seeds 1 to its count as the game makes them
 // (makeGenome(seed, kingdom, 1)), each one's whole recipe and its composed rest pose (and, for fauna, strike) with the
 // placeholder catalogue, hashed and rolled up a hundred seeds to a block.
-// It was run once, on the code branch at b786d595, before any growth form code existed: the file is the "before" of
-// the proof that no animal's recipe or picture changed, and that a plant whose form is not loaded is drawn as it was.
+// The file is the "before" of the proof that no animal's recipe or picture changed, and that a plant whose form is
+// not loaded is drawn as it was: its hashes were first recorded before any growth form code existed (the commit that
+// added the file says at which commit), and the file itself names none, so a re-record carries no false one.
 // Usage: node tools/record-rule-plants-hashes.mjs   (no arguments; reads and writes only inside this repository)
 // Re-record only on Dakk's word. Deterministic: running it twice writes a byte-identical file.
 import { createHash } from 'node:crypto';
@@ -66,6 +67,6 @@ for (const [kingdom, seeds, poses] of RUNS) {
 }
 
 const lines = runs.map((r) => `    { "kingdom": ${JSON.stringify(r.kingdom)}, "seeds": ${r.seeds}, "poses": ${JSON.stringify(r.poses)}, "blocks": [\n${r.blocks.map((b) => `      "${b}"`).join(',\n')}\n    ] }`);
-const text = `{\n  "rendererVersion": ${RENDERER_VERSION},\n  "catalogue": "art-testparts",\n  "recordedAt": "b786d595",\n  "block": ${BLOCK},\n  "runs": [\n${lines.join(',\n')}\n  ]\n}\n`;
+const text = `{\n  "rendererVersion": ${RENDERER_VERSION},\n  "catalogue": "art-testparts",\n  "block": ${BLOCK},\n  "runs": [\n${lines.join(',\n')}\n  ]\n}\n`;
 writeFileSync(new URL('../fixtures/art/rule-plants-before-v1.json', import.meta.url), text);
 console.log(runs.map((r) => `${r.kingdom}: ${r.seeds} seeds, ${r.blocks.length} blocks`).join('; '));
