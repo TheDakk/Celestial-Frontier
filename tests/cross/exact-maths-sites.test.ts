@@ -120,7 +120,7 @@ describe('the mix of regions and the region rolled (landing/region: powCR for Ma
       if (now.map((s) => s.biome.k).join() !== before.map((s) => s.k).join()) out.order += 1;
       // The share itself moves in its last place, by design; a part in a million million is far above that.
       if (now.some((s, i) => Math.abs(s.pct - (before[i]?.pct ?? NaN)) > 1e-12)) out.shares += 1;
-      for (let i = 0; i < 6; i++) if (biomeForLanding(planet, band, i * 132)?.k !== rollBefore(planet, before, i * 132)) out.rolled += 1;
+      for (let i = 0; i < 6; i++) if (biomeForLanding(planet, band, i * 132, false)?.k !== rollBefore(planet, before, i * 132)) out.rolled += 1;
     }
     return out;
   }
