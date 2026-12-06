@@ -1,5 +1,5 @@
 // Worlds and a landing page for the landing and survey tests.
-import { projectWorldOpportunity } from '@cf/domain-opportunity';
+import { isCanonicalEarthWorldAddress, projectWorldOpportunity } from '@cf/domain-opportunity';
 import { createSessionRNG } from '@cf/domain-sessionrng';
 import { readWorldIdentity, worldIdentityRecord, loadDescentWaveOffAuthorityV1 } from '@cf/persistence';
 import { descentWaveOffCountV1 } from '@cf/domain-opportunity';
@@ -22,7 +22,7 @@ export function solWorld(seed: number): CanonicalCF1WorldAddress {
 /** The world's generated type and climate band. */
 export const worldFacts = (address: CanonicalCF1WorldAddress) => {
   const { source, effectiveTier, deposits } = projectWorldOpportunity(address, null);
-  return { planet: { seed: address.planet.seed, type: source.planetType }, band: source.climateBand, effectiveTier, deposits };
+  return { planet: { seed: address.planet.seed, type: source.planetType, earth: isCanonicalEarthWorldAddress(address) }, band: source.climateBand, effectiveTier, deposits };
 };
 
 /** A session seed whose first descent roll is at least `floor` (a wave-off at those odds) and whose first

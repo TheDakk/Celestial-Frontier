@@ -28,7 +28,7 @@ const PARENT: WorldOpportunityRules = { biome: 'parent', landing: null, landFami
 const rules = (over: Partial<WorldOpportunityRules>): WorldOpportunityRules => ({ ...PARENT, ...over });
 
 const odds = (seed: number, type: string, band: string, ruled?: WorldOpportunityRules) => descentOdds({
-  planet: { seed, type }, band, stormActive: false, waveOffCount: 0, gearBonus: 0, familyGearBonus: 0, landingGuaranteed: false,
+  planet: { seed, type, earth: seed === EARTH }, band, stormActive: false, waveOffCount: 0, gearBonus: 0, familyGearBonus: 0, landingGuaranteed: false,
   rules: ruled ?? null,
 });
 
@@ -71,7 +71,7 @@ describe('a world with no rules plays as before', () => {
       expect(bare).toMatchObject({ trickle: null, descentRules: null });
       const { planetType, climateBand: band } = bare.source;
       expect(odds(seed, planetType, band, PARENT)).toEqual(odds(seed, planetType, band));
-      expect(descentWeather({ seed, type: planetType }, band, 45, 'repaired', { weather: 'parent', biome: 'parent' })).toEqual(descentWeather({ seed, type: planetType }, band, 45, 'repaired', null));
+      expect(descentWeather({ seed, type: planetType, earth: false }, band, 45, 'repaired', { weather: 'parent', biome: 'parent' })).toEqual(descentWeather({ seed, type: planetType, earth: false }, band, 45, 'repaired', null));
     }
     expect(pulls(MARS, PARENT, 40)).toEqual(pulls(MARS, null, 40));
     expect(canonicalWorldRoster(world(EARTH), 0, { lifeKey: 'parent' })).toEqual(canonicalWorldRoster(world(EARTH), 0, null));
@@ -84,7 +84,7 @@ describe('a rule set gives exactly what it says', () => {
     for (const [seed, type] of [[VENUS, 'venus'], [MARS, 'rocky'], [JUPITER, 'gas']] as const) {
       expect(odds(seed, type, 'hot', fixed)).toMatchObject({ baseSuccessPercent: 60, successPercent: 60, damageMin: 4, damageMax: 5 });
     }
-    expect(descentOdds({ planet: { seed: MARS, type: 'rocky' }, band: 'cold', stormActive: true, waveOffCount: 1, gearBonus: 3, familyGearBonus: 0, landingGuaranteed: false, rules: fixed }))
+    expect(descentOdds({ planet: { seed: MARS, type: 'rocky', earth: false }, band: 'cold', stormActive: true, waveOffCount: 1, gearBonus: 3, familyGearBonus: 0, landingGuaranteed: false, rules: fixed }))
       .toMatchObject({ baseSuccessPercent: 60, stormAdjustedPercent: 55, successPercent: 78, damageMin: 4, damageMax: 5 });
   });
 
@@ -219,12 +219,12 @@ describe('a rule set gives exactly what it says', () => {
   it('weather of the rules: none is never a storm; a named weather storms on a world that has none of its own', () => {
     const times = Array.from({ length: 400 }, (_, i) => i * 37);
     const storms = (seed: number, type: string, band: string, weather?: 'none' | 'rain') =>
-      times.filter((t) => descentWeather({ seed, type }, band, t, 'repaired', weather === undefined ? null : { weather, biome: 'parent' }).stormActive).length;
+      times.filter((t) => descentWeather({ seed, type, earth: false }, band, t, 'repaired', weather === undefined ? null : { weather, biome: 'parent' }).stormActive).length;
     expect(storms(VENUS, 'venus', 'hot')).toBeGreaterThan(20);
     expect(storms(VENUS, 'venus', 'hot', 'none')).toBe(0);
     expect(storms(MARS, 'rocky', 'cold')).toBe(0);
     expect(storms(MARS, 'rocky', 'cold', 'rain')).toBeGreaterThan(20);
-    expect(descentWeather({ seed: MARS, type: 'rocky' }, 'cold', times.find((t) => descentWeather({ seed: MARS, type: 'rocky' }, 'cold', t, 'repaired', { weather: 'rain', biome: 'parent' }).stormActive)!, 'repaired', { weather: 'rain', biome: 'parent' }).token).toBe('rain');
+    expect(descentWeather({ seed: MARS, type: 'rocky', earth: false }, 'cold', times.find((t) => descentWeather({ seed: MARS, type: 'rocky', earth: false }, 'cold', t, 'repaired', { weather: 'rain', biome: 'parent' }).stormActive)!, 'repaired', { weather: 'rain', biome: 'parent' }).token).toBe('rain');
   });
 });
 
@@ -289,7 +289,7 @@ describe('what a rule set changes is read the same by every reader', () => {
   });
 
   it('the weather event of a descent is asked over the type\'s own biome: iron rain falls on a gas giant only where its biome is the hot glow', () => {
-    const jupiter = { seed: JUPITER, type: 'gas' };
+    const jupiter = { seed: JUPITER, type: 'gas', earth: false };
     const event = (t: number, biome: WeatherRules['biome'] | undefined) => descentWeather(jupiter, 'cold', t, 'repaired', biome === undefined ? null : { weather: 'parent', biome }).event;
     const times = Array.from({ length: 400 }, (_, i) => i * 90);
     expect(times.filter((t) => event(t, undefined) === 'ironrain')).toEqual([]);
@@ -401,12 +401,17 @@ describe('the rules of one world, worked out from its type\'s', () => {
     expect(['hot', 'cold', 'temperate'].map((band) => playRulesFor({ P, band, sol: false }, SWITCHES_ON, [byBand])!.lifeKey)).toEqual(['aquatic', 'subsurface', 'none']);
   });
 
-  it('Sol, Earth and seed 134 keep the legacy life whatever the rule; a switch that is off gives no rules', () => {
+  it('Sol\'s worlds, Earth among them, keep the legacy life whatever the rule; a switch that is off gives no rules', () => {
     const sea = type({ life: () => 'aquatic' });
     const P = hotOceans[0]!.P;
     expect(playRulesFor({ P, band: 'hot', sol: false }, SWITCHES_ON, [sea])).toMatchObject({ lifeKey: 'aquatic', label: 'Test sea', biome: { k: 'testsea', land: 60 }, landFamily: 'gas' });
     expect(playRulesFor({ P, band: 'hot', sol: true }, SWITCHES_ON, [sea])!.lifeKey).toBe('parent');
-    for (const seed of [133, 134]) expect(playRulesFor({ P: { ...P, seed }, band: 'hot', sol: false }, SWITCHES_ON, [sea])!.lifeKey).toBe('parent');
+    // A world is Sol's by its system, never by its number: a generated world elsewhere can be given 133 or 134 (a named
+    // departure from the legacy game, which answered for those two numbers before any roll), and plays by its type's rule.
+    for (const seed of [133, 134]) {
+      expect(playRulesFor({ P: { ...P, seed }, band: 'hot', sol: false }, SWITCHES_ON, [sea])!.lifeKey).toBe('aquatic');
+      expect(playRulesFor({ P: { ...P, seed }, band: 'hot', sol: true }, SWITCHES_ON, [sea])!.lifeKey).toBe('parent');
+    }
     expect(playRulesFor({ P, band: 'hot', sol: false }, SWITCHES_ON, [type({ life: 'none' })])!.lifeKey).toBe('none');
     expect(playRulesFor({ P, band: 'hot', sol: false }, SWITCHES_OFF, [sea])).toBeNull();
     expect(playRulesFor({ P: { ...P, type: 'rocky' }, band: 'hot', sol: false }, SWITCHES_ON, [sea])).toBeNull();

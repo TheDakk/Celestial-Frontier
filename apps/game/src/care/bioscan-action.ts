@@ -90,7 +90,7 @@ function cardOf(address: CanonicalCF1WorldAddress, epoch: number): WorldCard {
   const system = systemFor(address.star.seed) as unknown as { planets?: ReadonlyArray<{ P: Record<string, unknown> }> };
   const entry = system.planets?.[address.planet.ordinal];
   if (entry === undefined || entry.P.seed !== address.planet.seed) return refuse('world:source-mismatch');
-  const card = planetDescriptorAtEcologyEpoch(entry.P, system as never, entry as never, epoch);
+  const card = planetDescriptorAtEcologyEpoch(entry.P, system as never, entry as never, epoch, isCanonicalEarthWorldAddress(address));
   return {
     planetType: typeof card.ptype === 'string' ? card.ptype : '',
     badge: typeof card.badge === 'string' ? card.badge : null,

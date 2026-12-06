@@ -90,7 +90,7 @@ describe('a landing is one committed receipt', () => {
     const outcome = committed(await page.land(earth, 'Earth'));
     const salt = landingSalt(page.durable().EPOCH_BASE, 4, 3);
     const { planet, band } = worldFacts(earth);
-    const expected = biomeForLanding(planet, band, salt);
+    const expected = biomeForLanding(planet, band, salt, true);
     expect(outcome.facts.landed?.region).toEqual({ key: expected!.k, route: landingSceneRoute(planet.type, expected!.k), salt });
     expect(page.views.count).toBe(3);
     // The journal keeps the landing: the world, its name, the region, the time (13562-13566).

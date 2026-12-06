@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { planetDescriptorAtEcologyEpoch } from '@cf/domain-descriptors';
 import { seasonAt, timeOfDayAt, weatherNow, worldEnvironment } from '@cf/domain-landing';
+import { isCanonicalEarthWorldAddress } from '@cf/domain-opportunity';
 import { biomeFor } from '@cf/domain-strays';
 import { systemFor } from '@cf/domain-worldgen';
 import type { CodexEntry } from '@cf/persistence';
@@ -15,7 +16,7 @@ import { namedState } from './save-support';
 const rowsOf = (address: CanonicalCF1WorldAddress, epoch = 0): SurveyRow[] => {
   const system = systemFor(address.star.seed);
   const entry = system.planets[address.planet.ordinal]!;
-  return planetDescriptorAtEcologyEpoch(entry.P, system as never, entry as never, epoch).rows as SurveyRow[];
+  return planetDescriptorAtEcologyEpoch(entry.P, system as never, entry as never, epoch, isCanonicalEarthWorldAddress(address)).rows as SurveyRow[];
 };
 const page = (id: string, tier: number | null): [string, CodexEntry] =>
   [id, { id, name: id, kind: 'fauna', tier, realm: '', sapient: 0, from: '', hybrid: false, g: {}, where: null }];

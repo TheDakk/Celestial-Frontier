@@ -10,6 +10,7 @@
 
    The rules of the roll and of the scene route are `@cf/domain-landing`'s; this file gives them the world. */
 import { biomeForLanding, landingSalt, landingSceneRoute, type SceneRoute } from '@cf/domain-landing';
+import { isCanonicalEarthWorldAddress } from '@cf/domain-opportunity';
 import { systemFor } from '@cf/domain-worldgen';
 import type { CanonicalCF1WorldAddress } from '@cf/scene';
 
@@ -55,7 +56,7 @@ export function landingRegion(input: Readonly<{
 }>): LandingRegion {
   const planet = planetOf(input.address);
   const salt = landingSalt(input.epoch, input.landings, input.view);
-  const region = biomeForLanding(planet, input.band, salt);
+  const region = biomeForLanding(planet, input.band, salt, isCanonicalEarthWorldAddress(input.address));
   const key = region && typeof region.k === 'string' ? region.k : null;
   return Object.freeze({
     key,

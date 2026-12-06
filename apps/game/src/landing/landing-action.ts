@@ -15,7 +15,7 @@
    from them, which stores the same thing with one staging. What a landing writes is in `landing-mirror.ts`; what
    its receipt says, and the check after storage, in `landing-receipt.ts`. */
 import { sha256Hex } from '@cf/domain-acquisition';
-import { projectWorldOpportunity, type FieldSampleLandingAuthority, type WorldOpportunityRules, type WorldOpportunitySnapshot } from '@cf/domain-opportunity';
+import { isCanonicalEarthWorldAddress, projectWorldOpportunity, type FieldSampleLandingAuthority, type WorldOpportunityRules, type WorldOpportunitySnapshot } from '@cf/domain-opportunity';
 import {
   arc2LootLegacyMirrorMatches,
   loadDescentWaveOffAuthorityV1,
@@ -124,7 +124,7 @@ function approach(address: CanonicalCF1WorldAddress, rulesOf: LandingWorldRulesV
     opportunity,
     capabilities: loadout.capabilities,
     waveOffs: waveOffs.state,
-    stormActive: descentStormActive({ seed: address.planet.seed, type: planetType }, climateBand, activePlayMs / 1000, rules),
+    stormActive: descentStormActive({ seed: address.planet.seed, type: planetType, earth: isCanonicalEarthWorldAddress(address) }, climateBand, activePlayMs / 1000, rules),
     reinforcedHull: state.techOwned.includes(REINFORCED_HULL),
     trainingActive: !state.tutDone,
     alreadyLanded: landing !== 'first',
@@ -142,7 +142,7 @@ export function descentPromptV1(input: Readonly<{
     const { opportunity, stage: { policy } } = approach(input.address, input.rules, input.state, input.extensions, input.activePlayMs);
     if (policy.safeReason !== null) return null;
     const { planetType, climateBand } = opportunity.source;
-    const weather = descentWeather({ seed: input.address.planet.seed, type: planetType }, climateBand, input.activePlayMs / 1000, 'repaired', input.rules(input.address));
+    const weather = descentWeather({ seed: input.address.planet.seed, type: planetType, earth: isCanonicalEarthWorldAddress(input.address) }, climateBand, input.activePlayMs / 1000, 'repaired', input.rules(input.address));
     return descentPrompt(input.worldName, policy, weather);
   } catch {
     return null;

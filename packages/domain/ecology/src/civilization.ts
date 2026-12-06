@@ -1,7 +1,11 @@
 /* D-LOC: the lifted v1.8.9 generator remains byte-verbatim, including its
    ambient-locale presentation string. This facade replaces only that derived
    label with a pure ASCII grouping rule. Numeric year, RNG chronology and all
-   other generated fields remain owned by the lifted function. */
+   other generated fields remain owned by the lifted function.
+
+   The number 133 is read here as the lifted function reads it, and for the same callers: the lifted survey card,
+   which the game asks only through planetDescriptorAtEcologyEpoch (it hands on the number 133 for Earth alone, and
+   a stream twin for every other world), and the census of seeded worlds, which is the legacy game's record. */
 import { civilization as liftedCivilization } from './ecology.verbatim.js';
 import type { Biosphere, Civilization } from './ecology.verbatim.js';
 

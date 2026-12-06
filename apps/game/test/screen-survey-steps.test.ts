@@ -7,6 +7,7 @@ import { createSessionRNG } from '@cf/domain-sessionrng';
 import { biomeFor } from '@cf/domain-strays';
 import { systemFor } from '@cf/domain-worldgen';
 import { prepareF4AuthorityUpdate } from '@cf/persistence';
+import { resolveCF1WorldAddress } from '@cf/scene';
 import type { GameEvents } from '../src/events';
 import { surveyCardPorts } from '../src/screens/survey-ports';
 import { pseudoLocalize } from '../src/ui';
@@ -56,6 +57,24 @@ describe('planetfall and the Atlas', () => {
     training.env.bus.emit('landing:arrived', { address: mars, regionKey: null, route: 'land', salt: 0, firstLanding: true });
     await settled();
     expect((await stored(training)).logMap).toEqual([]);
+  });
+
+  it('a first landing on a generated world that was given Earth\'s number charts it, as on any world: home is Earth\'s whole address', async () => {
+    // Universe cell -678,-275: the game's own generator gives the fifth world of this star the seed 133
+    // (tests/cross/earth-identity.test.ts). The legacy game, reading the number alone, would take it for home and
+    // chart nothing (13201); the game asks the whole address.
+    const resolved = resolveCF1WorldAddress({
+      galaxy: { seed: 3048077458, x: -270834.47875548154, y: -109679.78646457195 },
+      star: { seed: 712952041, x: -386.5983004742302, y: 1058.3350334046409 }, planet: { seed: 133 },
+    });
+    if (!resolved.ok) throw new Error(resolved.reason);
+    const page = await bootPage({ backend: await pastTraining(seeded(landingSession())), width: 800, height: 600 });
+    page.env.bus.emit('landing:arrived', { address: solWorld(SOL.earth), regionKey: null, route: 'land', salt: 0, firstLanding: true });
+    await settled();
+    expect((await stored(page)).logMap).toEqual([]);
+    page.env.bus.emit('landing:arrived', { address: resolved.address, regionKey: null, route: 'land', salt: 0, firstLanding: true });
+    await settled();
+    expect((await stored(page)).logMap.map(([id, entry]) => [id, entry['title'], (entry['where'] as { star: { seed: number } }).star.seed])).toEqual([['p133', 'Seisa', 712952041]]);
   });
 
   it('a world the explorer renamed is charted under that name, as its card is titled (LEGACY 5525, 13771, 14418)', async () => {

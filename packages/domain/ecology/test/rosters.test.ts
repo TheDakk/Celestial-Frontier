@@ -21,7 +21,7 @@ function derive(star: number, planetSeed: number, epoch: number) {
   const band = climateBand(found.P, sys, found.orb);
   const key = biosphere(found.P, sys as { sol?: boolean }, band, mulberry32((found.P.seed ^ 0x1234567) >>> 0)).key;
   const level = key === 'earth' ? 'complex' : key;
-  const roster = planetSpeciesAtEcologyEpoch(found.P, sys, band, level, epoch);
+  const roster = planetSpeciesAtEcologyEpoch(found.P, sys, band, level, epoch, key === 'earth');
   // JSON round-trip: the fixture is JSON, which cannot hold undefined, so compare both sides
   // through the same round-trip. The package's roster may be memoised and shared: never mutate it.
   return { key, roster: JSON.parse(JSON.stringify(roster)) as Array<Record<string, unknown>> };

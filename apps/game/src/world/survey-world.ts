@@ -18,11 +18,11 @@
    season are new: deep winter below the rule's own line (-0.45), high summer above 0.45, else spring while the
    season rises and autumn while it falls. */
 import {
-  WEATHER_WORD, hasSeasons, seasonAt, timeOfDayAt, weatherNow, worldEnvironment, type TimeOfDay, type WeatherToken,
+  WEATHER_WORD, hasSeasons, seasonAt, timeOfDayAt, weatherNow, worldEnvironmentOf, type TimeOfDay, type WeatherToken,
 } from '@cf/domain-landing';
 import { isCanonicalEarthWorldAddress } from '@cf/domain-opportunity';
-import { biomeFor } from '@cf/domain-strays';
-import { climateBand } from '@cf/domain-surveyphrases';
+import { biomeOf } from '@cf/domain-strays';
+import { climateBandOf } from '@cf/domain-surveyphrases';
 import { systemFor } from '@cf/domain-worldgen';
 import { readWorldIdentity, worldIdentityRecord, type SaveStateV2, type V5Extensions } from '@cf/persistence';
 import type { CanonicalCF1WorldAddress } from '@cf/scene';
@@ -54,9 +54,10 @@ export const SURVEY_SEASONS: readonly SurveySeason[] = Object.freeze(['deep wint
 /** The line as one text. */
 export const surveyNowText = (now: SurveyNow): string => surveyNowParts(now).join(' · ');
 
-/** The conditions of a world in its climate band at this second of active play. */
-export function surveyNow(planet: { readonly seed: number; readonly type: string }, band: string, seconds: number): SurveyNow {
-  const env = worldEnvironment(planet, band);
+/** The conditions of a world in its climate band at this second of active play. `earth` is whether the world is
+    Earth by its whole address: the number 133 alone is not Earth. */
+export function surveyNow(planet: { readonly seed: number; readonly type: string; readonly earth: boolean }, band: string, seconds: number): SurveyNow {
+  const env = worldEnvironmentOf(planet, band, planet.earth);
   const season = seasonAt(planet, env, seconds);
   return Object.freeze({
     weather: weatherNow(planet, env, seconds),
@@ -104,15 +105,15 @@ export function surveyWorld(input: Readonly<{
   const system = systemFor(address.star.seed);
   const entry = system.planets[address.planet.ordinal];
   if (entry === undefined || entry.P.seed !== seed) throw new Error('the world address no longer matches its system');
-  const band = climateBand(entry.P, system, entry.orb || 100);
+  const home = isCanonicalEarthWorldAddress(address);
+  const band = climateBandOf(entry.P, system, entry.orb || 100, home);
   const type = typeof entry.P.type === 'string' && entry.P.type.length > 0 ? entry.P.type : 'rocky';
 
-  const home = isCanonicalEarthWorldAddress(address);
   const settled = state.conquered.some(([world]) => Number(world) === seed);
   const identity = readWorldIdentity(input.extensions);
   const landed = identity.kind === 'loaded' && (worldIdentityRecord(identity.state, address)?.landed === true
     || identity.state.unresolved.some((row) => row.seed === seed && row.landed));
-  const found = biomeFor(entry.P as { seed: number; type?: string }, band);
+  const found = biomeOf(entry.P as { seed: number; type?: string }, band, home);
   const biome = found !== null && typeof found['n'] === 'string'
     ? Object.freeze({ name: found['n'], full: typeof found['f'] === 'string' ? found['f'] : found['n'], rare: found['rare'] === true }) : null;
 
@@ -138,6 +139,6 @@ export function surveyWorld(input: Readonly<{
   return Object.freeze({
     grounded: home || landed || settled, landed,
     known: home || settled || state.contacted.some((world) => Number(world) === seed),
-    biome, life, now: surveyNow({ seed, type }, band, input.seconds),
+    biome, life, now: surveyNow({ seed, type, earth: home }, band, input.seconds),
   });
 }

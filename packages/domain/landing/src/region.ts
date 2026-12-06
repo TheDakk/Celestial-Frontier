@@ -15,7 +15,7 @@
    lands exactly on a boundary (13354).
    Pure: no clock, no entropy. */
 import { hashInt, mulberry32 } from '@cf/domain-rand';
-import { BIOME_SETS, biomeFor } from '@cf/domain-strays';
+import { BIOME_SETS, biomeOf } from '@cf/domain-strays';
 
 /** One region of a world type's biome set, as far as a landing reads it. The set's entries carry more fields. */
 export interface BiomeSetEntry {
@@ -43,9 +43,6 @@ export interface BiomeShare {
   /** The share of landings, 0 to 1. */
   readonly pct: number;
 }
-
-/** Earth's seed (LEGACY 13283, 13350, 13513). */
-export const EARTH_SEED = 133;
 
 const SETS = BIOME_SETS as unknown as Readonly<Record<string, readonly BiomeSetEntry[]>>;
 
@@ -103,11 +100,13 @@ export function earthLandingComposition(): readonly BiomeShare[] {
   return earthComposition;
 }
 
-/** The region of one landing: a draw weighted by the world's mix, seeded by the world and the salt. Earth
-    (seed 133) draws from its own table; a world with no mix falls back to its anchor biome. */
-export function biomeForLanding(planet: LandingPlanet, band: string, salt: number): BiomeSetEntry | null {
-  const comp = planet.seed === EARTH_SEED ? earthLandingComposition() : biomeComposition(planet, band);
-  if (!comp || !comp.length) return biomeFor(planet, band) as BiomeSetEntry | null;
+/** The region of one landing: a draw weighted by the world's mix, seeded by the world and the salt. Earth draws
+    from its own table; a world with no mix falls back to its anchor biome. `earth` is the caller's, from the
+    world's whole address: the legacy game knew Earth by the number 133 alone (13350), which a generated world
+    can be given. */
+export function biomeForLanding(planet: LandingPlanet, band: string, salt: number, earth: boolean): BiomeSetEntry | null {
+  const comp = earth ? earthLandingComposition() : biomeComposition(planet, band);
+  if (!comp || !comp.length) return biomeOf(planet, band, earth) as BiomeSetEntry | null;
   let v = mulberry32(hashInt(planet.seed, 0x1A2D, (salt | 0) + 1) >>> 0)();
   for (const c of comp) { v -= c.pct; if (v <= 0) return c.biome; }
   return comp[comp.length - 1]!.biome;

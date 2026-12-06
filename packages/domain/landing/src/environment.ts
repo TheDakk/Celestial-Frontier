@@ -9,7 +9,6 @@
    The clock is an argument, in seconds. The legacy game passes seconds since the page was opened (`perfTime` 6009).
    Pure: no clock, no entropy. */
 import { TAU, mulberry32 } from '@cf/domain-rand';
-import { EARTH_SEED } from './region.js';
 
 /** The weather a world can have falling. */
 export type WeatherToken = 'rain' | 'snow' | 'dust' | 'ash' | 'haze';
@@ -42,19 +41,27 @@ function baseWeatherOf(type: string, band: string): WeatherToken | null {
   return null;
 }
 
-/** The world's fixed environment in its climate band. */
-export function worldEnvironment(planet: { readonly seed: number; readonly type: string }, band: string): WorldEnvironment {
+/** The world's fixed environment in its climate band. Earth has a magnetic field whatever its roll (LEGACY 5003:
+    the roll of the number 133 gives none). `earth` is the caller's, from the world's whole address: the legacy
+    game knew Earth by that number alone, which a generated world can be given. */
+export function worldEnvironmentOf(planet: { readonly seed: number; readonly type: string }, band: string, earth: boolean): WorldEnvironment {
   const { seed, type } = planet;
   const er = mulberry32((seed ^ 0xE57) >>> 0);
   const tilt = er() < 0.8;
   const hasAir = type !== 'rocky';
-  const hasField = seed === EARTH_SEED || type === 'gas' ||
+  const hasField = earth || type === 'gas' ||
     ((type === 'terran' || type === 'ocean') && mulberry32((seed ^ 0xBEEF) >>> 0)() < 0.8);
   const baseWeather = baseWeatherOf(type, band);
   const phase = er() * TAU;
   const dayLen = 70 + er() * 50;
   const yearLen = 320 + er() * 260;
   return { tilt, hasAir, hasField, baseWeather, phase, dayLen, yearLen };
+}
+
+/** The same, knowing Earth by the number 133 as the legacy game did. For the one caller that is handed a world's
+    number and type without its address (the landing picture's model); every other caller says what the world is. */
+export function worldEnvironment(planet: { readonly seed: number; readonly type: string }, band: string): WorldEnvironment {
+  return worldEnvironmentOf(planet, band, planet.seed === 133);
 }
 
 /** The part after the point, never negative. */

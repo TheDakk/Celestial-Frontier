@@ -56,7 +56,7 @@ export function oddsInputOf(input: Planet & { equip?: Partial<Record<GearSlot, s
   return {
     capabilities,
     odds: {
-      planet: { seed: input.seed, type: input.type },
+      planet: known({ seed: input.seed, type: input.type }),
       band: input.band,
       stormActive: legacyPromptWeather(input, worldEnvironment(input, input.band), input.seconds ?? 45) !== null,
       waveOffCount: input.waveOffs,
@@ -78,6 +78,10 @@ export function rolled(input: RolledInput): { roll: DescentRoll; odds: DescentOd
     }),
   };
 }
+
+/** A recorded world as the game's rules are handed it: with whether it is Earth. The legacy game, whose answers
+    the recordings are, knew Earth by the number 133 alone; the game now asks the world's whole address. */
+export const known = <P extends { seed: number }>(planet: P): P & { earth: boolean } => ({ ...planet, earth: planet.seed === 133 });
 
 export type Token = 'rain' | 'snow' | 'dust' | 'ash' | 'haze';
 export interface Planet { seed: number; type: string; band: string }

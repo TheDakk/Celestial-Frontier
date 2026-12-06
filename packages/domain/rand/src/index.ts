@@ -67,3 +67,12 @@ export function makeNoise(seed: number): (x: number, y: number, oct?: number) =>
     return a / (1 - Math.pow(0.5, oct || 4));
   };
 }
+
+/** A different number with the same 32 bits. Every stream in this module keeps only a seed's low 32 bits
+    (`| 0`, `^`, `>>> 0`), so the twin seeds each of them exactly as the seed does, while no test of the number
+    itself (`seed === 133`) matches it. This is how the lifted legacy code is asked about a world without being
+    told a number it would take for Earth's or another catalog world's. Whole numbers only: no stream changes. */
+export function streamTwin(seed: number): number {
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0xFFFFFFFF) throw new RangeError('a stream twin is of a whole 32-bit seed');
+  return seed + 4294967296;
+}

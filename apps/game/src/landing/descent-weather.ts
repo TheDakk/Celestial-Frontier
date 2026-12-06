@@ -26,10 +26,18 @@
    spell a player is in at a given moment differs from the legacy game on every world (a named improvement of its
    own: the weather is the same after a reload). */
 import {
-  legacyPromptWeather, weatherEventAt, weatherNow, worldEnvironment,
+  legacyPromptWeather, weatherEventAt, weatherNow, worldEnvironmentOf,
   type WeatherEvent, type WeatherToken,
 } from '@cf/domain-landing';
-import { biomeFor } from '@cf/domain-strays';
+import { biomeOf } from '@cf/domain-strays';
+
+/** A world as the weather reads it. `earth` is whether it is Earth by its whole address (the caller's test): the
+    number 133 alone is not Earth, since a generated world can be given it. */
+export interface WeatherPlanet {
+  readonly seed: number;
+  readonly type: string;
+  readonly earth: boolean;
+}
 
 export type DescentWeatherRule = 'repaired' | 'legacy';
 
@@ -52,17 +60,17 @@ export interface WeatherRules {
 /** The weather of a descent to this world in its climate band at this time of active play. `rules` are a new world
     type's for this world; null is the legacy game's weather. Required, so no caller forgets them. */
 export function descentWeather(
-  planet: { readonly seed: number; readonly type: string },
+  planet: WeatherPlanet,
   band: string,
   activePlaySeconds: number,
   rule: DescentWeatherRule,
   rules: WeatherRules | null,
 ): DescentWeather {
-  const legacyEnv = worldEnvironment(planet, band);
+  const legacyEnv = worldEnvironmentOf(planet, band, planet.earth);
   const env = rules === null || rules.weather === 'parent' ? legacyEnv
     : { ...legacyEnv, baseWeather: rules.weather === 'none' ? null : rules.weather };
   const token = (rule === 'legacy' ? legacyPromptWeather : weatherNow)(planet, env, activePlaySeconds);
-  const anchor = rules === null || rules.biome === 'parent' ? biomeFor(planet, band) : rules.biome;
+  const anchor = rules === null || rules.biome === 'parent' ? biomeOf(planet, band, planet.earth) : rules.biome;
   return Object.freeze({
     rule,
     token,
@@ -74,7 +82,7 @@ export function descentWeather(
 /** Whether a storm is in progress for the descent at this time of active play: one answer for the prompt, the
     odds and the scene. */
 export function descentStormActive(
-  planet: { readonly seed: number; readonly type: string },
+  planet: WeatherPlanet,
   band: string,
   activePlaySeconds: number,
   rules: WeatherRules | null,

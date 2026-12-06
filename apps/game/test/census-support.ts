@@ -4,7 +4,7 @@
    number out for itself: a field the production path gets wrong is wrong in the line.
    fixtures/v1/recorded/census-addressed.json holds the legacy game's lines; tools/census.mjs wrote it. */
 import { planetDescriptorAtEcologyEpoch } from '@cf/domain-descriptors';
-import { createEmptyDescentWaveOffStateV1, projectWorldOpportunity, type WorldOpportunitySnapshot } from '@cf/domain-opportunity';
+import { createEmptyDescentWaveOffStateV1, isCanonicalEarthWorldAddress, projectWorldOpportunity, type WorldOpportunitySnapshot } from '@cf/domain-opportunity';
 import { rarityRoll } from '@cf/domain-speciestraits';
 import { systemFor } from '@cf/domain-worldgen';
 import { mixOf, moonOf, type CensusPlanet, type CensusSources, type CensusSystem } from '@cf/domain-worldkinds';
@@ -47,7 +47,7 @@ export function productionCensusSources(places: readonly CensusPlace[]): CensusS
     const policy = projectDescentApproachV1({
       address, opportunity: snapshot, capabilities, waveOffs, stormActive: false, reinforcedHull: false, trainingActive: false, alreadyLanded: false,
     });
-    const card = planetDescriptorAtEcologyEpoch(planet.P, system, planet as unknown as Record<string, unknown>, 0);
+    const card = planetDescriptorAtEcologyEpoch(planet.P, system, planet as unknown as Record<string, unknown>, 0, isCanonicalEarthWorldAddress(address));
     const made = { snapshot, roster: roster.roster, policy, card };
     produced.set(planet, made);
     return made;

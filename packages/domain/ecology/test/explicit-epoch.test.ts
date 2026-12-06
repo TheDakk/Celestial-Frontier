@@ -46,25 +46,26 @@ describe('@cf/domain-ecology — explicit ecology epoch owner', () => {
           band,
           level,
           epoch,
+          seed === 133, // the lifted body's own rule for Earth, given as the caller's fact
         ));
         expect(explicit, label).toEqual(legacy);
       }
     });
 
     const hybrid = planetSpeciesAtEcologyEpoch(
-      { seed: 16 }, null, 'temperate', 'complex', 3,
+      { seed: 16 }, null, 'temperate', 'complex', 3, false,
     );
     expect(hybrid.filter((row) => (row.wild as unknown) === true)).toHaveLength(1);
     const aquatic = planetSpeciesAtEcologyEpoch(
-      { seed: 16 }, null, 'temperate', 'aquatic', 3,
+      { seed: 16 }, null, 'temperate', 'aquatic', 3, false,
     );
     expect(aquatic.filter((row) => row.aq === 1 && row.kingdom === 'flora')).toHaveLength(2);
     const aerial = planetSpeciesAtEcologyEpoch(
-      { seed: 1 }, null, 'temperate', 'aerial', 3,
+      { seed: 1 }, null, 'temperate', 'aerial', 3, false,
     );
     expect(aerial.filter((row) => row.af === 1 && row.kingdom === 'flora')).toHaveLength(1);
     const extremophile = planetSpeciesAtEcologyEpoch(
-      { seed: 16 }, null, 'temperate', 'xfauna', 3,
+      { seed: 16 }, null, 'temperate', 'xfauna', 3, false,
     );
     expect(extremophile.filter((row) => row.kingdom === 'fauna' && !row.wild)
       .every((row) => row.x === 1)).toBe(true);
@@ -72,8 +73,8 @@ describe('@cf/domain-ecology — explicit ecology epoch owner', () => {
 
   it('pins legacy memo identity, exact 49-entry steady state, epoch separation, and system omission', () => {
     const seed = 0x5100_0001;
-    const explicit = planetSpeciesAtEcologyEpoch({ seed }, { id: 'a' }, 'temperate', 2, 7);
-    expect(planetSpeciesAtEcologyEpoch({ seed }, { id: 'b' }, 'temperate', 2, 7)).toBe(explicit);
+    const explicit = planetSpeciesAtEcologyEpoch({ seed }, { id: 'a' }, 'temperate', 2, 7, false);
+    expect(planetSpeciesAtEcologyEpoch({ seed }, { id: 'b' }, 'temperate', 2, 7, false)).toBe(explicit);
 
     const legacy = withLegacyEpoch(7, () => planetSpecies({ seed }, { id: 'a' }, 'temperate', 2));
     expect(withLegacyEpoch(7, () => planetSpecies({ seed }, { id: 'b' }, 'temperate', 2))).toBe(legacy);
@@ -81,15 +82,15 @@ describe('@cf/domain-ecology — explicit ecology epoch owner', () => {
     /* `size > 48` is checked before insertion. The first row therefore
        survives 48 later misses (49 live entries) and is evicted by miss 49. */
     for (let index = 1; index <= 48; index++) {
-      planetSpeciesAtEcologyEpoch({ seed: seed + index }, null, 'temperate', 2, 7);
+      planetSpeciesAtEcologyEpoch({ seed: seed + index }, null, 'temperate', 2, 7, false);
       withLegacyEpoch(7, () => planetSpecies({ seed: seed + index }, null, 'temperate', 2));
     }
-    expect(planetSpeciesAtEcologyEpoch({ seed }, null, 'temperate', 2, 7)).toBe(explicit);
+    expect(planetSpeciesAtEcologyEpoch({ seed }, null, 'temperate', 2, 7, false)).toBe(explicit);
     expect(withLegacyEpoch(7, () => planetSpecies({ seed }, null, 'temperate', 2))).toBe(legacy);
 
-    planetSpeciesAtEcologyEpoch({ seed: seed + 49 }, null, 'temperate', 2, 7);
+    planetSpeciesAtEcologyEpoch({ seed: seed + 49 }, null, 'temperate', 2, 7, false);
     withLegacyEpoch(7, () => planetSpecies({ seed: seed + 49 }, null, 'temperate', 2));
-    const explicitAfterEviction = planetSpeciesAtEcologyEpoch({ seed }, null, 'temperate', 2, 7);
+    const explicitAfterEviction = planetSpeciesAtEcologyEpoch({ seed }, null, 'temperate', 2, 7, false);
     const legacyAfterEviction = withLegacyEpoch(
       7,
       () => planetSpecies({ seed }, null, 'temperate', 2),
@@ -97,7 +98,7 @@ describe('@cf/domain-ecology — explicit ecology epoch owner', () => {
     expect(explicitAfterEviction).not.toBe(explicit);
     expect(legacyAfterEviction).not.toBe(legacy);
     expect(explicitAfterEviction).toEqual(legacyAfterEviction);
-    expect(planetSpeciesAtEcologyEpoch({ seed }, null, 'temperate', 2, 8))
+    expect(planetSpeciesAtEcologyEpoch({ seed }, null, 'temperate', 2, 8, false))
       .not.toBe(explicitAfterEviction);
     expect(withLegacyEpoch(8, () => planetSpecies({ seed }, null, 'temperate', 2)))
       .not.toBe(legacyAfterEviction);
@@ -111,6 +112,7 @@ describe('@cf/domain-ecology — explicit ecology epoch owner', () => {
       'temperate',
       'complex',
       3,
+      false,
     ));
     const correct = withLegacyEpoch(
       3,
@@ -142,6 +144,7 @@ describe('@cf/domain-ecology — explicit ecology epoch owner', () => {
         'temperate',
         2,
         invalid as never,
+        true,
       ), String(invalid)).toThrow('ecology epoch must be an integer from 0 through 10000');
     }
   });
@@ -163,6 +166,7 @@ describe('@cf/domain-ecology — explicit ecology epoch owner', () => {
         'temperate',
         'complex',
         3,
+        false,
       );
       expect(roster.length).toBeGreaterThan(0);
       expect(reads).toBe(0);

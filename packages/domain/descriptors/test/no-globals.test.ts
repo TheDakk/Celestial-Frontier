@@ -33,7 +33,7 @@ describe('@cf/domain-descriptors — no app hook is a global', () => {
     const home = galaxiesInCell(0, -1)[0] as unknown as Raw;
     const cards = [
       galaxyDescriptor(home), starDescriptor(424242), planetDescriptor(earth.P, sol, earth),
-      planetDescriptor(jupiter.P, sol, jupiter), planetDescriptorAtEcologyEpoch(earth.P, sol, earth, 12),
+      planetDescriptor(jupiter.P, sol, jupiter), planetDescriptorAtEcologyEpoch(earth.P, sol, earth, 12, true),
       moonDescriptor(earth, 0 as never), beltDescriptor(sol, 424242), kuiperDescriptor(sol, 424242), oortDescriptor(424242),
       visitorDescriptor(424242), wormholeDescriptor(), cmbDescriptor(),
     ] as unknown as Array<{ thumb?: string | null; species?: unknown[] }>;

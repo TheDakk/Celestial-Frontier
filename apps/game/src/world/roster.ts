@@ -2,7 +2,7 @@
    legacy game computes it (celestial-frontier.html of the live branch,
    4862-4935 and 5097-5131). Every row is listed; nothing is held out of sight. */
 import {
-  biosphere,
+  biosphereOf,
   checkedEcologyEpoch,
   planetSpeciesAtEcologyEpoch,
 } from '@cf/domain-ecology';
@@ -15,9 +15,10 @@ import {
 import { _earthNamePass } from '@cf/domain-descriptors';
 import { makeGenome } from '@cf/domain-genome';
 import { evolveGenome } from '@cf/domain-genetics';
+import { isCanonicalEarthWorldAddress } from '@cf/domain-opportunity';
 import { hashInt, mulberry32 } from '@cf/domain-rand';
-import { climateBand } from '@cf/domain-surveyphrases';
-import { biomeFor } from '@cf/domain-strays';
+import { climateBandOf } from '@cf/domain-surveyphrases';
+import { biomeOf } from '@cf/domain-strays';
 import { systemFor } from '@cf/domain-worldgen';
 import {
   getProvenPlanetKey,
@@ -126,18 +127,22 @@ type WorldRosterBuildResult =
       readonly message: string;
     };
 
+/** Each source that tells Earth apart is told whether the world is Earth: `earth`, from the world's whole address.
+    The number 133 alone is not Earth, since a generated world elsewhere can be given it. */
 export interface WorldRosterSources {
   readonly systemFor: (starSeed: number) => Record<string, unknown>;
   readonly climateBand: (
     planet: Record<string, unknown>,
     system: Record<string, unknown>,
     orbit: number,
+    earth: boolean,
   ) => string;
   readonly biosphere: (
     planet: { seed: number; type?: string },
     system: { sol?: boolean } | null | undefined,
     band: string,
     random: () => number,
+    earth: boolean,
   ) => { key: string };
   readonly planetSpecies: (
     planet: { seed: number },
@@ -145,6 +150,7 @@ export interface WorldRosterSources {
     band: string,
     level: string | number,
     ecologyEpoch: number,
+    earth: boolean,
   ) => Array<Record<string, unknown>>;
   readonly nameEarth: (rows: Array<Record<string, unknown>>) => void;
   /** Diagnostic-only classifier seam. Production installs the canonical
@@ -152,16 +158,17 @@ export interface WorldRosterSources {
   readonly biomeFor?: (
     planet: { seed: number; type?: string },
     band: string,
+    earth: boolean,
   ) => { readonly k?: unknown } | null | undefined;
 }
 
 const SOURCES: WorldRosterSources = Object.freeze({
   systemFor: systemFor as unknown as WorldRosterSources['systemFor'],
-  climateBand: climateBand as unknown as WorldRosterSources['climateBand'],
-  biosphere: biosphere as unknown as WorldRosterSources['biosphere'],
+  climateBand: climateBandOf as unknown as WorldRosterSources['climateBand'],
+  biosphere: biosphereOf as unknown as WorldRosterSources['biosphere'],
   planetSpecies: planetSpeciesAtEcologyEpoch as unknown as WorldRosterSources['planetSpecies'],
   nameEarth: _earthNamePass,
-  biomeFor: biomeFor as unknown as NonNullable<WorldRosterSources['biomeFor']>,
+  biomeFor: biomeOf as unknown as NonNullable<WorldRosterSources['biomeFor']>,
 });
 
 const CANONICAL_PLANET_TYPES = Object.freeze([
@@ -195,15 +202,15 @@ function rosterFailure(
   return Object.freeze({ ok: false, reason, message });
 }
 
-function canonicalBiosphereKey(key: string, planetSeed: number): CanonicalBiosphereKey {
+function canonicalBiosphereKey(key: string, earth: boolean): CanonicalBiosphereKey {
   if (!CANONICAL_BIOSPHERE_KEY_SET.has(key)) {
     throw new TypeError(`biosphere source returned unsupported key ${JSON.stringify(key)}`);
   }
-  if (planetSeed === 133 && key !== 'earth') {
-    throw new TypeError('planet seed 133 requires biosphere key "earth"');
+  if (earth && key !== 'earth') {
+    throw new TypeError('Earth requires biosphere key "earth"');
   }
-  if (planetSeed !== 133 && key === 'earth') {
-    throw new TypeError('biosphere key "earth" is only valid for planet seed 133');
+  if (!earth && key === 'earth') {
+    throw new TypeError('biosphere key "earth" is only valid for Earth');
   }
   return key as CanonicalBiosphereKey;
 }
@@ -233,13 +240,14 @@ function canonicalBiomePresentation(
   planet: { seed: number; type?: string },
   band: CanonicalClimateBand,
   classifier: NonNullable<WorldRosterSources['biomeFor']>,
+  earth: boolean,
 ): Readonly<{
   schema: typeof BIOME_PROFILE_AUTHORITY_V1.schema;
   digest: BiomeProfileDigestV1;
   key: BiomeProfileKeyV1;
 }> {
   const type = canonicalPlanetType(planet.type);
-  const selected = classifier(planet, band);
+  const selected = classifier(planet, band, earth);
   let candidate: unknown;
   if (selected !== null && selected !== undefined) {
     if (typeof selected !== 'object' || Array.isArray(selected)
@@ -323,22 +331,25 @@ function buildRoster(
         `canonical world ${address.key} does not match its source planet ordinal`,
       );
     }
+    const earth = isCanonicalEarthWorldAddress(address);
     const random = mulberry32((planet.seed ^ 0x1234567) >>> 0);
-    const band = canonicalClimateBand(sources.climateBand(planet.P, system, planet.orb));
+    const band = canonicalClimateBand(sources.climateBand(planet.P, system, planet.orb, earth));
     const bio = sources.biosphere(
       planet.P as { seed: number; type?: string },
       system as { sol?: boolean },
       band,
       random,
+      earth,
     );
     if (!bio || typeof bio.key !== 'string' || !bio.key) {
       throw new TypeError('biosphere source returned a malformed key');
     }
-    const biosphereKey = canonicalBiosphereKey(rules === null || rules.lifeKey === 'parent' ? bio.key : rules.lifeKey, planet.seed);
+    const biosphereKey = canonicalBiosphereKey(rules === null || rules.lifeKey === 'parent' ? bio.key : rules.lifeKey, earth);
     const biome = canonicalBiomePresentation(
       planet.P as { seed: number; type?: string },
       band,
-      sources.biomeFor ?? (biomeFor as unknown as NonNullable<WorldRosterSources['biomeFor']>),
+      sources.biomeFor ?? (biomeOf as unknown as NonNullable<WorldRosterSources['biomeFor']>),
+      earth,
     );
     let rows: Array<Record<string, unknown>> = [];
     if (biosphereKey !== 'none') {
@@ -349,6 +360,7 @@ function buildRoster(
         band,
         speciesLevel,
         ecologyEpoch,
+        earth,
       );
       rows = detachedRosterRows(produced, `species source roster for biosphere key "${biosphereKey}"`);
       if (rows.length === 0) {

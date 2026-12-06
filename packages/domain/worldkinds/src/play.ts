@@ -28,10 +28,11 @@ function ownBiome(seed: number, rules: WorldRules & { biomes: readonly RuleBiome
 }
 
 /** A type's life rule reads the one value the legacy game's own life roll reads first (LEGACY 4944, 5075), as its
-    own thin slices do (4954-4969): nested thresholds on it, so nothing new is drawn. Earth, the rest of Sol and
-    seed 134 keep the legacy game's answer, which it gives before any roll (4945-4947). */
+    own thin slices do (4954-4969): nested thresholds on it, so nothing new is drawn. Sol's worlds, Earth among
+    them, keep the legacy game's answer, which it gives before any roll (4945-4946). A world is Sol's by its
+    system, never by its number: a generated world elsewhere can be given 133 or 134, and plays by its type's rule. */
 function lifeKey(rules: WorldRules, P: PlanetNumbers, band: string, sol: boolean): string {
-  if (rules.life === 'parent' || sol || P.seed === 133 || P.seed === 134) return 'parent';
+  if (rules.life === 'parent' || sol) return 'parent';
   if (rules.life === 'none') return 'none';
   return rules.life(mulberry32((P.seed ^ 0x1234567) >>> 0)(), band);
 }

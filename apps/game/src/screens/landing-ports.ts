@@ -4,7 +4,8 @@
    reach them); the roster is the world's at the committed epoch, by the rules the world plays by: the same roster the
    survey card and the capture read. */
 import type { Catalogue } from '@cf/art-format';
-import { climateBand } from '@cf/domain-surveyphrases';
+import { isCanonicalEarthWorldAddress } from '@cf/domain-opportunity';
+import { climateBandOf } from '@cf/domain-surveyphrases';
 import { HOME_GAL_SEED, HOME_POS, SOL_POS, SOL_SEED } from '@cf/domain-worldconfig';
 import { systemFor } from '@cf/domain-worldgen';
 import type { SaveStateV2 } from '@cf/persistence';
@@ -45,7 +46,7 @@ export function landingPorts(join: LandingJoin): LandingPorts {
       const card = worldDescriptorAt(address, join.live().customNames, join.epoch());
       return {
         planet: { seed: entry.P.seed, type: typeof entry.P.type === 'string' && entry.P.type.length > 0 ? entry.P.type : 'rocky' },
-        band: climateBand(entry.P, system, entry.orb || 100),
+        band: climateBandOf(entry.P, system, entry.orb || 100, isCanonicalEarthWorldAddress(address)),
         name: typeof entry.name === 'string' && entry.name.length > 0 ? entry.name : null,
         rows: card?.rows ?? [],
         roster: roster.ok ? roster.roster.view.all : [],

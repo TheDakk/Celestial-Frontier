@@ -53,7 +53,8 @@ function run(input: Input): unknown {
     case 'star': return starDescriptor(input.seed);
     case 'planet': {
       const pl = planetOf(input.star, input.planet);
-      return planetDescriptorAtEcologyEpoch(pl.P as Raw, systemFor(input.star) as unknown as Raw, pl, input.epoch);
+      // The recording is of Sol and of two generated systems: Earth is Sol's world of the number 133.
+      return planetDescriptorAtEcologyEpoch(pl.P as Raw, systemFor(input.star) as unknown as Raw, pl, input.epoch, input.star === 424242 && input.planet === 133);
     }
     case 'moon': return moonDescriptor(planetOf(input.star, input.planet), input.moon as never);
     case 'belt': return beltDescriptor(systemFor(input.star) as unknown as Raw, input.star);

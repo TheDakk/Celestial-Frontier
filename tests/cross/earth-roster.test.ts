@@ -7,7 +7,7 @@ type Raw = Record<string, unknown>;
 const sol = systemFor(424242) as unknown as Raw & { planets: Array<Raw & { P: Raw & { seed: number } }> };
 const earth = sol.planets.find((p) => p.P.seed === 133)!;
 const species = (epoch: number): string[] =>
-  (planetDescriptorAtEcologyEpoch(earth.P, sol, earth, epoch).rows as unknown as string[][])
+  (planetDescriptorAtEcologyEpoch(earth.P, sol, earth, epoch, true).rows as unknown as string[][])
     .filter((row) => typeof row[3] === 'string' && row[3].startsWith('sp:'))
     .map((row) => `${row[0]}:${row[1]!.split(' — ')[0]}`);
 

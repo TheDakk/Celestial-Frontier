@@ -22,16 +22,19 @@ const speciesMemo = new Map<string, Genome[]>();
 /** Exact v1.8.9 planet-species formula with one deliberate ownership repair:
  * the epoch is a required, validated argument instead of a free global read.
  * The memo remains identity-observable and uses the legacy 49-entry steady
- * state (`size > 48` before insertion), so callers must not mutate its rows. */
+ * state (`size > 48` before insertion), so callers must not mutate its rows.
+ * Earth's life is pinned to the present (no epochs of evolution): the caller says
+ * whether the world is Earth, from its whole address, and not the number 133. */
 export function planetSpeciesAtEcologyEpoch(
   planet: { seed: number },
   system: unknown,
   band: string,
   level: string | number,
   ecologyEpoch: number,
+  earth: boolean,
 ): Genome[] {
   const epoch = checkedEcologyEpoch(ecologyEpoch);
-  const memoKey = `${planet.seed}_${band}_${level}_${epoch}`;
+  const memoKey = `${planet.seed}_${band}_${level}_${epoch}${earth ? '_earth' : ''}`;
   const memoized = speciesMemo.get(memoKey);
   if (memoized) return memoized;
 
@@ -41,7 +44,7 @@ export function planetSpeciesAtEcologyEpoch(
   const random = mulberry32((planet.seed ^ 0xB105) >>> 0);
   const heat = band === 'hot' ? 2 : (band === 'frozen' || band === 'cold' ? 0 : 1);
   const baseAge = hashInt(planet.seed, 3, 9) % 5;
-  const epochs = planet.seed === 133 ? 0 : baseAge + epoch;
+  const epochs = earth ? 0 : baseAge + epoch;
   const list: Genome[] = [];
   let slot = 1;
 

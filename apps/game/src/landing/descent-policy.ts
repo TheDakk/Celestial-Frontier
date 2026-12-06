@@ -32,7 +32,7 @@ import {
   type WorldOpportunitySnapshot,
 } from '@cf/domain-opportunity';
 import { DOMAINS } from '@cf/domain-sessionrng';
-import { biomeFor } from '@cf/domain-strays';
+import { biomeOf } from '@cf/domain-strays';
 import { isCanonicalCF1Address, type CanonicalCF1WorldAddress, type CF1WorldKey } from '@cf/scene';
 
 export const DESCENT_POLICY_SCHEMA_V1 = 'cf-v2-descent-policy/v1' as const;
@@ -86,7 +86,8 @@ export function descentDamageRangeForBaseSuccessV1(
 }
 
 export interface DescentOddsInput {
-  readonly planet: { readonly seed: number; readonly type: string };
+  /** `earth` is whether the world is Earth by its whole address: the number 133 alone is not Earth. */
+  readonly planet: { readonly seed: number; readonly type: string; readonly earth: boolean };
   readonly band: string;
   readonly stormActive: boolean;
   readonly waveOffCount: number;
@@ -121,7 +122,7 @@ export function descentOdds(input: DescentOddsInput): DescentOdds {
   const typeBase = DESCENT_TYPE_TIERS_V1[type];
   const { rules } = input;
   if (rules === undefined) throw new TypeError('descent odds are asked with the world\'s rules, or with null for the legacy rules');
-  const biome = rules === null || rules.biome === 'parent' ? biomeFor(input.planet, input.band) : rules.biome;
+  const biome = rules === null || rules.biome === 'parent' ? biomeOf(input.planet, input.band, input.planet.earth) : rules.biome;
   const biomeLanding = biome && typeof biome.land === 'number' && Number.isFinite(biome.land)
     && biome.land >= 0 && biome.land <= 100 ? biome.land : null;
   // A type's own landing: fixed outright, or the legacy value moved by a step and held above a floor.
@@ -328,7 +329,7 @@ export function projectDescentApproachV1(value: DescentPolicyInputV1): DescentAp
   const rules = input.opportunity.descentRules;
   const familyGearBonus = descentFamilyBonus(rules === null || rules.landFamily === 'parent' ? planetType : rules.landFamily, input.capabilities.landingFamilyBonus);
   const oddsInput: DescentOddsInput = Object.freeze({
-    planet: Object.freeze({ seed: input.address.planet.seed, type: planetType }),
+    planet: Object.freeze({ seed: input.address.planet.seed, type: planetType, earth: isCanonicalEarthWorldAddress(input.address) }),
     band: input.opportunity.source.climateBand,
     stormActive: input.stormActive,
     waveOffCount,

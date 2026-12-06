@@ -22,7 +22,7 @@ function card(world: keyof typeof WORLDS, epoch: number): unknown {
   const { star, planet } = WORLDS[world];
   const sys = systemFor(star) as unknown as { planets: Array<Raw & { P: Raw }> };
   const pl = sys.planets.find((entry) => entry.P.seed === planet)!;
-  return plain(planetDescriptorAtEcologyEpoch(pl.P, sys as unknown as Raw, pl, epoch));
+  return plain(planetDescriptorAtEcologyEpoch(pl.P, sys as unknown as Raw, pl, epoch, world === 'earth'));
 }
 
 afterEach(() => { Reflect.deleteProperty(globalThis, KEY); });
@@ -50,13 +50,13 @@ describe('@cf/domain-descriptors — planet card at an explicit ecology epoch', 
     let seen: unknown = 'not read';
     const throwing = { get seed(): number { seen = (globalThis as Raw)[KEY]; throw new Error('planet read failed'); } };
 
-    expect(() => planetDescriptorAtEcologyEpoch(throwing, null, null, 7)).toThrow('planet read failed');
+    expect(() => planetDescriptorAtEcologyEpoch(throwing, null, null, 7, true)).toThrow('planet read failed');
     expect(seen).toBe(7);
     expect(KEY in globalThis).toBe(false);
 
     const before = { configurable: true, enumerable: true, writable: true, value: 3 };
     Object.defineProperty(globalThis, KEY, before);
-    expect(() => planetDescriptorAtEcologyEpoch(throwing, null, null, 9)).toThrow('planet read failed');
+    expect(() => planetDescriptorAtEcologyEpoch(throwing, null, null, 9, true)).toThrow('planet read failed');
     expect(seen).toBe(9);
     expect(Object.getOwnPropertyDescriptor(globalThis, KEY)).toEqual(before);
   });
@@ -70,7 +70,7 @@ describe('@cf/domain-descriptors — planet card at an explicit ecology epoch', 
     });
     const { P } = (systemFor(424242) as unknown as { planets: Array<{ P: Raw }> }).planets[0]!;
     for (const bad of [-1, 10_001, 1.5, Number.NaN, '3']) {
-      expect(() => planetDescriptorAtEcologyEpoch(P, null, null, bad as never), String(bad))
+      expect(() => planetDescriptorAtEcologyEpoch(P, null, null, bad as never, false), String(bad))
         .toThrow('ecology epoch must be an integer from 0 through 10000');
     }
     expect(touched).toBe(0);

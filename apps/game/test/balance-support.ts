@@ -1,7 +1,7 @@
 /* The balance simulation's worlds and readers: real addressed worlds (the stars of the addressed census,
    fixtures/v1/recorded/census-addressed.json), the app's own descent odds and roster. */
 import type { EngineeringCapabilitySnapshot } from '@cf/domain-loot';
-import { projectWorldOpportunity, type WorldOpportunityRules } from '@cf/domain-opportunity';
+import { isCanonicalEarthWorldAddress, projectWorldOpportunity, type WorldOpportunityRules } from '@cf/domain-opportunity';
 import { systemFor } from '@cf/domain-worldgen';
 import type { BalanceSources, BalanceWorld } from './balance-sim';
 import { resolveCF1WorldAddress } from '@cf/scene';
@@ -32,7 +32,7 @@ export function balanceSources(capabilities: EngineeringCapabilitySnapshot): Bal
     capabilities,
     landing: (world, snapshot) => {
       const odds = descentOdds({
-        planet: { seed: snapshot.source.planetSeed, type: snapshot.source.planetType }, band: snapshot.source.climateBand,
+        planet: { seed: snapshot.source.planetSeed, type: snapshot.source.planetType, earth: isCanonicalEarthWorldAddress(snapshot.address) }, band: snapshot.source.climateBand,
         stormActive: false, waveOffCount: 0, gearBonus: 0, familyGearBonus: 0, landingGuaranteed: false,
         rules: snapshot.descentRules,
       });

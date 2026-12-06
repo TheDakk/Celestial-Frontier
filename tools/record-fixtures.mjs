@@ -75,7 +75,7 @@ const recorders = {
       const band = climateBand(P, sys, orb);
       const key = biosphere(P, sys, band, mulberry32((P.seed ^ 0x1234567) >>> 0)).key;
       const level = key === 'earth' ? 'complex' : key;
-      out[name] = EPOCHS.map((epoch) => JSON.parse(JSON.stringify(planetSpeciesAtEcologyEpoch(P, sys, band, level, epoch))));
+      out[name] = EPOCHS.map((epoch) => JSON.parse(JSON.stringify(planetSpeciesAtEcologyEpoch(P, sys, band, level, epoch, key === 'earth'))));
     }
     return out;
   },
@@ -243,7 +243,7 @@ const recorders = {
     const found = sys.planets.find((entry) => entry.P.seed === 133);
     if (!found) throw new Error('earth: planet 133 not found in system 424242');
     const band = climateBand(found.P, sys, found.orb);
-    const roster = JSON.parse(JSON.stringify(planetSpeciesAtEcologyEpoch(found.P, sys, band, 'complex', 0)));
+    const roster = JSON.parse(JSON.stringify(planetSpeciesAtEcologyEpoch(found.P, sys, band, 'complex', 0, true)));
     _earthNamePass(roster);
     for (const g of roster) g._cradle = 1;
     const earthRoster = roster.map(row);
@@ -574,7 +574,7 @@ const recorders = {
       if (!found) throw new Error(`acquisition: planet ${planet} not found in system ${star}`);
       const band = climateBand(found.P, sys, found.orb);
       const key = biosphere(found.P, sys, band, mulberry32((found.P.seed ^ 0x1234567) >>> 0)).key;
-      return { biosphereKey: key, rows: plain(planetSpeciesAtEcologyEpoch(found.P, sys, band, key === 'earth' ? 'complex' : key, epoch)) };
+      return { biosphereKey: key, rows: plain(planetSpeciesAtEcologyEpoch(found.P, sys, band, key === 'earth' ? 'complex' : key, epoch, key === 'earth')) };
     };
 
     // Taming odds: the whole chance table and the hit rule.

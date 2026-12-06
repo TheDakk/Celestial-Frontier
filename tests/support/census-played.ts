@@ -23,7 +23,7 @@ export interface PlayedCensus {
 export function played(world: CensusWorld, sol: boolean, rules: PlayRules | null): unknown {
   const { planet, survey } = world;
   const odds = descentOdds({
-    planet: planet.P, band: survey.band, stormActive: false, waveOffCount: 0, gearBonus: 0, familyGearBonus: 0, landingGuaranteed: false,
+    planet: { ...planet.P, earth: sol && planet.P.seed === 133 }, band: survey.band, stormActive: false, waveOffCount: 0, gearBonus: 0, familyGearBonus: 0, landingGuaranteed: false,
     rules,
   });
   const veins = worldVeinsBySeed({

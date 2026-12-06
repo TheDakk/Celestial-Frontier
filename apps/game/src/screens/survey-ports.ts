@@ -11,6 +11,7 @@
    - a fold of the card flips its bit and asks for a save (14265-14279).
    The landing's scene, its descent prompt and its field-sample notice are the landing screen's. */
 import type { Descriptor } from '@cf/domain-descriptors';
+import { isCanonicalEarthWorldAddress } from '@cf/domain-opportunity';
 import type { SaveStateV2, V5Extensions } from '@cf/persistence';
 import { resolveCF1StarAddress, resolveCF1WorldAddress, type CanonicalCF1StarAddress, type CanonicalCF1WorldAddress } from '@cf/scene';
 import { atlasEntryOf, atlasIdOf, atlasRows, type AtlasActionOutcomeV1, type AtlasChange } from '../atlas';
@@ -52,8 +53,6 @@ export interface SurveyJoin {
   locale: LocaleId;
 }
 
-/** Earth's seed: home (LEGACY 133). */
-const HOME_SEED = 133;
 type Where = { type?: unknown; gal?: unknown; star?: unknown };
 const worldOf = (d: Descriptor): CanonicalCF1WorldAddress | null => {
   const where = d['where'] as Where | null | undefined;
@@ -80,7 +79,7 @@ export function surveyCardPorts(join: SurveyJoin): CardPorts & { /** A card was 
 
   // Planetfall charts the world: the first landing after training, anywhere but home (LEGACY 13766-13771).
   join.bus.on('landing:arrived', ({ address, firstLanding }) => {
-    if (!firstLanding || !join.live().tutDone || address.planet.seed === HOME_SEED) return;
+    if (!firstLanding || !join.live().tutDone || isCanonicalEarthWorldAddress(address)) return;
     const d = worldDescriptorAt(address, join.live().customNames, join.epoch());
     const entry = d === null ? null : atlasEntryOf(d, world(d, address).biome?.name ?? null, join.wallNow());
     if (entry !== null) void join.atlas({ kind: 'add', entry });
@@ -100,7 +99,7 @@ export function surveyCardPorts(join: SurveyJoin): CardPorts & { /** A card was 
     const address = worldOf(d);
     if (address === null) return;
     const step = landButtonStep({
-      inView: join.systemInView() === address.star.seed, tutDone: join.live().tutDone, earth: d.planetSeed === HOME_SEED,
+      inView: join.systemInView() === address.star.seed, tutDone: join.live().tutDone, earth: isCanonicalEarthWorldAddress(address),
       landed: world(d, address).landed, cleared: false,
     });
     if (step === 'notice') { join.toast.show(words(LAND_BUTTON.awayTitle), words(LAND_BUTTON.awayText), true); return; }

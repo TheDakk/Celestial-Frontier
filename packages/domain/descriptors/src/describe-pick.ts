@@ -7,9 +7,12 @@
 
    The ecology epoch is a parameter too: a planet pick goes through
    planetDescriptorAtEcologyEpoch, never the ambient COSMIC_EPOCH global.
-   No other card reads the epoch. */
+   No other card reads the epoch.
+
+   Earth and Sol are told apart here by the whole place the navigation state names (galaxy, star and planet),
+   never by a planet's number alone: a generated world elsewhere can be given the number 133. */
 import { checkedEcologyEpoch } from '@cf/domain-ecology';
-import { HOME_GAL_SEED, HOME_POS } from '@cf/domain-worldconfig';
+import { HOME_GAL_SEED, HOME_POS, isEarthPlace, isSolPlace } from '@cf/domain-worldconfig';
 import {
   beltDescriptor,
   cmbDescriptor,
@@ -17,7 +20,6 @@ import {
   decoDescriptor,
   dwarfDescriptor,
   galaxyDescriptor,
-  moonDescriptor,
   oortDescriptor,
   protostarDescriptor,
   quasarDescriptor,
@@ -30,9 +32,10 @@ import {
   kuiperDescriptor,
   type Descriptor,
 } from './descriptors.verbatim.js';
-import { planetDescriptorAtEcologyEpoch } from './explicit-epoch.js';
+import { moonDescriptorOf, planetDescriptorAtEcologyEpoch } from './explicit-epoch.js';
 
 type Raw = Record<string, unknown>;
+type Place = Readonly<{ seed: number; x: number; y: number }>;
 
 export interface DescriptorPick {
   readonly kind: string;
@@ -119,10 +122,11 @@ export function describePickWithState(
     descriptor = starDescriptor(data.seed as number);
     where = { type: 'star', gal: currentGalaxy, star: currentStar! };
   } else if (kind === 'planet') {
-    descriptor = planetDescriptorAtEcologyEpoch(pickedPlanet!, data.sys as Raw, data.pl as Raw, epoch);
+    descriptor = planetDescriptorAtEcologyEpoch(pickedPlanet!, data.sys as Raw, data.pl as Raw, epoch,
+      isEarthPlace(nav.gal as Place | null, currentStar, pickedPlanet!.seed));
     where = { type: 'planet', gal: currentGalaxy, star: currentStar!, pseed: pickedPlanet!.seed };
   } else if (kind === 'moon') {
-    descriptor = moonDescriptor(pickedMoonParent!, data.m as never);
+    descriptor = moonDescriptorOf(pickedMoonParent!, data.m as never, isSolPlace(nav.gal as Place | null, currentStar));
     where = {
       type: 'planet', gal: currentGalaxy, star: currentStar!,
       pseed: (pickedMoonParent!.P as Raw).seed,

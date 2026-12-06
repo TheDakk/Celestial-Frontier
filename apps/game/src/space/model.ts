@@ -1,7 +1,7 @@
 import { GR, galaxyCellWindow, galaxyFineCell, provenGalaxyCell, systemScene, universeGalaxies } from '@cf/scene';
 import type { DecoNode, GalaxyNode, NavState, PlanetNode, ProvenGalaxy, StarNode } from '@cf/scene';
 import { galaxyName, starName } from '@cf/domain-naming';
-import { SOL_SEED } from '@cf/domain-worldconfig';
+import { SOL_SEED, isEarthPlace } from '@cf/domain-worldconfig';
 import { FCELL, galaxyProfile, galaxyWormhole, supernovaSites } from '@cf/domain-worldgen';
 import type { SupernovaBirth, SupernovaSite } from '@cf/domain-worldgen';
 import { entryZoom, minSideOf, toScreen } from './camera';
@@ -29,7 +29,6 @@ export type DiveIntent = { kind: 'none' } | { kind: 'dive'; body: MapBody } | { 
 
 const UNIVERSE_CELLS = 3;
 const SCREEN_EDGE = 12;
-const EARTH_SEED = 133;
 const GALAXY_FILL = 0.55;
 const GALAXY_NEAR = 0.4;
 const STAR_NEAR = 130;
@@ -138,7 +137,7 @@ export function everyBody(nav: NavState, cam: Camera, view: Viewport, time: numb
     const star = nav.star.seed;
     return systemScene(star).planets.map((p) => {
       const [cos, sin] = cosSin(p.orb * 0.13 + time * 0.05 / (p.orb * 0.012));
-      return { kind: 'planet', key: `planet:${star}:${p.seed}:${p.ordinal}`, label: p.name, priority: p.seed === EARTH_SEED ? 0 : 1,
+      return { kind: 'planet', key: `planet:${star}:${p.seed}:${p.ordinal}`, label: p.name, priority: isEarthPlace(nav.gal, nav.star, p.seed) ? 0 : 1,
         wx: cos * p.orb, wy: sin * p.orb, ref: p };
     });
   }

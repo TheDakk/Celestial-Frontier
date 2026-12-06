@@ -6,11 +6,11 @@
  */
 import type { LandingFamily } from '@cf/domain-loot';
 import { hashInt, mulberry32 } from '@cf/domain-rand';
-import { biosphere } from '@cf/domain-ecology';
+import { biosphereOf } from '@cf/domain-ecology';
 import { displayRarity, rarityRoll } from '@cf/domain-speciestraits';
 import { starClass } from '@cf/domain-starcatalog';
-import { biomeFor, gradeCapAt, regionAt } from '@cf/domain-strays';
-import { climateBand } from '@cf/domain-surveyphrases';
+import { biomeOf, gradeCapAt, regionAt } from '@cf/domain-strays';
+import { climateBandOf } from '@cf/domain-surveyphrases';
 import { systemFor } from '@cf/domain-worldgen';
 import {
   getCanonicalCF1AddressKey,
@@ -353,10 +353,12 @@ function worldSourceFacts(address: CanonicalCF1WorldAddress, rules: WorldOpportu
   const planetType = typeof planet.type === 'string' && planet.type.length > 0
     ? planet.type
     : 'rocky';
-  const band = climateBand(planet, system, planetEntry.orb);
+  // Earth by its whole address: the lifted modules know it by the number 133 alone, which a generated world can be given.
+  const earth = isCanonicalEarthWorldAddress(address);
+  const band = climateBandOf(planet, system, planetEntry.orb, earth);
   const random = mulberry32((address.planet.seed ^ 0x1234567) >>> 0);
-  const bio = biosphere(planet, system as { sol?: boolean }, band, random);
-  const biome = biomeFor(planet, band);
+  const bio = biosphereOf(planet, system as { sol?: boolean }, band, random, earth);
+  const biome = biomeOf(planet, band, earth);
   const biomeKey = isRecord(biome) && typeof biome.k === 'string' ? biome.k : null;
   return Object.freeze({
     planetSeed: address.planet.seed,

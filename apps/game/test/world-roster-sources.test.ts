@@ -344,12 +344,12 @@ describe('the world roster built from injected sources', () => {
     })).toEqual({
       ok: false,
       reason: 'source-error',
-      message: 'planet seed 133 requires biosphere key "earth"',
+      message: 'Earth requires biosphere key "earth"',
     });
     expect(canonicalWorldRosterForDiagnostics(barren, 0, sources)).toEqual({
       ok: false,
       reason: 'source-error',
-      message: 'biosphere key "earth" is only valid for planet seed 133',
+      message: 'biosphere key "earth" is only valid for Earth',
     });
 
     const inhabitedKeys = CANONICAL_BIOSPHERE_KEYS.filter((key) => key !== 'earth' && key !== 'none');

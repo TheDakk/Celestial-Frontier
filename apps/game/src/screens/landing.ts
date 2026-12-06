@@ -35,6 +35,7 @@
 import type { Catalogue } from '@cf/art-format';
 import { composeScene, type ComposedScene, type SceneKit, type SceneStage } from '@cf/art-scene';
 import { biomeForLanding, landingSceneRoute, type SceneRoute } from '@cf/domain-landing';
+import { isCanonicalEarthWorldAddress } from '@cf/domain-opportunity';
 import type { CanonicalCF1WorldAddress } from '@cf/scene';
 import type { SizeClass } from '../events';
 import { DESCENT_PROMPT_BUTTONS, type DescentPrompt } from '../landing';
@@ -124,7 +125,7 @@ export function landingScreen(ports: LandingPorts): LandingScreen {
       const address = ports.sol(seed);
       const world = address === null ? null : ports.world(address);
       if (address === null || world === null) throw new Error(`${id}: no such world`);
-      const region = regionKey ?? biomeForLanding(world.planet, world.band, 0)?.k ?? null;
+      const region = regionKey ?? biomeForLanding(world.planet, world.band, 0, isCanonicalEarthWorldAddress(address))?.k ?? null;
       const key = typeof region === 'string' ? region : null;
       const route = landingSceneRoute(world.planet.type, key);
       heldSeconds = 0;

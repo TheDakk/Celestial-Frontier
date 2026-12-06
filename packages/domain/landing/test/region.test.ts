@@ -57,10 +57,11 @@ describe('the mix of regions on a world', () => {
 });
 
 describe('the region of one landing', () => {
+  // The legacy game, whose landings these are, knew Earth by the number 133: so a recorded case of that number is Earth.
   it('every recorded landing rolls the recorded region', () => {
     expect(cases('roll').length).toBe(360);
     for (const c of cases('roll')) {
-      const got = Array.from({ length: 40 }, (_, salt) => biomeForLanding(planetOf(c.input), c.input.band, salt)?.k ?? null);
+      const got = Array.from({ length: 40 }, (_, salt) => biomeForLanding(planetOf(c.input), c.input.band, salt, c.input.seed === 133)?.k ?? null);
       expect(got, JSON.stringify(c.input)).toEqual(c.output);
     }
   });
@@ -68,13 +69,13 @@ describe('the region of one landing', () => {
   it('a salt that is negative, fractional or past 32 bits rolls the recorded region', () => {
     expect(cases('salt').length).toBe(3);
     for (const c of cases('salt')) {
-      const got = c.input.salts!.map((salt) => biomeForLanding(planetOf(c.input), c.input.band, salt)?.k ?? null);
+      const got = c.input.salts!.map((salt) => biomeForLanding(planetOf(c.input), c.input.band, salt, c.input.seed === 133)?.k ?? null);
       expect(got, JSON.stringify(c.input)).toEqual(c.output);
     }
   });
 
   it("Earth's 5,000 recorded landings are reproduced one for one", () => {
-    const got = Array.from({ length: 5000 }, (_, salt) => biomeForLanding(EARTH, 'temperate', salt)!.k);
+    const got = Array.from({ length: 5000 }, (_, salt) => biomeForLanding(EARTH, 'temperate', salt, true)!.k);
     expect(got).toEqual(one('earth').output);
   });
 
@@ -85,13 +86,13 @@ describe('the region of one landing', () => {
   });
 
   it('Earth rolls its own table whatever band it is given, and never the same region every time', () => {
-    const temperate = Array.from({ length: 40 }, (_, salt) => biomeForLanding(EARTH, 'temperate', salt)!.k);
-    expect(Array.from({ length: 40 }, (_, salt) => biomeForLanding(EARTH, 'frozen', salt)!.k)).toEqual(temperate);
+    const temperate = Array.from({ length: 40 }, (_, salt) => biomeForLanding(EARTH, 'temperate', salt, true)!.k);
+    expect(Array.from({ length: 40 }, (_, salt) => biomeForLanding(EARTH, 'frozen', salt, true)!.k)).toEqual(temperate);
     expect(new Set(temperate).size).toBeGreaterThan(3);
   });
 
   it('a world type with no regions lands nowhere', () => {
-    expect(biomeForLanding({ seed: 131, type: 'unknown' }, 'temperate', 0)).toBeNull();
+    expect(biomeForLanding({ seed: 131, type: 'unknown' }, 'temperate', 0, false)).toBeNull();
   });
 
   it('no recorded draw sits within one part in a million of a boundary', () => {
@@ -110,6 +111,6 @@ describe('the salt of a landing', () => {
     // LEGACY 12974 and 13507: the count starts at 0 with the page and is raised each time the landing view is
     // composed (a real landing 13476, or the survey card's view with no held picture 14253), before the roll.
     expect(landingSalt(0, 0, 1)).toBe(131);
-    expect(biomeForLanding(EARTH, 'temperate', landingSalt(0, 0, 1))!.k).toBe((one('earth').output as string[])[131]);
+    expect(biomeForLanding(EARTH, 'temperate', landingSalt(0, 0, 1), true)!.k).toBe((one('earth').output as string[])[131]);
   });
 });
