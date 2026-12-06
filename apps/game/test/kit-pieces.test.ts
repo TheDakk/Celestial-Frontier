@@ -42,6 +42,8 @@ describe('kitStyleText', () => {
       expect(Number.parseFloat(length) * ratio, `ratio ${ratio}`).toBeCloseTo(kitScale(ratio), 9);
     }
     expect(valueOf(kitStyleText(placeholderSheet(), 1, []), 'kit-px')).toBe('1px');
+    // And one device pixel is given beside it, for a finger's target to be rounded up to.
+    expect([1, 1.25, 2, 2.625].map((ratio) => Number.parseFloat(valueOf(kitStyleText(placeholderSheet(), ratio, []), 'kit-dpx')) * ratio)).toEqual([1, 1, 1, 1]);
   });
   it('gives a piece\'s inset, its least size and its own size, counted in art pixels', () => {
     const text = kitStyleText(sheetWith(BUTTON), 1, []);
@@ -153,14 +155,35 @@ describe('a skin', () => {
     box(canvas, 180, 22);
     expect(told).toEqual([[200, 22], [180, 22]]);
   });
-  it('a skin not on show has no box and is not painted; one taken off the page is let go of', () => {
+  it('a skin not on show has no box and is not painted', () => {
     const canvas = worn('button-rest');
     box(canvas, 0, 0);
     expect(paintsOf(canvas)).toBe(0);
-    expect(watching(canvas)).toHaveLength(1);
+  });
+  it('a part put on the page after it is made is painted when it arrives', () => {
+    useSheet(sheetWith(BUTTON));
+    const canvas = skin('button-rest');
+    // The browser tells of a new element once while it is still off the page: that must not lose it.
+    box(canvas, 0, 0);
+    document.body.append(canvas);
+    box(canvas, 20, 11);
+    expect([paintsOf(canvas), canvas.width, canvas.height]).toEqual([1, 20, 11]);
+  });
+  it('a part taken off the page and put back is painted on the box it comes back to, even one of the size it left with', () => {
+    useSheet(sheetWith(BUTTON));
+    const canvas = worn('button-rest');
+    box(canvas, 30, 11);
     canvas.remove();
     box(canvas, 0, 0);
-    expect(watching(canvas)).toHaveLength(0);
+    document.body.append(canvas);
+    box(canvas, 20, 11);
+    expect([paintsOf(canvas), canvas.width]).toEqual([2, 20]);
+    canvas.remove();
+    box(canvas, 0, 0);
+    document.body.append(canvas);
+    box(canvas, 20, 11);
+    expect([paintsOf(canvas), canvas.width]).toEqual([3, 20]);
+    expect(watching(canvas)).toHaveLength(1);
   });
 });
 
@@ -173,6 +196,20 @@ describe('installKit', () => {
     expect(styles).toHaveLength(1);
     expect(styles[0]!.textContent).toBe(kitStyleText(placeholderSheet(), 2.625, []));
     again();
+    stop();
+  });
+  it('a skin off the page when another sheet comes into use is not painted then, and is painted from that sheet when it comes back', () => {
+    const stop = installKit(document);
+    const canvas = worn('button-rest');
+    box(canvas, 20, 11);
+    canvas.remove();
+    box(canvas, 0, 0);
+    const sheet = sheetWith(BUTTON);
+    useSheet(sheet);
+    expect(paintsOf(canvas)).toBe(1);
+    document.body.append(canvas);
+    box(canvas, 20, 11);
+    expect(fillsOf(canvas).rows).toEqual(ruled(sheet, sheet.pieces.get('button-rest')!, 20, 11, 1));
     stop();
   });
   it('when another sheet comes into use the style is written again and every skin painted again', () => {
@@ -214,7 +251,9 @@ describe('installKit', () => {
     setRatio(2);
     for (const told of [...asked[0]!.listeners]) told();
     expect(document.head.querySelector('style[data-kit-pieces]')!.textContent).toBe(kitStyleText(sheet, 2, []));
-    expect(fillsOf(canvas).rows).toEqual(ruled(sheet, sheet.pieces.get('button-rest')!, 20, 11, 2));
+    // The same box is twice the device pixels at twice the ratio: the picture is 40 by 22 now, not the 20 by 11 it was.
+    expect([canvas.width, canvas.height]).toEqual([40, 22]);
+    expect(fillsOf(canvas).rows).toEqual(ruled(sheet, sheet.pieces.get('button-rest')!, 40, 22, 2));
     // It listens for the ratio it has now, and no longer for the one it had.
     expect([asked.map((one) => one.query), asked[0]!.listeners.size, asked[1]!.listeners.size]).toEqual([['(resolution: 1dppx)', '(resolution: 2dppx)'], 0, 1]);
     stop();

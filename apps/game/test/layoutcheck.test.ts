@@ -114,6 +114,8 @@ describe('the layout check', () => {
     expect(constant('KIT_CONTROLS')).toEqual([...KIT_CONTROLS]);
     expect(constant('KIT_PIECES')).toBe(PIECE_NAMES.length);
     // The ratios the kit is proved at: whole ones, and ones that are not, the two commonest of phones among them.
-    expect(constant('KIT_RATIOS')).toEqual([1, 1.5, 2, 2.625, 3, 3.5]);
+    expect(constant('KIT_RATIOS')).toEqual([1, 1.25, 1.33, 1.5, 2, 2.625, 3, 3.5]);
+    // Among them the ones where the kit's art pixel is smaller than a CSS pixel, and where it is most larger.
+    expect(constant('KIT_TIGHT_RATIOS')).toEqual([1.25, 1.33, 1.5, 2.625]);
   });
 });

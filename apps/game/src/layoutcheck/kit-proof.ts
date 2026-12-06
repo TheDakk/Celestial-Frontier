@@ -46,7 +46,8 @@ export function mountKitProof(host: HTMLElement, locale: LocaleId): void {
   const search = searchField(say(WORDS.searchName), say(WORDS.search));
   const volume = slider(say(WORDS.volumeName), 70);
   page.body.append(
-    line(`gap:${art(3)};margin-bottom:${art(6)}`, ...PIECE_NAMES.map((name) => el('span', {
+    // Stood on one line of tops: centred, pieces of unlike heights would start on half a device pixel.
+    line(`gap:${art(3)};margin-bottom:${art(6)};align-items:flex-start`, ...PIECE_NAMES.map((name) => el('span', {
       class: 'kit-proof-piece', style: `position:relative;display:block;width:calc(var(--kp-${name}-nw) + ${art(7)});height:calc(var(--kp-${name}-nh) + ${art(5)})`,
     }, skin(name)))),
     line(`justify-content:space-between;gap:${art(8)}`, nameplate(say(WORDS.cadet), 'rank'), search.el),

@@ -6,8 +6,8 @@
 // before a sheet opened and does not name beside it, words of the map wider than the view, and a scroll area with
 // content below its foot that does not show it. Every scroll area is checked as it opens and again scrolled to its middle and to
 // its foot. The proof of the interface kit is also held to the kit's own rules (each part shows the skin of its state,
-// each skin is painted on exactly the device pixels of its box), and then, at six pixel ratios (1, 1.5, 2, 2.625, 3 and
-// 3.5): a still of its bare pieces is compared pixel for pixel with what the fixed-corner rule paints, and the focus is
+// each skin is painted on exactly the device pixels of its box), and then, at eight pixel ratios (1, 1.25, 1.33, 1.5, 2, 2.625, 3
+// and 3.5): a still of its bare pieces is compared pixel for pixel with what the fixed-corner rule paints, and the focus is
 // walked through it by the Tab key to see that every kind of control shows the keyboard's hold.
 // Usage: node tools/layout-check.mjs [--selftest] [--plant <fault>]
 //   --selftest       only prove the check: each planted fault must be reported as itself and as nothing else
@@ -52,7 +52,11 @@ const KIT = FAULT_STATES['kit-unworn'];
  *  apps/game/src/layoutcheck): the fault each must catch, the pixel ratios, and the kinds of control the focus must reach. */
 const KIT_STILL_FAULTS = { 'kit-no-focus': 'shows nothing', 'kit-blend': 'of the still differ' };
 const KIT_FIXTURES = ['interface-kit', 'interface-kit-bare'];
-const KIT_RATIOS = [1, 1.5, 2, 2.625, 3, 3.5];
+const KIT_RATIOS = [1, 1.25, 1.33, 1.5, 2, 2.625, 3, 3.5];
+// The ratios at which the kit's art pixel is smallest and largest beside a CSS pixel, and the views, text size and
+// locale that leave it least room: there the layout rules are run on the kit's proofs again.
+const KIT_TIGHT_RATIOS = [1.25, 1.33, 1.5, 2.625];
+const KIT_TIGHT_VIEWS = [[340, 640], [360, 640], [768, 1024]];
 const KIT_CONTROLS = ['kit-button', 'kit-tab', 'kit-tile', 'kit-dock', 'kit-nameplate', 'kit-row', 'kit-switch', 'kit-slider-input', 'kit-search'];
 const KIT_PIECES = 24;
 const KIT_STILL_RATIO = 2.625;
@@ -201,7 +205,7 @@ async function openPage({ send, listeners } = main) {
     const found = JSON.parse(out.result.value);
     if (one.ratio !== undefined) {
       const real = (await page('Runtime.evaluate', { expression: 'devicePixelRatio', returnByValue: true })).result.value;
-      if (real !== one.ratio) throw new Error(`the browser runs at a pixel ratio of ${real}, not ${one.ratio}`);
+      if (Math.fround(real) !== Math.fround(one.ratio)) throw new Error(`the browser runs at a pixel ratio of ${real}, not ${one.ratio}`);
     }
     if (one.kit) found.problems.push(...await within(kitProofs(page, one.ratio ?? 1), 'proving the kit'));
     return { ...found, problems: [...found.problems, ...errors.map((detail) => ({ kind: 'page-error', ids: [], detail }))] };
@@ -327,6 +331,10 @@ try {
     // The kit's two proofs at each pixel ratio, each ratio in a browser of its own.
     for (const ratio of KIT_RATIOS) {
       const at = KIT_FIXTURES.map((fixture) => ({ ...caseOf(fixture, KIT.slice(1), 'touch', plant === null ? {} : { fault: plant }), ratio, kit: true }));
+      // The layout rules alone (no still, no walk) where the kit has least room.
+      if (KIT_TIGHT_RATIOS.includes(ratio)) for (const fixture of KIT_FIXTURES) for (const size of KIT_TIGHT_VIEWS) for (const [text, locale] of [['', 'en'], ['fs-xl', 'qps-ploc']]) {
+        at.push({ ...caseOf(fixture, size, 'touch', { text, locale, ...(plant === null ? {} : { fault: plant }) }), ratio });
+      }
       results.push(...await layOut(at, [await kitPage(ratio)]));
       cases.push(...at);
     }
@@ -337,7 +345,7 @@ try {
       console.error(`${nameOf(cases[i])}`);
       for (const problem of result.problems) console.error(`  ${lineOf(problem)}`);
     });
-    const summary = `${cases.length} cases: ${fixtures.length} screen states and ${HELD_SAVES.length} held-save notices at ${SIZES.length} sizes, the top bar's and the dock's states at ${NARROWEST[0]} px wide, and the interface kit's two proofs at ${KIT_RATIOS.length} pixel ratios`;
+    const summary = `${cases.length} cases: ${fixtures.length} screen states and ${HELD_SAVES.length} held-save notices at ${SIZES.length} sizes, the top bar's and the dock's states at ${NARROWEST[0]} px wide, and the interface kit's two proofs at ${KIT_RATIOS.length} pixel ratios (${KIT_TIGHT_RATIOS.length} of them at ${KIT_TIGHT_VIEWS.length} more views)`;
     if (problems > 0) {
       console.error(`layout check: ${problems} problems in ${results.filter((result) => result.problems.length > 0).length} of ${summary} (${elapsed()})`);
       exitCode = 1;

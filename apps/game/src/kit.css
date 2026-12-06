@@ -5,9 +5,10 @@
    contents are arranged and which of its skins shows in which state. Nothing here is worn by a screen until that
    screen is built from the kit's helpers (ui/kit.ts). */
 
-/* What wears a piece. --pad is its content inset, --min-w and --min-h its least size. */
+/* What wears a piece. --pad is its content inset, --min-w and --min-h its least size. --finger is the least size of
+   a control: the game's own, rounded up to a whole device pixel, so no ratio draws it a part of a pixel under. */
 .kit {
-  --pad: 0px; --min-w: 0px; --min-h: 0px;
+  --pad: 0px; --min-w: 0px; --min-h: 0px; --finger: round(up, var(--target-min, 44px), var(--kit-dpx, 1px));
   position: relative; box-sizing: border-box; margin: 0; padding: var(--pad); min-width: var(--min-w); min-height: var(--min-h);
   border: 0; border-radius: 0; background: none; font: inherit; text-align: inherit;
 }
@@ -25,9 +26,10 @@ button.kit, button.kit[aria-pressed] { color: inherit; }
 /* The game's outline shows the keyboard's hold on every control. A control with a skin for that hold gives the
    outline up only where the sheet really draws that piece (--kit-focus-outline is then none). */
 .kit:focus-visible:has(> .kit-skin[data-when="focus"]):not([data-kit-show="pressed"]) { outline-style: var(--kit-focus-outline, solid); }
+@media (forced-colors: active) { .kit:focus-visible { outline-style: solid; } }
 /* A control: at least as large as a finger needs, and never smaller than its piece. */
 .kit-press {
-  min-width: max(var(--target-min, 44px), var(--min-w)); min-height: max(var(--target-min, 44px), var(--min-h));
+  min-width: max(var(--finger), var(--min-w)); min-height: max(var(--finger), var(--min-h));
   display: inline-flex; align-items: center; justify-content: center; gap: calc(7 * var(--kit-px)); cursor: pointer;
 }
 .kit-press:disabled { opacity: 1; cursor: default; }
@@ -101,7 +103,8 @@ button.kit, button.kit[aria-pressed] { color: inherit; }
 .kit-row > .kit-row-words { flex: 1 1 auto; min-width: 0; justify-content: flex-start; }
 .kit-row > .kit-row-words.kit-label-device, .kit-search-box > .kit-label-device { text-align: start; }
 .kit-row > .kit-row-end { flex: none; display: inline-flex; align-items: center; gap: calc(12 * var(--kit-px)); max-width: 60%; }
-button.kit-row { width: 100%; cursor: pointer; }
+/* A row that is pressed is a control: never under the finger's size, however small the art pixel. */
+button.kit-row { width: 100%; min-height: max(var(--finger), var(--min-h)); cursor: pointer; }
 
 /* The switch: its word, then its track with the thumb at the active end. */
 .kit-switch { gap: calc(12 * var(--kit-px)); }
@@ -111,7 +114,7 @@ button.kit-row { width: 100%; cursor: pointer; }
    input's own thumb is as large as the drawn one, so a press lands where the eye expects. */
 .kit-slider {
   display: inline-flex; align-items: center; flex: 1 1 calc(120 * var(--kit-px)); max-width: calc(220 * var(--kit-px));
-  min-width: calc(88 * var(--kit-px)); min-height: max(var(--target-min, 44px), var(--kp-slider-thumb-h));
+  min-width: calc(88 * var(--kit-px)); min-height: max(var(--finger), var(--kp-slider-thumb-h));
 }
 .kit-slider-rail { display: block; flex: 1 1 auto; height: var(--kp-slider-thumb-h); }
 .kit-slider-rail > .kit-slider-thumb { inset: 0 auto auto 0; width: var(--kp-slider-thumb-w); height: var(--kp-slider-thumb-h); }
@@ -127,7 +130,7 @@ button.kit-row { width: 100%; cursor: pointer; }
 /* The search field: a mark, then a real input; its prompt is a label that stands in the field while it is empty. */
 .kit-search {
   --pad: var(--kp-search-field-pad); --min-w: var(--kp-search-field-w);
-  --min-h: max(var(--target-min, 44px), var(--kp-search-field-h));
+  --min-h: max(var(--finger), var(--kp-search-field-h));
   display: inline-flex; align-items: stretch; gap: calc(8 * var(--kit-px)); padding-top: 0; padding-bottom: 0; cursor: text;
 }
 .kit-search > .icon { align-self: center; }

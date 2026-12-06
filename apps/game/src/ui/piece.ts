@@ -3,7 +3,9 @@
    by the fixed-corner rule at a whole number of device pixels to the art pixel: corners once, each edge the length
    of its side, the middle filled. So no pixel of a piece is ever shared between two colours, at any pixel ratio,
    whole or not, and at any size the layout gives the part. One observer of sizes serves every skin of a page; a skin
-   is painted again only when its box, the sheet or the ratio changes. A piece the sheet lacks is its stand-in. */
+   is painted again only when its box, the sheet or the ratio changes. A skin is held only as long as the page or the
+   game holds its part: one off the page keeps no picture's size, so it is painted when it comes (back) onto it. A
+   piece the sheet lacks is its stand-in. */
 import {
   PIECE_NAMES, pieceOrStandIn, pieceRects, scrollMarkParts, sliderParts, type InterfaceSheet, type Piece, type PieceName, type Sides,
 } from '@cf/art-interface';
@@ -40,7 +42,7 @@ export function wornPiece(name: WornName, sheet: InterfaceSheet = currentSheet()
   return worn;
 }
 
-interface Page { observer: ResizeObserver | null; skins: Map<HTMLCanvasElement, { w: number; h: number; sized?: (w: number, h: number) => void }> }
+interface Page { observer: ResizeObserver | null; skins: WeakMap<HTMLCanvasElement, { w: number; h: number; sized?: (w: number, h: number) => void }> }
 type View = Window & typeof globalThis;
 const pages = new WeakMap<View, Page>();
 
@@ -72,15 +74,15 @@ function deviceBox(canvas: HTMLCanvasElement, told: ResizeObserverSize | undefin
 function pageOf(view: View): Page {
   let page = pages.get(view);
   if (page !== undefined) return page;
-  const skins: Page['skins'] = new Map();
+  const skins: Page['skins'] = new WeakMap();
   // Where the browser cannot tell of sizes (a test page without layout) nothing is painted, and nothing fails.
   const observer = view.ResizeObserver === undefined ? null : new view.ResizeObserver((entries) => {
     for (const entry of entries) {
       const canvas = entry.target as HTMLCanvasElement;
       const held = skins.get(canvas);
       if (held === undefined) continue;
-      // A skin taken off the page is let go of.
-      if (!canvas.isConnected) { observer?.unobserve(canvas); skins.delete(canvas); continue; }
+      // A skin off the page has no box: it is painted when it is on the page (again), whatever size it had.
+      if (!canvas.isConnected) { [held.w, held.h] = [0, 0]; continue; }
       const [w, h] = deviceBox(canvas, entry.devicePixelContentBoxSize?.[0], view.devicePixelRatio);
       if (w === held.w && h === held.h) continue;
       [held.w, held.h] = [w, h];
@@ -92,11 +94,18 @@ function pageOf(view: View): Page {
   return page;
 }
 
-/** Paints every skin of a page again at the size it has: for another sheet, or another pixel ratio. */
+/** Paints every skin on a page again, each on the device pixels its box has NOW: for another sheet, or another pixel
+ *  ratio, at which the same box is another count of device pixels. */
 function paintAll(view: View): void {
-  for (const [canvas, held] of pageOf(view).skins) {
-    if (!canvas.isConnected) { pageOf(view).observer?.unobserve(canvas); pageOf(view).skins.delete(canvas); continue; }
-    if (held.w > 0 && held.h > 0) paint(canvas, held.w, held.h, view.devicePixelRatio);
+  const { skins } = pageOf(view);
+  for (const canvas of view.document.querySelectorAll<HTMLCanvasElement>('canvas.kit-skin')) {
+    const held = skins.get(canvas);
+    if (held === undefined) continue;
+    const [w, h] = deviceBox(canvas, undefined, view.devicePixelRatio);
+    const moved = w !== held.w || h !== held.h;
+    [held.w, held.h] = [w, h];
+    if (w > 0 && h > 0) paint(canvas, w, h, view.devicePixelRatio);
+    if (moved) held.sized?.(w, h);
   }
 }
 
@@ -153,7 +162,8 @@ function outline(piece: Piece): string {
 
 /**
  * What the stylesheet needs of a sheet's pieces at a pixel ratio, as the text of one rule on the root. `--kit-px`:
- * one art pixel, as a length that is a whole number of device pixels. For each name of the shared list
+ * one art pixel, as a length that is a whole number of device pixels; `--kit-dpx`: one device pixel (a finger's
+ * target is rounded UP to it, so the browser never draws a control a part of a pixel under that size). For each name of the shared list
  * `--kp-<name>-pad` (its content inset), `-w` and `-h` (its least size) and `-nw` and `-nh` (its size as drawn); for
  * the slider's and the scroll mark's thumbs `--kp-<name>-thumb-w` and `-h`; for the window's frame its outline,
  * `--kp-viewing-window-frame-clip`. `--kit-focus-outline: none` only where the sheet itself draws the piece of a
@@ -161,7 +171,8 @@ function outline(piece: Piece): string {
  * added to `lacked`.
  */
 export function kitStyleText(sheet: InterfaceSheet, ratio: number, lacked: string[]): string {
-  const lines: string[] = [`--kit-px:${kitScale(ratio) / (Number.isFinite(ratio) && ratio > 0 ? ratio : 1)}px;`];
+  const whole = Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
+  const lines: string[] = [`--kit-px:${kitScale(ratio) / whole}px;`, `--kit-dpx:${1 / whole}px;`];
   const set = (name: string, value: string): void => { lines.push(`--kp-${name}:${value};`); };
   for (const name of PIECE_NAMES) {
     const piece = pieceOrStandIn(sheet, name, lacked);
