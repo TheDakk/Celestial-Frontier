@@ -82,7 +82,7 @@ function options(tokens: readonly string[], line: number, word: string, required
 interface OpenAlternate { line: number; x: number; w: number; h: number; data: number[] }
 interface OpenLayer { name: SceneLayerName; line: number; at: number; repeat: boolean; drift: number; ramps: string[]; alternates: SceneAlternate[] }
 interface OpenRoute {
-  route: SceneRoute; line: number; cuts: Record<SceneStage, readonly [number, number]>; horizon: number | null; water: SceneWater | null; waterLine: number;
+  route: SceneRoute; line: number; cuts: Record<SceneStage, readonly [number, number]>; horizon: number | null; water: SceneWater | null;
   slots: SceneSlot[]; slotLines: number[]; layers: Map<string, SceneLayer>; layerLines: Map<string, number>;
 }
 
@@ -151,15 +151,6 @@ export function readSceneKit(text: string): { kit: SceneKit; faults: readonly []
       if (ground && ground.drift !== 0) faults.push(`route ${r.route} line ${r.layerLines.get('ground')}: the ground layer drifts: plants and creatures stand on it at fixed places, so leave drift= out`);
       if (r.water) {
         const { y0, y1 } = r.water;
-        // Each row of the band shows a row above its first row: where a cut shows the band, it must show those rows too.
-        for (const stage of SCENE_STAGES) {
-          const top = r.cuts[stage][1];
-          const bottom = top + CUT_SIZE[stage][1] - 1;
-          const last = Math.min(y1, bottom);
-          if (last < y0 || y0 < top) continue;
-          const highest = y0 - 1 - (last - y0);
-          if (highest < top) faults.push(`route ${r.route} line ${r.waterLine}: the water band's row ${last} mirrors row ${highest}, which is above the ${stage} cut (rows ${top} to ${bottom}): move the band up, shorten it or move the cut`);
-        }
         r.slots.forEach((slot, i) => {
           const inBand = slot.ground >= y0 && slot.ground <= y1;
           if (slot.kind !== 'water' && slot.kind !== 'air' && inBand) faults.push(`line ${r.slotLines[i]}: ${slot.kind} slot ${slot.name} stands on row ${slot.ground}, inside the water band (rows ${y0} to ${y1}): only a water slot is in the water`);
@@ -269,7 +260,7 @@ export function readSceneKit(text: string): { kit: SceneKit; faults: readonly []
             if (horizon <= top || horizon >= top + CUT_SIZE[stage][1]) throw new Error(`line ${n}: horizon row ${horizon} is not inside the ${stage} cut (rows ${top + 1} to ${top + CUT_SIZE[stage][1] - 1}): both cuts show sky above it`);
           }
         }
-        route = { route: name, line: n, cuts, horizon, water: null, waterLine: 0, slots: [], slotLines: [], layers: new Map(), layerLines: new Map() };
+        route = { route: name, line: n, cuts, horizon, water: null, slots: [], slotLines: [], layers: new Map(), layerLines: new Map() };
         return;
       }
       case 'water': {
@@ -281,9 +272,7 @@ export function readSceneKit(text: string): { kit: SceneKit; faults: readonly []
         const ramp = knownRamp(checkName(args[2], n, 'ramp'), n);
         if (y1 < y0) throw new Error(`line ${n}: water band ${y0} to ${y1}: the first row is below the last`);
         if (y0 < 1 || y1 >= height()) throw new Error(`line ${n}: water band ${y0} to ${y1} is not on the canvas below its top row (rows 1 to ${height() - 1})`);
-        if (y1 - y0 + 1 > y0) throw new Error(`line ${n}: water band ${y0} to ${y1} is ${y1 - y0 + 1} rows tall and only ${y0} rows are above it: each row of a band mirrors a row above the band`);
         route.water = { y0, y1, ramp };
-        route.waterLine = n;
         return;
       }
       case 'slot': {

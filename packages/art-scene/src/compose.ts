@@ -1,17 +1,19 @@
 /*
  * Composes a landing's scene from a kit, as an ordered list of steps from far to near. A step is a plane the kit
- * draws (one alternate by the world's seed, with its growth where the world has plant life), the water band's
- * reflection, or a named point where the game draws what the kit does not: the sky's bodies, what stands in the
+ * draws (one alternate by the world's seed, with its growth where the world has plant life), the water band
+ * (`water.ts`), or a named point where the game draws what the kit does not: the sky's bodies, what stands in the
  * middle distance, swimmers, residents, a road, plants, the weather, flyers, a weather event, a titan, the air. `flattenScene` plays the
  * steps into one picture, for a still, a cache or a hash. Nothing is scaled. Whole-number arithmetic only.
  *
  * A scene's pixel values: 0 is nothing; 1 + 4 x ramp + shade is the kit's ramp of that number (its place in
- * `kit.ramps`) at that shade, 0 dark to 3 light; FLORA_BASE + FLORA_SPAN x n + v is pixel value v of the n-th
+ * `kit.ramps`) at that shade, 0 dark to 3 light; in a scene with a water band the next four values after the kit's
+ * are the band's mixed colours; FLORA_BASE + FLORA_SPAN x n + v is pixel value v of the n-th
  * picture stood in the scene, to be shown in that picture's own colours.
  */
 import type { Picture, PixelBuffer } from '@cf/art-compose';
 import { orderPlaces, pickLayer } from './pick';
 import { CUT_SIZE, SCENE_LIGHTS, SLOT_KINDS } from './types';
+import { paintWater, waterMixes, type WaterBand } from './water';
 import type { SceneKit, SceneLayer, SceneLight, SceneRoute, SceneSlot, SceneStage, SlotKind } from './types';
 
 /** The first pixel value of the first picture stood in a scene. */
@@ -29,7 +31,7 @@ export const MAX_STOOD = 1024;
  */
 export const INSERTION_POINTS = ['sky-bodies', 'midground', 'swimmers', 'residents', 'road', 'plants', 'weather', 'flyers', 'event', 'titan', 'air'] as const;
 export type InsertionPoint = (typeof INSERTION_POINTS)[number];
-/** The planes a kit draws, in the order they come. `ice` or `dry` comes in place of the reflection. */
+/** The planes a kit draws, in the order they come. `ice` or `dry` comes in place of the water band. */
 export type PlaneName = 'sky' | 'far' | 'middle' | 'near' | 'ice' | 'dry' | 'ground' | 'frame';
 
 export interface SceneRequest {
@@ -40,21 +42,21 @@ export interface SceneRequest {
   readonly light: SceneLight;
   /** Whether the world has plant life: the kit's growth layers are drawn only then, and without it a ramp with a `bare` line is shown as its bare ramp, but for the snow light. */
   readonly vegetation: boolean;
-  /** The world's water: a liquid band mirrors what is above it; a frozen one is the kit's `ice`, none its `dry` bed. */
+  /** The world's water: a liquid band is drawn as water (`water.ts`); a frozen one is the kit's `ice`, none its `dry` bed. */
   readonly water: 'liquid' | 'frozen' | 'none';
 }
 export interface ScenePicture extends Picture { readonly w: number; readonly h: number; readonly pixels: Uint16Array }
 export type SceneStep =
   | { readonly kind: 'plane'; readonly name: PlaneName; readonly buffer: ScenePicture }
-  /** The reflection: each row from `first` to `last` takes the row as far above `first` as it is below it, each pixel in its own shade of the ramp whose darkest value is `base`. Rows outside the picture are passed over. */
-  | { readonly kind: 'water'; readonly first: number; readonly last: number; readonly base: number }
+  /** The water band, rows `first` to `last`, painted by `paintWater` over what the steps before it drew. */
+  | ({ readonly kind: 'water' } & WaterBand)
   | { readonly kind: 'insert'; readonly name: InsertionPoint };
 export interface ComposedScene {
   readonly w: number;
   readonly h: number;
   /** Far to near. A plane's 0 is see-through. */
   readonly steps: readonly SceneStep[];
-  /** The colour (0xRRGGBB) of each kit pixel value in the light asked for, on a world with or without plant life as asked; index 0 is 0. The same table serves every plane. */
+  /** The colour (0xRRGGBB) of each kit pixel value in the light asked for, on a world with or without plant life as asked; index 0 is 0. The same table serves every plane. A scene with a water step has the band's four mixed colours after the kit's. */
   readonly colours: readonly number[];
   /** The places the cut shows, by kind, in the cut's own coordinates, in the order this world takes them. */
   readonly slots: Readonly<Record<SlotKind, readonly SceneSlot[]>>;
@@ -146,7 +148,9 @@ export function composeScene(kit: SceneKit, request: SceneRequest): ComposedScen
       const picked = pickLayer(stateLayer, request.worldSeed, request.regionKey);
       steps.push(plane(state, (pixels) => drawAlternate(pixels, cut, stateLayer, picked.alternate, picked.drift, rampNumber)));
     } else {
-      steps.push({ kind: 'water', first: route.water.y0 - cut.y, last: route.water.y1 - cut.y, base: 1 + 4 * (rampNumber.get(route.water.ramp) ?? 0) });
+      const ramp = 1 + 4 * (rampNumber.get(route.water.ramp) ?? 0);
+      steps.push({ kind: 'water', first: route.water.y0 - cut.y, last: route.water.y1 - cut.y, left: cut.x, base: ramp, mixes: colours.length, worldSeed: request.worldSeed, regionKey: request.regionKey });
+      colours.push(...waterMixes(colours.slice(ramp, ramp + 4)));
     }
   }
   steps.push(insert('swimmers'), base('ground'), insert('residents'), insert('road'), insert('plants'), insert('weather'), insert('flyers'), insert('event'), insert('titan'), base('frame'), insert('air'));
@@ -158,32 +162,37 @@ export function composeScene(kit: SceneKit, request: SceneRequest): ComposedScen
   return { w, h, steps, colours, slots, horizon, gaps };
 }
 
-/** The shade, 0 dark to 3 light, a pixel value is mirrored in: a kit value's own; a stood picture's value as a ramp of four. */
-const shadeOf = (value: number): number => ((value >= FLORA_BASE ? (value - FLORA_BASE) % FLORA_SPAN : value) - 1) & 3;
-
 /**
  * The scene as one picture: the steps played in order, far to near. At each insertion point `draw` is called with the
  * picture so far, to draw into it what the game stands there (see `standPicture`); with no `draw`, the kit alone.
- * What is drawn before the water step is mirrored in the band; what is drawn after it lies over the band.
+ * The water step paints its band over what was drawn before it, darker under a mass: a pixel last drawn by the
+ * middle plane or by anything after it (the sky, its bodies and the far plane are not masses). What is drawn after
+ * the water step lies over the band and has no reflection.
  */
 export function flattenScene(scene: ComposedScene, draw?: (point: InsertionPoint, picture: ScenePicture) => void): ScenePicture {
   const { w, h } = scene;
   const pixels = new Uint16Array(w * h);
   const picture: ScenePicture = { w, h, pixels };
+  // Until the water step is played, each pixel's mark says whether a mass drew it last.
+  let mass = scene.steps.some((step) => step.kind === 'water') ? new Uint8Array(w * h) : null;
+  let solid = 0;
   for (const step of scene.steps) {
-    if (step.kind === 'insert') draw?.(step.name, picture);
-    else if (step.kind === 'plane') {
+    if (step.kind === 'insert') {
+      if (draw === undefined) continue;
+      const before = mass === null ? null : pixels.slice();
+      draw(step.name, picture);
+      if (mass !== null && before !== null) for (let i = 0; i < pixels.length; i++) if (pixels[i] !== before[i]) mass[i] = solid;
+    } else if (step.kind === 'plane') {
+      if (step.name === 'middle') solid = 1;
       const from = step.buffer.pixels;
-      for (let i = 0; i < from.length; i++) if (from[i] !== 0) pixels[i] = from[i]!;
-    } else {
-      for (let y = Math.max(step.first, 0); y <= step.last && y < h; y++) {
-        const source = step.first - 1 - (y - step.first);
-        if (source < 0) continue;
-        for (let x = 0; x < w; x++) {
-          const above = pixels[source * w + x] ?? 0;
-          if (above !== 0) pixels[y * w + x] = step.base + shadeOf(above);
-        }
+      for (let i = 0; i < from.length; i++) {
+        if (from[i] === 0) continue;
+        pixels[i] = from[i]!;
+        if (mass !== null) mass[i] = solid;
       }
+    } else {
+      paintWater(pixels, mass ?? new Uint8Array(w * h), w, h, step);
+      mass = null;
     }
   }
   return picture;

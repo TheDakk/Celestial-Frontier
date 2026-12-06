@@ -17,12 +17,13 @@ export interface LayerPick {
   readonly drift: number;
 }
 
-const stream = (worldSeed: number, regionKey: string, name: string): (() => number) =>
+/** The stream of one name for one world and region: its draws are for `pick` only. */
+export const sceneStream = (worldSeed: number, regionKey: string, name: string): (() => number) =>
   artStream(`scene\u0000${String(worldSeed)}\u0000${regionKey}`, name, SCENE_RENDERER_VERSION);
 
 /** The alternate and the drift of one layer for one world and region. The alternate is the stream's first draw, the drift its second. */
 export function pickLayer(layer: SceneLayer, worldSeed: number, regionKey: string): LayerPick {
-  const draws = stream(worldSeed, regionKey, `layer:${layer.name}`);
+  const draws = sceneStream(worldSeed, regionKey, `layer:${layer.name}`);
   const alternate = pick(draws, layer.alternates.length);
   return { alternate, drift: layer.drift > 0 ? pick(draws, layer.drift + 1) : 0 };
 }
@@ -34,7 +35,7 @@ export function pickLayer(layer: SceneLayer, worldSeed: number, regionKey: strin
  */
 export function orderPlaces(places: readonly SceneSlot[], kind: SlotKind, worldSeed: number, regionKey: string): SceneSlot[] {
   const out = places.filter((slot) => slot.kind === kind);
-  const draws = stream(worldSeed, regionKey, `places:${kind}`);
+  const draws = sceneStream(worldSeed, regionKey, `places:${kind}`);
   for (let i = out.length - 1; i > 0; i--) {
     const j = pick(draws, i + 1);
     const held = out[i]!;

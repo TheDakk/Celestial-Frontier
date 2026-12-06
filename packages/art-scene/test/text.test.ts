@@ -215,10 +215,8 @@ describe('what the parser refuses', () => {
     ['an ambient line: lighting is not a kit\'s to say', (t: string) => planted('bare grass soil', 'ambient night 101830 18', t), "unknown directive 'ambient'"],
     ['a water band with an unknown ramp', (t: string) => planted('water 301 329 water', 'water 301 329 sea', t), 'unknown ramp sea'],
     ['a water band below the canvas', (t: string) => planted('water 301 329', 'water 301 400', t), 'water band 301 to 400 is not on the canvas below its top row (rows 1 to 399)'],
-    ['a water band taller than what is above it', (t: string) => planted('water 301 329', 'water 100 200', t), 'water band 100 to 200 is 101 rows tall and only 100 rows are above it: each row of a band mirrors a row above the band'],
     ['a water band with a value missing', (t: string) => planted('water 301 329 water', 'water 301 329', t), 'water needs <first row> <last row> <ramp>'],
     ['a second water band', (t: string) => planted('water 301 329 water', 'water 301 329 water\nwater 301 329 water', t), 'duplicate water: a route has one band'],
-    ['a water band that mirrors rows a cut does not show', () => tiny('water 140 260 a').replace('wide=0,0', 'wide=0,130'), 'the water band\'s row 260 mirrors row 19, which is above the wide cut (rows 130 to 399): move the band up, shorten it or move the cut'],
     ['a slot twice', (t: string) => planted('slot flora1 ', 'slot flora0 ', t), 'duplicate slot flora0'],
     ['a slot off the canvas', (t: string) => planted('slot flora0 flora 200 350', 'slot flora0 flora 640 350', t), 'slot flora0 at 640,350 is outside the canvas 640x400'],
     ['a slot with a value missing', (t: string) => planted('slot flora0 flora 200 350', 'slot flora0 flora 200', t), 'slot needs <name> <kind> <x> <ground>; it has 3 values'],
@@ -254,6 +252,12 @@ describe('what the parser refuses', () => {
     expect(() => parseSceneKit(change(TEXT))).toThrow(message);
   });
 
+  it('a water band may be taller than what is above it, and a cut may show it without the rows above: nothing of them is drawn in it', () => {
+    expect(faultsOf(planted('water 301 329', 'water 100 128').replace(/^slot .*\n/gm, '').replace('horizon=250', 'horizon=140'))).toEqual([]);
+    expect(faultsOf(tiny('water 100 300 a'))).toEqual([]);
+    expect(faultsOf(tiny('water 140 260 a').replace('wide=0,0', 'wide=0,130'))).toEqual([]);
+  });
+
   it('a faulty line is one fault: a ramp line that cannot be read is not also a missing light', () => {
     expect(faultsOf(planted('3c6eaa', 'zzzzzz'))).toHaveLength(1);
     expect(faultsOf(planted(' 96c8ff', ''))).toHaveLength(1);
@@ -265,10 +269,11 @@ describe('what the parser refuses', () => {
   });
 
   it('a kit with more ramps than a scene can hold is refused by name', () => {
-    expect(MAX_SCENE_RAMPS).toBe(8191);
+    // 1 + 4 x 8190 values of the kit's, then a water band's four mixed colours: the last is 0x7FFC, below the first stood picture's 0x8000.
+    expect(MAX_SCENE_RAMPS).toBe(8190);
     const ramps = (count: number): string => Array.from({ length: count }, (_, i) => SCENE_LIGHTS.map((light) => `ramp r${i} ${light} 000000 000000 000000 000000`).join('\n')).join('\n');
     const kit = (count: number): string => tiny().replace('route land', `${ramps(count)}\nroute land`);
-    expect(faultsOf(kit(8191))).toEqual(['the kit has 8192 ramps: a scene holds at most 8191']);
-    expect(faultsOf(kit(8190))).toEqual([]);
+    expect(faultsOf(kit(8190))).toEqual(['the kit has 8191 ramps: a scene holds at most 8190']);
+    expect(faultsOf(kit(8189))).toEqual([]);
   });
 });

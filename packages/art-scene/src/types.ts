@@ -20,7 +20,7 @@ export type BaseLayerName = (typeof SCENE_LAYERS)[number];
 export const COVERED_LAYERS = ['far', 'middle', 'near', 'frame'] as const;
 /** `<layer>-growth`: the plants of that layer, drawn over it on a world with plant life. */
 export const GROWTH_LAYERS = COVERED_LAYERS.map((name) => `${name}-growth` as const);
-/** Drawn in place of the water band's reflection: `ice` on a world whose water is frozen, `dry` on one that has none. */
+/** Drawn in place of the water band: `ice` on a world whose water is frozen, `dry` on one that has none. */
 export const WATER_STATE_LAYERS = ['ice', 'dry'] as const;
 /**
  * The air: bands of mist, shafts of light, drifting ash or embers, rising steam, an acid halo, a shimmer band. They
@@ -58,8 +58,8 @@ export const CUT_SIZE: Readonly<Record<SceneStage, readonly [number, number]>> =
 export const MIN_ALTERNATES = 3;
 /** A layer draws in at most this many ramps: pixel values 1-4 are its first, 5-8 its second, up to 25-28. */
 export const MAX_LAYER_RAMPS = 7;
-/** A composed scene's kit values end below the first plant's (0x8000): 1 + 4 x ramp + shade, so at most this many ramps. */
-export const MAX_SCENE_RAMPS = 8191;
+/** A composed scene's kit values end below the first plant's (0x8000): 1 + 4 x ramp + shade, then a water band's four mixed colours, so at most this many ramps. */
+export const MAX_SCENE_RAMPS = 8190;
 
 /** A ramp: four colours (0xRRGGBB), dark to light, for each light. */
 export interface SceneRamp { readonly name: string; readonly lights: Readonly<Record<SceneLight, readonly [number, number, number, number]>> }
@@ -82,7 +82,7 @@ export interface SceneLayer {
 }
 /** A place something stands: its column and the canvas row its feet rest on (for a swimmer or a flyer, its lowest row). */
 export interface SceneSlot { readonly name: string; readonly kind: SlotKind; readonly x: number; readonly ground: number }
-/** Rows `y0` to `y1` of the canvas show what is above row `y0`, upside down, in the four shades of `ramp`. */
+/** Rows `y0` to `y1` of the canvas are water in the colours of `ramp`: a calm body, darker under what stands over row `y0`. */
 export interface SceneWater { readonly y0: number; readonly y1: number; readonly ramp: string }
 export interface SceneRouteKit {
   readonly route: SceneRoute;

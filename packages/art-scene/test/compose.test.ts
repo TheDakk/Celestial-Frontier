@@ -3,7 +3,7 @@ import type { PixelBuffer } from '@cf/art-compose';
 import { testSceneKitText } from '@cf/art-testparts';
 import {
   CUT_SIZE, FLORA_BASE, FLORA_SPAN, INSERTION_POINTS, MAX_STOOD, SCENE_LAYERS, SCENE_LIGHTS, SCENE_ROUTES, SCENE_STAGES, SLOT_KINDS, composeScene, flattenScene, orderPlaces,
-  parseSceneKit, pickLayer, sceneColours, standPicture,
+  parseSceneKit, pickLayer, sceneColours, standPicture, waterMixes,
   type ComposedScene, type InsertionPoint, type SceneKit, type SceneLayer, type ScenePicture, type SceneRequest, type SceneRoute,
 } from '../src/index';
 import { worldSweepBudget } from '../../../tests/support/budget';
@@ -277,57 +277,182 @@ describe('the cut', () => {
 });
 
 describe('the water', () => {
-  it('the row below the water line equals the row above it, recoloured', () => {
-    const picture = still(KIT, { stage: 'tall' });
+  /** A small kit with a band 60 rows tall under row 199, and nothing over it but the sky unless a test says. */
+  const river = (lines: Parameters<typeof small>[0] = {}): SceneKit => small({ head: 'water 200 259 b', ...lines });
+  /** The values a band of ramp b is drawn in, in a scene of a small kit. */
+  const tones = (scene: ComposedScene, kit: SceneKit): Record<'s0' | 's1' | 's2' | 's3' | 'h01' | 'h12' | 'q01' | 'q23', number> => {
+    const [s0, mixes] = [valueOf('b', 0, kit), scene.colours.length - 4];
+    return { s0, s1: s0 + 1, s2: s0 + 2, s3: s0 + 3, h01: mixes, h12: mixes + 1, q01: mixes + 2, q23: mixes + 3 };
+  };
+  /** The columns of row `y` that hold `value`. */
+  const columns = (picture: ScenePicture, y: number, value: number): number[] => Array.from({ length: picture.w }, (_, x) => x).filter((x) => at(picture, x, y) === value);
+  const range = (from: number, to: number): number[] => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  /** `rows` rows of a full-width bar of ramp a's lightest shade, as a layer's three alternates. */
+  const bar = (rows: number): string => three(Array.from({ length: rows }, () => '4').join('\n'));
+  /** The places where two pictures of one size differ. */
+  const changes = (a: ScenePicture, b: ScenePicture): number[][] => where(a, () => true).filter(([x, y]) => at(a, x!, y!) !== at(b, x!, y!));
+
+  it('no row of the band is the row as far above it turned over: the band is water, not a second picture', () => {
     const water = KIT.ramps.findIndex((r) => r.name === 'water');
     // The land route's band is canvas rows 301 to 329; the tall cut starts at row 0.
-    for (let k = 0; k <= 28; k++) {
-      for (let x = 0; x < 292; x++) {
-        const above = at(picture, x, 300 - k);
-        const below = at(picture, x, 301 + k);
-        if (below !== 1 + 4 * water + ((above - 1) & 3)) throw new Error(`row ${301 + k} column ${x}: ${below} does not mirror ${above}`);
+    for (const [stage, first, w] of [['tall', 301, 292], ['wide', 171, 480]] as const) {
+      const picture = still(KIT, { stage, vegetation: true });
+      for (let k = 0; k <= 28; k++) {
+        const mirrored = Array.from({ length: w }, (_, x) => 1 + 4 * water + ((at(picture, x, first - 1 - k) - 1) & 3));
+        const row = Array.from({ length: w }, (_, x) => at(picture, x, first + k));
+        expect(row, `${stage} row ${first + k}`).not.toEqual(mirrored);
       }
     }
-    // What is mirrored has more than one shade: the band is a picture, not a flat fill.
-    expect(new Set(Array.from({ length: 292 }, (_, x) => at(picture, x, 301))).size).toBeGreaterThan(1);
-    expect((at(picture, 0, 330) - 1) >> 2).not.toBe(water);
-    // In the wide cut the band is the same rows, moved by the cut's corner.
+    expect((at(still(KIT, { stage: 'tall' }), 0, 330) - 1) >> 2).not.toBe(water);
+    // In the wide cut the band is the same rows, moved by the cut's corner; its four mixed colours follow the kit's.
     const scene = composeScene(KIT, ask({ stage: 'wide' }));
-    expect(scene.steps.find((s) => s.kind === 'water')).toEqual({ kind: 'water', first: 171, last: 199, base: 1 + 4 * water });
+    expect(scene.steps.find((s) => s.kind === 'water')).toEqual({ kind: 'water', first: 171, last: 199, left: 80, base: 1 + 4 * water, mixes: 1 + 4 * KIT.ramps.length, worldSeed: 133, regionKey: 'temperate' });
+    expect(scene.colours).toEqual([...sceneColours(KIT, 'day', false), ...waterMixes(KIT.ramps[water]!.lights.day)]);
+    expect(waterMixes([0x000000, 0x404040, 0x808080, 0xc0c0c1])).toEqual([0x202020, 0x606060, 0x303030, 0x909090]);
   });
 
   it('the band lies over the layers behind it and under the ground and the frame; a bank drawn inside it stays a bank', () => {
     const kit = small({ head: 'water 200 209 b', ground: `layer ground line=205 repeat=1 ramps=a\n${three('4')}`, frame: `layer frame line=207 repeat=1 ramps=a\n${three('4')}` });
-    const picture = still(kit);
-    // The sky fills the canvas with one of a's three darker shades: the band shows that shade of b, and only the band does.
-    const sky = at(picture, 3, 199);
-    expect((sky - 1) >> 2).toBe(0);
-    for (const y of [200, 204, 206, 209]) expect(at(picture, 3, y), `row ${y}`).toBe(valueOf('b', (sky - 1) & 3, kit));
-    expect(at(picture, 3, 210)).toBe(sky);
+    const scene = composeScene(kit, ask());
+    const picture = flattenScene(scene);
+    const own = new Set(Object.values(tones(scene, kit)));
+    for (const y of [200, 204, 206, 209]) for (let x = 0; x < picture.w; x++) if (!own.has(at(picture, x, y))) throw new Error(`row ${y} column ${x}: ${at(picture, x, y)} is not a water value`);
+    for (const y of [199, 210]) expect((at(picture, 3, y) - 1) >> 2, `row ${y}`).toBe(0); // the sky, above and below the band
     expect(at(picture, 3, 205)).toBe(valueOf('a', 3, kit)); // the ground's row
     expect(at(picture, 3, 207)).toBe(valueOf('a', 3, kit)); // the frame's row
   });
 
-  it('what the game draws behind the water is mirrored in it, and what it draws in front is not', () => {
-    const kit = small({ head: 'water 200 209 b' });
+  it('with nothing over it the band is a calm body: three flat tones, lighter far off, crossed by a few dashes', () => {
+    const kit = river();
     const scene = composeScene(kit, ask());
-    const drawnAt = (point: InsertionPoint): ScenePicture =>
-      flattenScene(scene, (name, target) => { if (name === point) standPicture(target, block(4, 3, 7), { x: 60, ground: 198 }, 2); });
-    // A block on rows 196 to 198, of value 7: a moon. Row 199 is sky, so the band's first row mirrors sky and its next three the moon.
-    const moon = drawnAt('sky-bodies');
-    const value = FLORA_BASE + 2 * FLORA_SPAN + 7;
-    expect([196, 197, 198].map((y) => at(moon, 60, y))).toEqual([value, value, value]);
-    expect([201, 202, 203].map((y) => at(moon, 60, y))).toEqual([0, 1, 2].map(() => valueOf('b', (7 - 1) & 3, kit)));
-    expect(at(moon, 60, 204)).toBe(at(moon, 0, 204));
-    // The same block drawn with the plants, after the water: not mirrored.
-    const plant = drawnAt('plants');
-    expect(at(plant, 60, 197)).toBe(value);
-    expect([201, 202, 203].map((y) => at(plant, 60, y))).toEqual([201, 202, 203].map((y) => at(plant, 0, y)));
+    const picture = flattenScene(scene);
+    const t = tones(scene, kit);
+    // The first row is one tone; the tone of most of a row steps darker at 18 and 32 parts in 64 of the band's 60 rows.
+    expect(columns(picture, 200, t.s2)).toHaveLength(picture.w);
+    const most = (d: number): number => [t.s1, t.h12, t.s2].reduce((best, v) => (columns(picture, 200 + d, v).length > columns(picture, 200 + d, best).length ? v : best));
+    expect([0, 10, 13, 19, 25, 27, 33, 45, 59].map(most)).toEqual([t.s2, t.s2, t.s2, t.h12, t.h12, t.h12, t.s1, t.s1, t.s1]);
+    // Nothing is over it, so nothing is as dark as a reflection but a dark ripple on the darkest tone.
+    for (let d = 0; d < 28; d++) expect(columns(picture, 200 + d, t.h01), `row ${d}`).toEqual([]);
+    expect(where(picture, (v) => v === t.s0)).toEqual([]);
+    // Ripples and glints are there, and they are few: in every row most of the water is its flat tone.
+    expect(where(picture, (v) => v === t.s3).length).toBeGreaterThan(0);
+    expect(where(picture, (v) => v === t.h01).length).toBeGreaterThan(0);
+    for (const d of [0, 5, 10, 13, 19, 25, 27, 33, 45, 59]) expect(columns(picture, 200 + d, most(d)).length, `row ${d}`).toBeGreaterThan((picture.w * 2) / 3);
   });
 
-  it('a route with no water band has no water in it', () => {
+  it('a reflection lies only under a mass: the middle plane, what stands in the middle distance and the near plane, never the sky, its bodies or the far plane', () => {
+    const kit = river();
+    const scene = composeScene(kit, ask());
+    const t = tones(scene, kit);
+    const plain = flattenScene(scene);
+    const drawnAt = (point: InsertionPoint): ScenePicture =>
+      flattenScene(scene, (name, target) => { if (name === point) standPicture(target, block(20, 45, 7), { x: 60, ground: 199 }, 2); });
+    // A block 20 wide and 45 tall on columns 51 to 70, standing on the band's edge. In the sky it is a moon: the band is as it was.
+    const moon = drawnAt('sky-bodies');
+    expect(columns(moon, 199, FLORA_BASE + 2 * FLORA_SPAN + 7)).toEqual(range(51, 70));
+    expect(changes(moon, plain).every(([, y]) => y! < 200)).toBe(true);
+    // In the middle distance it is a mass. The band's first row is dark under it, in whole blocks of four columns, and nowhere else.
+    const mass = drawnAt('midground');
+    expect(columns(mass, 200, t.q01)).toEqual(range(48, 71));
+    expect(columns(mass, 200, t.s2)).toEqual([...range(0, 47), ...range(72, mass.w - 1)]);
+    // Nothing of the block's own is in the band, and no column further than a block and a row's sway from it is touched.
+    expect(where(mass, (v) => v >= FLORA_BASE).every(([, y]) => y! < 200)).toBe(true);
+    const touched = changes(mass, plain).filter(([, y]) => y! >= 200);
+    expect(touched.length).toBeGreaterThan(100);
+    expect(touched.every(([x, y]) => x! >= 46 && x! <= 73 && y! < 222)).toBe(true);
+    // The planes: a bar 30 rows tall over the band drawn by the far plane is not reflected; drawn by the middle or the near plane it is.
+    const far = flattenScene(composeScene(river({ far: `layer far line=199 repeat=1 ramps=a\n${bar(30)}` }), ask()));
+    expect(columns(far, 199, valueOf('a', 3, kit))).toHaveLength(far.w);
+    expect(columns(far, 200, t.s2)).toHaveLength(far.w);
+    const near = flattenScene(composeScene(river({ near: `layer near line=199 repeat=1 ramps=a\n${bar(30)}` }), ask()));
+    expect(columns(near, 200, t.q01)).toHaveLength(near.w);
+  });
+
+  it('a reflection is as long as a third of the mass over it, less its tongued edge, and at most 22 rows', () => {
+    const kit = river();
+    const scene = composeScene(kit, ask());
+    const plain = flattenScene(scene);
+    /** The band rows of column 60 that a block `tall` rows tall over it changes. */
+    const reach = (tall: number): number[] => {
+      const picture = flattenScene(scene, (name, target) => { if (name === 'midground') standPicture(target, block(40, tall, 7), { x: 60, ground: 199 }, 0); });
+      return range(200, 259).filter((y) => at(picture, 60, y) !== at(plain, 60, y)).map((y) => y - 200);
+    };
+    // 18 rows of mass: 6 rows of reflection, and the tongue's six rows come off: nothing.
+    expect(reach(18)).toEqual([]);
+    // 30 rows: 10, of which 4 are whole and up to 6 a tongue. 60 rows: 20, of which 14 are whole.
+    const [short, long] = [reach(30), reach(60)];
+    expect(short.slice(0, 2)).toEqual([0, 1]);
+    expect(Math.max(...short)).toBeGreaterThanOrEqual(2);
+    expect(Math.max(...short)).toBeLessThan(10);
+    expect(Math.max(...long)).toBeGreaterThanOrEqual(12);
+    expect(Math.max(...long)).toBeLessThan(20);
+    // A wall of 199 rows is reflected as 66 rows are: 16 rows whole, and with its tongues no more than 22.
+    const wall = flattenScene(composeScene(river({ near: `layer near line=199 repeat=1 ramps=a\n${bar(199)}` }), ask()));
+    const deepest = Math.max(...changes(wall, plain).filter(([, y]) => y! >= 200).map(([, y]) => y! - 200));
+    expect(deepest).toBeGreaterThanOrEqual(15);
+    expect(deepest).toBeLessThan(22);
+  });
+
+  it('a mass one pixel wide is reflected as a block four columns wide: no tooth of a single pixel', () => {
+    const kit = river();
+    const scene = composeScene(kit, ask());
+    const t = tones(scene, kit);
+    // A comb: teeth one pixel wide and 60 tall, 9 columns apart.
+    const comb: PixelBuffer = { w: 96, h: 64, pixels: new Uint8Array(96 * 64) };
+    for (let y = 2; y < 62; y++) for (let x = 3; x < 96; x += 9) comb.pixels[y * 96 + x] = 7;
+    const picture = flattenScene(scene, (name, target) => { if (name === 'midground') standPicture(target, comb, { x: 120, ground: 199 }, 0); });
+    const teeth = columns(picture, 199, FLORA_BASE + 7);
+    expect(teeth).toHaveLength(11);
+    expect(teeth.every((x, i) => i === 0 || x - teeth[i - 1]! === 9)).toBe(true);
+    // The band's first row: each tooth's own block of four columns, whole, and nothing between.
+    expect(columns(picture, 200, t.q01)).toEqual(teeth.flatMap((x) => range(x - (x % 4), x - (x % 4) + 3)));
+    // Below it, where no ripple, glint or tone edge lies (a row of the two flat values alone), every run of either is at least two columns wide.
+    let judged = 0;
+    for (let y = 200; y < 214; y++) {
+      const row = range(0, picture.w - 1).map((x) => at(picture, x, y));
+      if (row.some((v) => v !== t.q01 && v !== t.s2)) continue;
+      judged++;
+      for (let x = 1; x < row.length - 1; x++) if (row[x - 1] !== row[x] && row[x + 1] !== row[x]) throw new Error(`row ${y} column ${x}: a tooth one pixel wide`);
+    }
+    expect(judged).toBeGreaterThan(1);
+  });
+
+  it('what is drawn after the band has no reflection: a swimmer, a resident, a plant', () => {
+    const kit = river({ near: `layer near line=199 repeat=1 ramps=a\n${bar(40)}` });
+    const scene = composeScene(kit, ask());
+    const plain = flattenScene(scene);
+    for (const point of ['swimmers', 'residents', 'plants'] as const) {
+      // A block 20 wide and 12 tall in the band, its lowest row on row 230; and one standing on the band's far edge.
+      for (const ground of [230, 199]) {
+        const picture = flattenScene(scene, (name, target) => { if (name === point) standPicture(target, block(20, 12, 7), { x: 60, ground }, 1); });
+        const own = where(picture, (v) => v >= FLORA_BASE);
+        expect(own).toHaveLength(20 * 12);
+        expect(changes(picture, plain), `${point} on row ${ground}`).toEqual(own);
+      }
+    }
+  });
+
+  it('the same world shows the same water every time, another world other ripples, and every light the same water in its own colours', () => {
+    const kit = river({ near: `layer near line=199 repeat=1 ramps=a\n${bar(40)}` });
+    const band = (over: Partial<SceneRequest>): string => flattenScene(composeScene(kit, ask(over))).pixels.slice(200 * 480, 260 * 480).join();
+    expect(band({})).toBe(band({}));
+    expect(band({ worldSeed: 134 })).not.toBe(band({}));
+    expect(band({ regionKey: 'marsh' })).not.toBe(band({}));
+    for (const light of SCENE_LIGHTS) expect(band({ light }), light).toBe(band({}));
+    // The kit of the tests, both cuts, drawn twice: the same bytes.
+    for (const stage of SCENE_STAGES) expect(still(KIT, { stage, vegetation: true }).pixels).toEqual(still(KIT, { stage, vegetation: true }).pixels);
+  });
+
+  it('a route with no water band has no water in it: its picture is its planes laid one over another and its colours the kit\'s alone', () => {
     const water = KIT.ramps.findIndex((r) => r.name === 'water');
     for (const route of ['reef', 'abyss', 'deck'] as const) {
+      for (const stage of SCENE_STAGES) {
+        const scene = composeScene(KIT, ask({ route, stage, vegetation: true }));
+        const laid = new Uint16Array(scene.w * scene.h);
+        for (const step of scene.steps) if (step.kind === 'plane') step.buffer.pixels.forEach((v, i) => { if (v !== 0) laid[i] = v; });
+        expect(flattenScene(scene).pixels, `${route} ${stage}`).toEqual(laid);
+        expect(scene.colours, `${route} ${stage}`).toEqual(sceneColours(KIT, 'day', true));
+      }
       expect(still(KIT, { route }).pixels.some((v) => (v - 1) >> 2 === water), route).toBe(false);
       expect(composeScene(KIT, ask({ route })).steps.some((s) => s.kind === 'water')).toBe(false);
     }
@@ -391,22 +516,24 @@ describe('what the world\'s own card decides', () => {
     const day = composeScene(KIT, ask({ light: 'day', vegetation: true }));
     const snow = composeScene(KIT, ask({ light: 'snow', vegetation: true }));
     expect(snow.steps).toEqual(day.steps);
-    expect(snow.colours).toEqual([0, ...KIT.ramps.flatMap((ramp) => ramp.lights.snow)]);
+    const river = KIT.ramps.find((ramp) => ramp.name === 'water')!;
+    expect(snow.colours).toEqual([0, ...KIT.ramps.flatMap((ramp) => ramp.lights.snow), ...waterMixes(river.lights.snow)]);
     expect(snow.colours).not.toEqual(day.colours);
     expect(snow.gaps).toEqual([]);
   });
 
-  it('frozen water is the kit\'s ice and no water its dry bed, in place of the reflection', () => {
+  it('frozen water is the kit\'s ice and no water its dry bed, in place of the water band', () => {
     const [water, ice, soil] = ['water', 'ice', 'soil'].map((name) => KIT.ramps.findIndex((r) => r.name === name));
     const band = (picture: ScenePicture): Set<number> => new Set(Array.from({ length: 29 * 480 }, (_, i) => (at(picture, i % 480, 171 + Math.floor(i / 480)) - 1) >> 2));
-    expect(band(still(KIT))).toEqual(new Set([water]));
+    // Liquid: the water ramp and the band's mixed colours, whose values follow the kit's last ramp.
+    expect(band(still(KIT))).toEqual(new Set([water, KIT.ramps.length]));
     expect(band(still(KIT, { water: 'frozen' }))).toEqual(new Set([ice]));
     expect(band(still(KIT, { water: 'none' }))).toEqual(new Set([soil]));
     const frozen = composeScene(KIT, ask({ water: 'frozen' }));
     expect(order(frozen).slice(5, 8)).toEqual(['near', 'ice', '(swimmers)']);
     expect(order(composeScene(KIT, ask({ water: 'none' }))).slice(5, 8)).toEqual(['near', 'dry', '(swimmers)']);
     expect(frozen.gaps).toEqual([]);
-    // The island route has a band and no ice: the band mirrors as liquid does, and the gap is counted.
+    // The island route has a band and no ice: the band is drawn as liquid is, and the gap is counted.
     const island = composeScene(KIT, ask({ route: 'island', water: 'frozen' }));
     expect(island.gaps).toEqual(['state:ice']);
     expect(flattenScene(island)).toEqual(still(KIT, { route: 'island' }));
@@ -469,8 +596,9 @@ describe('a picture stood in a scene', () => {
 describe('the light', () => {
   it('each of the five lights has the kit\'s colours for it, and the planes themselves are the same in every light', () => {
     const day = composeScene(KIT, ask({ light: 'day', vegetation: true }));
-    expect(day.colours).toEqual(sceneColours(KIT, 'day'));
-    expect(day.colours.length).toBe(1 + 4 * KIT.ramps.length);
+    // The kit's colours, then the four mixed colours of the land route's water band.
+    expect(day.colours.slice(0, 1 + 4 * KIT.ramps.length)).toEqual(sceneColours(KIT, 'day'));
+    expect(day.colours.length).toBe(1 + 4 * KIT.ramps.length + 4);
     expect(day.colours.slice(0, 5)).toEqual([0, 0x3c6eaa, 0x5a8cc8, 0x78aae6, 0x96c8ff]);
     expect(day.colours[valueOf('mark', 3)]).toBe(KIT.ramps.find((r) => r.name === 'mark')!.lights.day[3]);
     expect(SCENE_LIGHTS).toHaveLength(5);
