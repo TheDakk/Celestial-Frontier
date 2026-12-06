@@ -2,6 +2,7 @@
    address names, then measured. Address: ?fixture=<id>&save=ok|newer|unavailable&input=touch|mouse&text=|fs-lg|fs-xl
    &locale=en|qps-ploc&fault=<a planted fault>&kits=<address>,...&parts=<address>,... (the last two: scenery kits and
    parts packs fetched from this page's own server in place of the placeholder ones, for a still of real art)
+   &sheet=<address> (an interface sheet fetched the same way and used in place of the placeholder one)
    &motion=full (what moves is drawn moving, for a still of it; every check runs without it). Never part of the game's own page. */
 import { V5_SCHEMA_KEY, createMemoryBackend, importSaveV2, initializeFreshV5, type StorageBackend } from '@cf/persistence';
 import { createBus } from './bus';
@@ -11,7 +12,9 @@ import { browserClocks } from './platform/clock';
 import { devicePreferences } from './platform/preferences';
 import { UPDATE_WORDS, type UpdateControl } from './offline';
 import { REGISTRY } from './save';
-import { browserShellEnv, chromeArrangement, mapNames, startShell } from './screens';
+import { parseInterfaceSheet } from '@cf/art-interface';
+import { KIT_PROOF_FIXTURE, browserShellEnv, chromeArrangement, mapNames, mountKitProof, startShell } from './screens';
+import { localeFromSearch, useSheet } from './ui';
 import placeholderParts from '../../../packages/art-testparts/src/quadruped.txt?raw';
 import kitAbyss from '../../../packages/art-testparts/src/scene-test-abyss.txt?raw';
 import kitDeck from '../../../packages/art-testparts/src/scene-test-deck.txt?raw';
@@ -20,6 +23,7 @@ import kitLand from '../../../packages/art-testparts/src/scene-test-land.txt?raw
 import kitReef from '../../../packages/art-testparts/src/scene-test-reef.txt?raw';
 import './shell.css';
 import './landing.css';
+import './kit.css';
 
 declare global {
   interface Window {
@@ -95,6 +99,9 @@ async function show(): Promise<readonly string[]> {
     update: () => WIDEST_UPDATE,
   });
   await shell.ready;
+  // A sheet named by the address is the sheet in use from here on: what is drawn after this is drawn from it.
+  const [sheetText] = await textsOf('sheet', []);
+  if (sheetText !== undefined) useSheet(parseInterfaceSheet(sheetText));
   await frames(3);
   const docked = shell.registry.screens().filter((screen) => screen.dock !== undefined);
   const dockButton = (id: string): HTMLElement => host.querySelector<HTMLElement>(`.dock [data-screen="${id}"]`)!;
@@ -135,6 +142,8 @@ async function show(): Promise<readonly string[]> {
       const wrong = staged.arranged?.(host, ctx) ?? null;
       return wrong === null ? [] : [{ kind: 'arrangement', ids: [fixture], detail: wrong }];
     };
+  } else if (fixture === KIT_PROOF_FIXTURE) {
+    mountKitProof(host, localeFromSearch(location.search));
   } else if (fixture !== 'map' && fixture !== 'map-card') {
     throw new Error(`no such fixture: ${fixture}`);
   }
@@ -170,6 +179,7 @@ async function show(): Promise<readonly string[]> {
   if (staged !== undefined && !carded && !shown('.hud .nameplate, .hud .hud-chip')) throw new Error(`the state of ${fixture} is not drawn`);
   // A plate squeezed to nothing is no box at all: it must never pass for a plate cut with an ellipsis.
   if (staged !== undefined && !carded && (host.querySelector('.hud .nameplate')?.getBoundingClientRect().width ?? 0) <= 1) throw new Error(`the plate of ${fixture} is cut to nothing`);
+  if (fixture === KIT_PROOF_FIXTURE && !shown('.kit-proof .kit-button')) throw new Error('the proof of the interface kit is not drawn');
   if (!shown('canvas.map') || !shown('.map-captions canvas')) throw new Error('the map and its words are not drawn');
   if ((params.get('save') ?? 'ok') !== 'ok' && !shown('.notices .notice')) throw new Error('the held save shows no notice');
 
@@ -179,7 +189,7 @@ async function show(): Promise<readonly string[]> {
     plantFault(fault as Fault, host);
   }
   await frames(3);
-  return [...new Set([...MAP_FIXTURES, ...shell.registry.screens().flatMap((candidate) => candidate.fixtures.map((state) => state.id))])];
+  return [...new Set([...MAP_FIXTURES, KIT_PROOF_FIXTURE, ...shell.registry.screens().flatMap((candidate) => candidate.fixtures.map((state) => state.id))])];
 }
 
 /** What the state drawn says of its own arrangement, when its screen has authored one for each view. */

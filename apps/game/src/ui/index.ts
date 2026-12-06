@@ -1,10 +1,15 @@
 export { UI_TOKENS, applyTokens } from './tokens';
-export { TEXT_FONTS, TEXT_SIZE_PX, TEXT_TONES, applyDisplayScale, applyTextPrefs, displayScale, textFontOf, textSizeOf, textToneOf } from './text-prefs';
+export { TEXT_FONTS, TEXT_SIZE_PX, TEXT_TONES, applyDisplayScale, applyTextPrefs, displayScale, labelScale, textFontOf, textSizeOf, textToneOf } from './text-prefs';
 export type { TextFont, TextSize, TextTone } from './text-prefs';
-export { currentSheet, interfaceGaps, placeholderSheet, sheetColours, sheetState, useSheet } from './sheet-source';
+export { currentSheet, interfaceGaps, onSheetChange, placeholderSheet, sheetColours, sheetState, useSheet } from './sheet-source';
 export { DISPLAY_HEADINGS, displayText, drawLines } from './display-text';
 export { CAPTION_EDGE, edged } from './caption';
 export { icon } from './icon';
+export { LABEL_LEADING, LABEL_TRACKING, label } from './label';
+export type { LabelOptions, LabelSize, LabelTone } from './label';
+export { SCROLL_THUMB_PX, SLIDER_THUMB_PX, installPieces, pieceGaps, piecesStyleText, skin } from './piece';
+export type { PieceName } from './piece';
+export { encodePng, pngAddress } from './png';
 export type { IconName, IconUse } from './icon';
 export { hideVisually } from './hidden';
 export { compareNames } from './order';

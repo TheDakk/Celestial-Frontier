@@ -21,7 +21,7 @@ import {
 import { createWeatherClock, readSceneKits } from '../scenery';
 import { GESTURE_EVENTS, countsAsGesture, createShellSound, readAudioAccessibilityPrefs, writeAudioAccessibilityPrefs, type ShellSound } from '../sound';
 import {
-  DISPLAY_HEADINGS, TooltipOwner, applyDisplayScale, applyMotion, applyTextPrefs, applyTokens, createPanelManager,
+  DISPLAY_HEADINGS, TooltipOwner, applyDisplayScale, applyMotion, applyTextPrefs, applyTokens, createPanelManager, installPieces,
   createToast, displayText, interfaceGaps, localeFromSearch, motionReduced, sheetState, textSizeOf,
   type PanelManager, type Toast,
 } from '../ui';
@@ -158,6 +158,7 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
     applyMotion(root, motionReduced(live.motionMode, env.reducedMotion.matches()));
   };
   applyTokens(root);
+  installPieces(doc);
   bus.on('layout:size-class', (event) => { sizeClass = event.sizeClass; applyPresentation(); });
   bus.on('input:mode', (event) => { inputMode = event.mode; });
   mountViewport(root, bus, env.viewport);

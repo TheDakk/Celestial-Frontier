@@ -11,11 +11,15 @@ export function mountScrollCue(el: HTMLElement): () => void {
   const update = (): void => { el.toggleAttribute('data-more-below', el.scrollHeight - el.clientHeight - el.scrollTop > SLACK); };
   const observer = new view.MutationObserver(update);
   observer.observe(el, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['style', 'hidden', 'class'] });
+  // An area filled before it is on the page has no size until it is: where the browser can tell of that, it does.
+  const sized = view.ResizeObserver === undefined ? null : new view.ResizeObserver(update);
+  sized?.observe(el);
   el.addEventListener('scroll', update, { passive: true });
   view.addEventListener('resize', update);
   update();
   return () => {
     observer.disconnect();
+    sized?.disconnect();
     el.removeEventListener('scroll', update);
     view.removeEventListener('resize', update);
   };

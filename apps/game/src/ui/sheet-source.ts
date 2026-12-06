@@ -10,9 +10,18 @@ export function placeholderSheet(): InterfaceSheet {
   return placeholder;
 }
 
+const watchers = new Set<() => void>();
+
 /** Gives the sheet of the loaded `interface` pack, or null to go back to the placeholder. */
 export function useSheet(sheet: InterfaceSheet | null): void {
   pack = sheet;
+  for (const told of [...watchers]) told();
+}
+
+/** Calls `told` each time another sheet comes into use. Returns the call that stops it. */
+export function onSheetChange(told: () => void): () => void {
+  watchers.add(told);
+  return () => { watchers.delete(told); };
 }
 
 /** The sheet display text and icons are drawn from now: the `interface` pack when loaded, else the placeholder. */

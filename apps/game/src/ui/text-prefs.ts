@@ -41,9 +41,16 @@ export function displayScale(size: TextSize, sizeClass: SizeClass): 1 | 2 | 3 | 
   return DISPLAY_SCALES[sizeClass][size];
 }
 
-/** Sets --display-scale on the root: the screen pixels per art pixel display text is shown at. */
+/** Whole-number scale of a label of the interface kit: one multiple under the display scale, which is a title's. */
+export function labelScale(size: TextSize, sizeClass: SizeClass): 1 | 2 | 3 {
+  return (displayScale(size, sizeClass) - 1) as 1 | 2 | 3;
+}
+
+/** Sets --display-scale and --label-scale on the root: the screen pixels per art pixel display text and the kit's
+ *  labels are shown at. */
 export function applyDisplayScale(root: HTMLElement, size: TextSize, sizeClass: SizeClass): void {
   root.style.setProperty('--display-scale', String(displayScale(size, sizeClass)));
+  root.style.setProperty('--label-scale', String(labelScale(size, sizeClass)));
 }
 
 /**
