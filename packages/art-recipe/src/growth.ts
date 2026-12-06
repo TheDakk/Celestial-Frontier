@@ -22,6 +22,9 @@ import { pick } from './streams';
  *   drawn in the accent values 5 to 8, its anchor placed on each mark site the seed bears, over the foliage.
  * - Scaffold `growth/<form>/<tier>` with the plant poses (rest, disturb, harvest, grow), its origin where the
  *   support's anchor goes on the canvas.
+ * - A mark site is a point in the support frame's own coordinates and may lie outside the frame (above a trunk, where
+ *   the crown is): a coordinate may be negative. Marks follow the support: a pose that shows another support frame
+ *   moves them by that frame's own sites; a pose that moves only the foliage leaves them where they were.
  * - Alternates v0 and v1 (GROWTH_ALTERNATES): two arrangements of the same form. The layers of one alternate are
  *   drawn together, so the foliage is asked for at the alternate the support was found at.
  * - Tiers are the size tiers every part has; the size gene picks one, as for an animal.
@@ -31,6 +34,8 @@ import { pick } from './streams';
 
 /** The family every growth form's parts and scaffolds belong to. */
 export const GROWTH_FAMILY = 'growth';
+/** The template a growth form's recipe carries: the plant's poses (rest, disturb, harvest, grow) and its sway. */
+export const GROWTH_TEMPLATE = 'plant';
 /** The arrangements of one form a seed chooses between: v0 and v1. */
 export const GROWTH_ALTERNATES = 2;
 /** The most mark sites a support may carry (`mark0` to `mark7`): a pose entry's index goes no higher. */
@@ -147,8 +152,9 @@ export interface GrowthPlan { scaffoldId: string; parts: RecipePart[]; gaps: str
  * The alternate is one draw of the stream `growth-alternate`; a support the pack lacks at v1 is taken at v0 with a
  * `variant:` gap. The foliage is asked for at the alternate the support was found at; a missing one is a `missing:`
  * gap and is left out. Marks (growthMarkOf): for each mark site the support's `rest` frame carries, in order, one
- * draw of the stream `growth-mark-<site>`, drawn whether or not the body bears marks; a site that bears one gets the
- * mark's stamp at the back index of the site, hung from that site. A stamp the pack lacks is one `missing:` gap.
+ * draw of the stream `growth-mark-<site>`; a site that bears one gets the mark's stamp at the back index of the
+ * site, hung from that site. A stamp the pack lacks is one `missing:` gap. The sites are counted from `mark0` and stop
+ * at the first number the frame lacks: the pack checker refuses a support whose numbering has a break.
  */
 export function planGrowthParts(
   b: Body,
@@ -177,10 +183,11 @@ export function planGrowthParts(
   const stamp = mark === null ? null : partId(GROWTH_FAMILY, 'back', mark, b.tier, 0);
   const held = stamp !== null && catalogue.parts.has(stamp);
   if (stamp !== null && !held) gaps.push(`missing:${stamp}`);
+  if (stamp === null || !held) return { scaffoldId, parts, gaps };
   const sites = catalogue.parts.get(support(alternate))?.frames['rest']?.attach ?? {};
   for (let site = 0; site < GROWTH_MARK_SITES && Object.hasOwn(sites, `mark${site}`); site++) {
     const borne = pick(stream(`growth-mark-${site}`), SITE_ODDS) < SITE_BORNE;
-    if (borne && stamp !== null && held) parts.push({ slot: 'back', index: site, partId: stamp, source: 'own', at: { host: 'torso', point: `mark${site}` } });
+    if (borne) parts.push({ slot: 'back', index: site, partId: stamp, source: 'own', at: { host: 'torso', point: `mark${site}` } });
   }
   return { scaffoldId, parts, gaps };
 }

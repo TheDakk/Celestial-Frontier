@@ -1,6 +1,6 @@
 import { BONE_RAMP, IRIS_RAMP_COUNT, VARIANTS } from '@cf/art-format';
 import type { Catalogue, SizeTier, SlotName, ThemeName } from '@cf/art-format';
-import { planGrowthParts } from './growth';
+import { GROWTH_TEMPLATE, planGrowthParts } from './growth';
 import { eyesLaidOut, planBodyParts, planSpeciesParts, torsoKindOf } from './requests';
 import { resolveBody, seedShape } from './route';
 import { irisOf } from './states';
@@ -31,7 +31,7 @@ export interface Recipe {
   theme: ThemeName | null; // the creature's theme (routed builder, fauna); null otherwise
   rim: 0 | 50 | 75;       // percent of the theme colour the rim adds when shown (rimOf); 0 draws none
   skin: number | null;    // the skin gene 0-8 (SKIN_NAMES) the composer paints on every part in a mark slot; null paints none
-  template?: string;      // only on a named species' recipe: the template its species line names (the pose set it is held to)
+  template?: string;      // the pose set it is held to: a named species' recipe has the one its species line names, a growth form's `plant`; else absent
 }
 
 /**
@@ -106,6 +106,8 @@ function buildRecipeAt(
     opacity: b.opacity, airborne: b.airborne, theme: b.theme, rim: rimOf(b),
     // The skin gene, painted on every part in a mark slot; a radial has none, and outside fauna there is no skin gene.
     skin: b.kingdom === 'fauna' && b.family !== 'radial' ? b.skin : null,
+    // A growth form is held to the plant's poses and moves as a plant; a fallback has none and keeps no template.
+    ...(growth === null ? {} : { template: GROWTH_TEMPLATE }),
   });
 }
 

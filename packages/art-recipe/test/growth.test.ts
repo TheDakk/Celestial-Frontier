@@ -41,18 +41,60 @@ describe('the growth form of a growth kind', () => {
     expect(Object.keys(GROWTH_FORMS)).toHaveLength(19);
   });
 
-  it('pins the kinds the art trial drew: the gene values by the game\'s own names', () => {
-    const land = (name: string): string => GROWTH_FORM_BY_KIND.land[traits.FLORA_FORM.indexOf(name)]!;
-    expect(land('umbrella-canopy titans')).toBe('broad-tree');
-    expect(land('glass-needle thickets')).toBe('blade-thicket');
-    expect(land('reed thickets')).toBe('blade-thicket');
-    expect(land('spore-towers')).toBe('stalk-cap');
-    expect(land('bladder-leafed shrubs')).toBe('fan-cane');
-    expect(land('balloon-pods')).toBe('barrel-succulent');
-    expect(land('mirror-bark giants')).toBe('tiered-conifer');
-    expect(GROWTH_FORM_BY_KIND.fungi[traits.FUNGI_FORM.indexOf('shelf-fungus terraces')]).toBe('shelf-bracket');
-    expect(GROWTH_FORM_BY_KIND.microbe[traits.MICROBE_FORM.indexOf('magnetotactic swarms')]).toBe('cell-swarm');
-    expect(GROWTH_FORM_BY_KIND.aquatic[traits.AQ_FLORA_FORM.indexOf('kelp towers')]).toBe('kelp-column');
+  /** The form of every growth kind, by the game's own name for the kind: all 48. */
+  const FORM_OF_KIND: Readonly<Record<'land' | 'aquatic' | 'aerial' | 'fungi' | 'microbe', Readonly<Record<string, string>>>> = {
+    land: {
+      'fern-analogues': 'frond-rosette', 'fungal forests': 'stalk-cap', 'lichen mats': 'ground-mat', 'reed thickets': 'blade-thicket',
+      'bioluminescent groves': 'broad-tree', 'crystalline growths': 'crystal-cluster', 'moss carpets': 'ground-mat', 'canopy vines': 'hanging-vine',
+      'bladder-leafed shrubs': 'fan-cane', 'spore-towers': 'stalk-cap', 'sail-leafed trees': 'broad-tree', 'mirror-bark giants': 'tiered-conifer',
+      'tube-stalk gardens': 'blade-thicket', 'balloon-pods': 'barrel-succulent', 'razor-grass plains': 'blade-thicket', 'cushion-scrub': 'ground-mat',
+      'umbrella-canopy titans': 'broad-tree', 'glass-needle thickets': 'blade-thicket',
+    },
+    aquatic: {
+      'kelp towers': 'kelp-column', 'seagrass meadows': 'sea-meadow', 'reef-builder colonies': 'reef-mound', 'sargassum rafts': 'float-raft',
+      'bioluminescent bloom fields': 'cell-swarm', 'tube-garden banks': 'kelp-column',
+    },
+    aerial: { 'aeroplankton veils': 'drift-veil', 'drift-spore banners': 'drift-veil', 'cloud-garden colonies': 'float-raft' },
+    fungi: {
+      'mushroom forests': 'stalk-cap', 'shelf-fungus terraces': 'shelf-bracket', 'puffball fields': 'puff-globe', 'lantern-cap groves': 'stalk-cap',
+      'mycelial webs': 'thread-web', 'spore-tower colonies': 'stalk-cap', 'creeping mats': 'ground-mat', 'crystal-fungus clusters': 'crystal-cluster',
+      'mold plains': 'ground-mat',
+    },
+    microbe: {
+      'photosynthetic mats': 'ground-mat', 'chemosynthetic films': 'ground-mat', 'iron-oxidizing slime': 'ground-mat', 'sulfur-eating colonies': 'cell-swarm',
+      'radiation-resistant crusts': 'ground-mat', 'bioluminescent plankton': 'cell-swarm', 'methane-eating mats': 'ground-mat', 'acid-pool biofilms': 'ground-mat',
+      'magnetotactic swarms': 'cell-swarm', 'silica-shelled diatom blooms': 'cell-swarm', 'purple sulfur films': 'ground-mat', 'snow-algae crusts': 'ground-mat',
+    },
+  };
+  const GAME_NAMES = { land: traits.FLORA_FORM, aquatic: traits.AQ_FLORA_FORM, aerial: traits.AIR_FLORA_FORM, fungi: traits.FUNGI_FORM, microbe: traits.MICROBE_FORM } as const;
+  type Tables = typeof GROWTH_FORM_BY_KIND;
+  /** Every kind the game names whose form in `tables` is not the pinned one, as `<table> <kind>: <form>`. */
+  const unpinned = (tables: Tables): string[] => (Object.keys(GAME_NAMES) as (keyof Tables)[]).flatMap((table) =>
+    GAME_NAMES[table].flatMap((kind, gene) => (tables[table][gene] === FORM_OF_KIND[table][kind] ? [] : [`${table} ${kind}: ${String(tables[table][gene])}`])));
+
+  it('pins the form of every one of the 48 growth kinds, by the game\'s own name for each', () => {
+    expect(Object.values(FORM_OF_KIND).reduce((n, kinds) => n + Object.keys(kinds).length, 0)).toBe(48);
+    expect(unpinned(GROWTH_FORM_BY_KIND)).toEqual([]);
+  });
+
+  it('the art trial\'s twelve kinds keep the trial\'s form, but for mirror-bark giants: the trial drew it as a broad tree, the rule as the conifer (a named departure, so that the conifer is drawn by some kind)', () => {
+    const TRIAL: Readonly<Record<string, string>> = {
+      'umbrella-canopy titans': 'broad-tree', 'glass-needle thickets': 'blade-thicket', 'reed thickets': 'blade-thicket', 'spore-towers': 'stalk-cap',
+      'bioluminescent groves': 'broad-tree', 'sail-leafed trees': 'broad-tree', 'mirror-bark giants': 'broad-tree', 'fungal forests': 'stalk-cap',
+      'tube-stalk gardens': 'blade-thicket', 'razor-grass plains': 'blade-thicket', 'bladder-leafed shrubs': 'fan-cane', 'balloon-pods': 'barrel-succulent',
+    };
+    const differ = Object.keys(TRIAL).filter((kind) => GROWTH_FORM_BY_KIND.land[traits.FLORA_FORM.indexOf(kind)] !== TRIAL[kind]);
+    expect(differ).toEqual(['mirror-bark giants']);
+    expect(GROWTH_FORM_BY_KIND.land[traits.FLORA_FORM.indexOf('mirror-bark giants')]).toBe('tiered-conifer');
+  });
+
+  it('planted fault: two kinds given each other\'s form, and one microbe film drawn as a swarm, are each named by the pin', () => {
+    const swap = <T,>(list: readonly T[], i: number, j: number): T[] => list.map((v, k) => (k === i ? list[j]! : k === j ? list[i]! : v));
+    const fern = traits.FLORA_FORM.indexOf('fern-analogues');
+    const lichen = traits.FLORA_FORM.indexOf('lichen mats');
+    expect(unpinned({ ...GROWTH_FORM_BY_KIND, land: swap(GROWTH_FORM_BY_KIND.land, fern, lichen) })).toEqual(['land fern-analogues: ground-mat', 'land lichen mats: frond-rosette']);
+    const films = traits.MICROBE_FORM.indexOf('purple sulfur films');
+    expect(unpinned({ ...GROWTH_FORM_BY_KIND, microbe: GROWTH_FORM_BY_KIND.microbe.map((f, k) => (k === films ? 'cell-swarm' : f)) })).toEqual(['microbe purple sulfur films: cell-swarm']);
   });
 
   it('reads the sea table for a sea plant, the air table for an air plant, the kingdom\'s own for a fungus and a microbe; none for an animal', () => {
@@ -120,11 +162,12 @@ describe('a recipe drawn from a growth form', () => {
     }
   });
 
-  it('keeps every other field of the recipe as it was: colours, tier, the neutral fields', () => {
+  it('takes the plant template, and keeps every other field of the recipe as it was: colours, tier, the neutral fields', () => {
     for (const kingdom of ['flora', 'fungi', 'microbe']) {
       for (let seed = 1; seed <= 40; seed++) {
         const genome = makeGenome(seed, kingdom, 1);
-        const { scaffoldId: _a, parts: _b, gaps: _c, ...after } = buildRecipe(genome, [], growth);
+        const { scaffoldId: _a, parts: _b, gaps: _c, template, ...after } = buildRecipe(genome, [], growth);
+        expect(template, `${kingdom} ${seed}`).toBe('plant');
         const { scaffoldId: _d, parts: _e, gaps: _f, ...before } = buildRecipe(genome, [], plain);
         expect(after, `${kingdom} ${seed}`).toEqual(before);
       }
@@ -138,6 +181,7 @@ describe('a recipe drawn from a growth form', () => {
     // No support at v0, or no scaffold: either way the form is not held.
     const noSupport = without(growth, (id) => id === 'growth/torso/broad-tree/medium/v0');
     const noScaffold = without(growth, (id) => id === 'growth/broad-tree/medium');
+    expect(Object.hasOwn(before, 'template')).toBe(false);
     expect(buildRecipe(genome, [], noSupport)).toEqual(before);
     expect(buildRecipe(genome, [], noScaffold)).toEqual(before);
     expect(planGrowthParts(bodyOf(genome), genome, () => () => 0, noSupport)).toBeNull();
@@ -160,6 +204,22 @@ describe('a recipe drawn from a growth form', () => {
     const noStamp = buildRecipe(genome, [], without(growth, (id) => id === 'growth/back/flower/medium/v0'));
     expect(noStamp.parts.map((p) => p.slot)).toEqual(['torso', 'bodyFeature']);
     expect(noStamp.gaps).toEqual(['missing:growth/back/flower/medium/v0']);
+  });
+
+  it('a support whose site numbering has a break bears marks only up to the break (the pack checker refuses such a support)', () => {
+    const id = 'growth/torso/broad-tree/medium/v0';
+    const part = growth.parts.get(id)!;
+    const rest = part.frames['rest']!;
+    const { mark1: _gone, ...attach } = rest.attach;
+    const broken: Catalogue = { ...growth, parts: new Map([...growth.parts, [id, { ...part, frames: { ...part.frames, rest: { ...rest, attach } } }]]) };
+    let met = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const r = buildRecipe(flora({ seed, detail: 5 }), [], broken);
+      if (r.parts[0]!.partId !== id) continue;
+      met++;
+      expect(r.parts.slice(2).every((p) => p.index === 0), `seed ${seed}`).toBe(true);
+    }
+    expect(met).toBeGreaterThan(0);
   });
 
   it('a plant that bears no marks asks for no stamp, and its other choices are the same', () => {

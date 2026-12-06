@@ -7,11 +7,16 @@
 //   The rule: over the same 5,000 plain consecutive seeds of each kingdom, with the placeholder forms loaded, none is
 //   drawn as a fallback or with any other gap, every form and alternate is reached, and a seed draws the same bytes twice.
 // Each check is proved both ways: a fault is planted and the check must catch it.
+// What the hash run is and is not: with the placeholder parts about two animals in three are drawn as their family's
+// fallback (the parts are medium only), so their picture hash is a fallback's; the recipe is hashed whole for every
+// one of them. It covers plain seeds; animals the game marks (sea, air, extremophile, guardian scale) are compared
+// directly, with and without the growth forms, further down.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseCatalogueText, type Catalogue, type Part } from '@cf/art-format';
 import { buildRecipe, GROWTH_ALTERNATES, GROWTH_FORMS, GROWTH_MARKS, RENDERER_VERSION, type Recipe } from '@cf/art-recipe';
+import { buildTimeline, restingAction, TEMPLATES, type TemplateName } from '@cf/motion';
 import { compose } from '@cf/art-compose';
 import { testCatalogue, testGrowthCatalogue, testGrowthPackText, testPartsText } from '@cf/art-testparts';
 import { makeGenome } from '@cf/domain-genome';
@@ -21,7 +26,7 @@ import { poseSweepBudget } from './support/budget';
 poseSweepBudget();
 
 interface Run { kingdom: string; seeds: number; poses: string[]; blocks: string[] }
-interface Fixture { rendererVersion: number; catalogue: string; recordedAt: string; block: number; runs: Run[] }
+interface Fixture { rendererVersion: number; catalogue: string; block: number; runs: Run[] }
 type Genome = Record<string, unknown>;
 type Build = (genome: Genome, catalogue: Catalogue, seed: number) => Recipe;
 
@@ -77,6 +82,21 @@ describe('before and after growth forms', () => {
     expect(differing(blocksOf(runOf('fauna'), growth), runOf('fauna').blocks)).toEqual([]);
   });
 
+  it('nor does an animal the game marks, which plain seeds never are: sea, air, extremophile and guardian scale, 300 seeds each', () => {
+    let compared = 0;
+    for (const marker of [{ aq: 1 }, { af: 1 }, { x: 1 }, { apex: 12 }]) {
+      for (let seed = 1; seed <= 300; seed++) {
+        const genome = { ...makeGenome(seed, 'fauna', 1), ...marker };
+        const [without, withForms] = [buildRecipe(genome, [], plain), buildRecipe(genome, [], growth)];
+        if (JSON.stringify(without) !== JSON.stringify(withForms)) expect.fail(`fauna ${seed} ${JSON.stringify(marker)}: two recipes`);
+        if (compose(without, 'rest', plain).hash !== compose(withForms, 'rest', growth).hash) expect.fail(`fauna ${seed} ${JSON.stringify(marker)}: two pictures`);
+        if (withForms.template !== undefined) expect.fail(`fauna ${seed}: an animal took a template`);
+        compared++;
+      }
+    }
+    expect(compared).toBe(1200);
+  });
+
   it.each(['flora', 'fungi', 'microbe'])('a %s whose growth form is not loaded is drawn exactly as before, fallback gap and all', (kingdom) => {
     expect(differing(blocksOf(runOf(kingdom), plain), runOf(kingdom).blocks)).toEqual([]);
     // What "as before" is: the kingdom's fallback, noted as it always was.
@@ -120,27 +140,51 @@ const SEEDS = 5000;
 /** The sea and air plants the game makes by marking a plant genome (`aq`, `af`): plain seeds never carry the marker. */
 const MARKED: readonly (readonly [string, Genome])[] = [['sea flora', { aq: 1 }], ['air flora', { af: 1 }]];
 
-interface Survey { drawn: number; gaps: Map<string, number>; reached: Set<string>; marks: Set<string>; empty: number }
+interface Survey {
+  drawn: number; gaps: Map<string, number>; reached: Set<string>; marks: Set<string>; empty: number;
+  /** Pictures in which a planned layer does not show: no foliage pixel, or fewer mark pixels than the stamps borne draw. */
+  unseen: string[];
+  /** Parts asked for at a tier that is not the recipe's. */
+  wrongTier: string[];
+}
 
-/** Draws seeds 1 to `seeds` of each given kind in every plant pose, and says what was met. */
-function survey(kinds: readonly (readonly [string, string, Genome])[], seeds: number, catalogue: Catalogue): Survey {
-  const s: Survey = { drawn: 0, gaps: new Map(), reached: new Set(), marks: new Set(), empty: 0 };
-  for (const [, kingdom, extra] of kinds) {
+const drawnPixels = (catalogue: Catalogue, id: string): number => catalogue.parts.get(id)?.frames['rest']?.pixels.reduce((n, v) => n + (v === 0 ? 0 : 1), 0) ?? 0;
+
+/**
+ * Draws seeds 1 to `seeds` of each given kind in every plant pose, and says what was met. A layer that is planned must
+ * show: the composer notes no gap for a part that lands off the canvas, so the picture itself is read. Foliage is drawn
+ * in the primary values 1 to 4 and nothing else is, so a recipe with foliage shows some; a stamp is drawn in the accent
+ * values 5 to 8 and nothing else is, so a recipe with n stamps shows n times the stamp's pixels. `alter` plants a fault
+ * in each recipe.
+ */
+function survey(kinds: readonly (readonly [string, string, Genome])[], seeds: number, catalogue: Catalogue, alter: (recipe: Recipe) => Recipe = (r) => r): Survey {
+  const s: Survey = { drawn: 0, gaps: new Map(), reached: new Set(), marks: new Set(), empty: 0, unseen: [], wrongTier: [] };
+  for (const [label, kingdom, extra] of kinds) {
     for (let seed = 1; seed <= seeds; seed++) {
-      const recipe = buildRecipe({ ...makeGenome(seed, kingdom, 1), ...extra }, [], catalogue);
+      const recipe = alter(buildRecipe({ ...makeGenome(seed, kingdom, 1), ...extra }, [], catalogue));
+      const foliage = recipe.parts.some((p) => p.slot === 'bodyFeature');
+      const stamps = recipe.parts.filter((p) => p.slot === 'back');
+      const markPixels = stamps.reduce((n, p) => n + drawnPixels(catalogue, p.partId), 0);
       for (const pose of PLANT_POSES) {
         const out = compose(recipe, pose, catalogue);
         s.drawn++;
         for (const gap of out.gaps) s.gaps.set(gap, (s.gaps.get(gap) ?? 0) + 1);
         if (!out.buffer.pixels.includes(16)) s.empty++;
+        let primary = 0;
+        let accent = 0;
+        for (const v of out.buffer.pixels) { if (v >= 1 && v <= 4) primary++; else if (v >= 5 && v <= 8) accent++; }
+        if (foliage && primary === 0) s.unseen.push(`${label} ${seed} ${pose}: no foliage pixel`);
+        if (accent !== markPixels) s.unseen.push(`${label} ${seed} ${pose}: ${accent} mark pixels of ${markPixels}`);
       }
+      for (const p of recipe.parts) if (p.partId.split('/')[3] !== recipe.tier) s.wrongTier.push(`${label} ${seed}: ${p.partId} on a ${recipe.tier} creature`);
       const support = recipe.parts.find((p) => p.slot === 'torso');
       if (support !== undefined) {
-        const [, , formName, , variant] = support.partId.split('/');
+        // The tier is the one the part was asked for at, read from its id, not the recipe's word for it.
+        const [, , formName, tier, variant] = support.partId.split('/');
         s.reached.add(`${formName}/${variant}`);
-        s.reached.add(`${formName}/${variant}/${recipe.tier}`);
+        s.reached.add(`${formName}/${variant}/${tier}`);
       }
-      for (const p of recipe.parts) if (p.slot === 'back') s.marks.add(p.partId.split('/')[2]!);
+      for (const p of stamps) s.marks.add(p.partId.split('/')[2]!);
     }
   }
   return s;
@@ -160,6 +204,31 @@ describe('plants, fungi and microbes by rule', () => {
     expect(plainRun.drawn).toBe(KINGDOMS.length * SEEDS * PLANT_POSES.length);
     expect([...plainRun.gaps]).toEqual([]);
     expect(plainRun.empty).toBe(0);
+  });
+
+  it('and every layer planned is seen: foliage shows, every stamp borne shows whole, every part is of the creature\'s tier', () => {
+    expect(plainRun.unseen).toEqual([]);
+    expect(markedRun.unseen).toEqual([]);
+    expect(plainRun.wrongTier).toEqual([]);
+    expect(markedRun.wrongTier).toEqual([]);
+  });
+
+  it('a generated plant is held to the plant\'s poses and sways: its template is the plant one, and its scaffold holds every pose its actions show', () => {
+    for (const kingdom of KINGDOMS) {
+      for (let seed = 1; seed <= 200; seed++) {
+        const recipe = buildRecipe(makeGenome(seed, kingdom, 1), [], growth);
+        expect(recipe.template, `${kingdom} ${seed}`).toBe('plant');
+        const template = recipe.template as TemplateName;
+        expect(restingAction(template)).toBe('sway');
+        const held = new Set(Object.keys(growth.scaffolds.get(recipe.scaffoldId)!.poses));
+        for (const action of Object.keys(TEMPLATES[template].actions)) {
+          const timeline = buildTimeline(template, action, 'medium', held, false);
+          if (timeline.gaps.length > 0) expect.fail(`${kingdom} ${seed} ${action}: ${timeline.gaps.join(' ')}`);
+        }
+        // With no form loaded it is the fallback it was, with no template: it stays still, as before.
+        expect(buildRecipe(makeGenome(seed, kingdom, 1), [], plain).template).toBeUndefined();
+      }
+    }
   });
 
   it('nor of 10,000 sea and air plants', () => {
@@ -224,5 +293,39 @@ describe('plants, fungi and microbes by rule', () => {
     expect([...noStamp.gaps.keys()]).toEqual(['missing:growth/back/spore/large/v0']);
     const noFoliage = survey(PLAIN_KINDS, 300, without(growth, (id) => id === 'growth/bodyFeature/ground-mat/small/v1'));
     expect([...noFoliage.gaps.keys()]).toEqual(['missing:growth/bodyFeature/ground-mat/small/v1']);
+  });
+
+  /** The catalogue with one part's rest frame changed. */
+  const reframed = (id: string, change: (frame: Part['frames'][string]) => Part['frames'][string]): Catalogue => {
+    const part = growth.parts.get(id)!;
+    return { ...growth, parts: new Map([...growth.parts, [id, { ...part, frames: { ...part.frames, rest: change(part.frames['rest']!) } }]]) };
+  };
+
+  it('planted fault: a support whose mark sites lie off the canvas draws no stamp and notes no gap; the survey sees it', () => {
+    const id = 'growth/torso/ground-mat/medium/v0';
+    const off = reframed(id, (frame) => ({ ...frame, attach: Object.fromEntries(Object.entries(frame.attach).map(([name, point]) => [name, name.startsWith('mark') ? [-500, -500] as const : point])) }));
+    const s = survey(PLAIN_KINDS, 300, off);
+    expect([...s.gaps]).toEqual([]); // the gap list alone is blind to it
+    expect(s.unseen.length).toBeGreaterThan(0);
+    expect(s.unseen.every((line) => / 0 mark pixels of \d+$/.test(line))).toBe(true);
+    expect(survey(PLAIN_KINDS, 300, growth).unseen).toEqual([]);
+  });
+
+  it('planted fault: a foliage layer anchored off the canvas is not drawn and notes no gap; the survey sees it', () => {
+    const off = reframed('growth/bodyFeature/ground-mat/medium/v0', (frame) => ({ ...frame, anchor: [500, 500] as const }));
+    const s = survey(PLAIN_KINDS, 300, off);
+    expect([...s.gaps]).toEqual([]);
+    expect(s.unseen.length).toBeGreaterThan(0);
+    expect(s.unseen.every((line) => line.endsWith('no foliage pixel'))).toBe(true);
+  });
+
+  it('planted fault: every part asked for at the medium tier whatever the size is caught as a wrong tier', () => {
+    const atMedium = (recipe: Recipe): Recipe => ({ ...recipe, parts: recipe.parts.map((p) => ({ ...p, partId: p.partId.replace(/\/(small|large)\//, '/medium/') })) });
+    const s = survey(PLAIN_KINDS, 300, growth, atMedium);
+    expect(s.wrongTier.length).toBeGreaterThan(0);
+    expect(s.wrongTier.some((line) => line.endsWith('on a small creature'))).toBe(true);
+    expect(s.wrongTier.some((line) => line.endsWith('on a large creature'))).toBe(true);
+    // And the tiers reached are read from the parts: only medium.
+    expect([...s.reached].filter((r) => r.split('/').length === 3).every((r) => r.endsWith('/medium'))).toBe(true);
   });
 });
