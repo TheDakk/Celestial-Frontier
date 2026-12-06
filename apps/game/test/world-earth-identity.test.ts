@@ -7,6 +7,7 @@
    departure from the legacy game this file holds, by name. */
 import { describe, expect, it } from 'vitest';
 import { planetDescriptor } from '@cf/domain-descriptors';
+import { battleStats } from '@cf/domain-combatcore';
 import { biosphere } from '@cf/domain-ecology';
 import { biomeComposition } from '@cf/domain-landing';
 import { isCanonicalEarthWorldAddress, projectWorldOpportunity } from '@cf/domain-opportunity';
@@ -15,9 +16,11 @@ import { BIOME_SETS } from '@cf/domain-strays';
 import { isEarthPlace } from '@cf/domain-worldconfig';
 import { systemFor } from '@cf/domain-worldgen';
 import { NAV_HOME, enterGalaxy, enterSystem, resolveCF1Galaxy, resolveCF1Star, resolveCF1WorldAddress, type CanonicalCF1WorldAddress } from '@cf/scene';
+import { bioscanDangerV1 } from '../src/care';
 import { descentOdds, descentWeather, landingRegion } from '../src/landing';
+import { landingPorts } from '../src/screens/landing-ports';
 import { everyBody } from '../src/space/model';
-import { canonicalWorldRoster, surveyWorld, worldDescriptorAt, worldRulesAt, type SurveyRow } from '../src/world';
+import { canonicalWorldRoster, surveyNow, surveyWorld, worldDescriptorAt, worldRulesAt, type SurveyRow } from '../src/world';
 import { landingPage, landingSession } from './landing-support';
 import { namedState } from './save-support';
 
@@ -130,7 +133,10 @@ describe('a generated world numbered 133 is not Earth', () => {
     });
     const there = facts(seisa);
     expect(there.grounded).toBe(false);
-    expect(there.biome).not.toBeNull();
+    // The biome of its own cold band, as the snapshot has it, and the sky of a cold desert at that second.
+    const own = BIOME_SETS['desert']!.find((biome) => biome['k'] === projectWorldOpportunity(seisa, worldRulesAt(seisa)).source.biomeKey)!;
+    expect(there.biome).toMatchObject({ name: own['n'] });
+    expect(there.now).toEqual(surveyNow({ seed: 133, type: 'desert', earth: false }, 'cold', 100));
     expect(facts(earth).grounded).toBe(true);
     expect(facts(earth).biome).toBeNull();
   });
@@ -151,10 +157,13 @@ describe('a generated world numbered 133 is not Earth', () => {
     for (const key of earthly) expect(DESERT_KEYS.has(key), key).toBe(false);
   });
 
-  it('its weather is a desert\'s, whatever the number: told it is Earth, the same seed and type would not differ in weather, only in its field', () => {
-    for (let seconds = 0; seconds < 4000; seconds += 90) {
-      const token = descentWeather({ seed: 133, type: 'desert', earth: false }, 'cold', seconds, 'repaired', null).token;
-      expect(token === null || token === 'dust', String(token)).toBe(true);
+  it('its weather is a desert\'s; being Earth or not changes no weather of a desert, so the weather cannot tell the two apart', () => {
+    // The fact reaches the weather for the magnetic field and the anchor biome. On a desert neither moves the token
+    // or the event: this is why no test of the descent's or the card's weather can catch the number being read there.
+    for (let seconds = 0; seconds < 40_000; seconds += 45) {
+      const weather = descentWeather({ seed: 133, type: 'desert', earth: false }, 'cold', seconds, 'repaired', null);
+      expect(weather.token === null || weather.token === 'dust', String(weather.token)).toBe(true);
+      expect(weather).toEqual(descentWeather({ seed: 133, type: 'desert', earth: true }, 'cold', seconds, 'repaired', null));
     }
   });
 
@@ -175,6 +184,26 @@ describe('a generated world numbered 133 is not Earth', () => {
     expect(there.every((body) => body.priority === 1)).toBe(true);
     const sol = systemBodies(HOME, SOL);
     expect(sol.filter((body) => body.priority === 0).map((body) => body.label)).toEqual(['Earth']);
+  });
+});
+
+describe('the screens that read a generated world numbered 133', () => {
+  it('the landing screen is handed a cold desert and its own card', () => {
+    const ports = landingPorts({ epoch: () => 0, live: () => ({ customNames: [], tutDone: true }) } as unknown as Parameters<typeof landingPorts>[0]);
+    const there = ports.world(seisa)!;
+    expect(there).toMatchObject({ planet: { seed: 133, type: 'desert' }, band: 'cold', name: 'Seisa' });
+    expect(JSON.stringify(there.rows)).not.toMatch(/Humanity/);
+    expect(there.roster).toEqual(rosterOf(seisa, 0).view.all);
+    expect(ports.world(earth)).toMatchObject({ planet: { seed: 133, type: 'terran' }, band: 'temperate', name: 'Earth' });
+  });
+
+  it('the danger of Discover Life is read from its own fauna, not from Earth\'s', () => {
+    const state = namedState('scan');
+    const strongest = (address: CanonicalCF1WorldAddress): number => Math.max(0, ...rosterOf(address, state.EPOCH_BASE).view.all
+      .filter((row) => row['kingdom'] === 'fauna').map((row) => battleStats(row as never).total));
+    expect(bioscanDangerV1(state, seisa).top).toBe(strongest(seisa));
+    expect(bioscanDangerV1(state, earth).top).toBe(strongest(earth));
+    expect(strongest(seisa)).not.toBe(strongest(earth));
   });
 });
 
