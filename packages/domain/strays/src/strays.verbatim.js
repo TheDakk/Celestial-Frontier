@@ -4,6 +4,8 @@
    The current game's lift with hdGenesFor's _earthArt branches cut (see the EDITED line). Edited only with Dakk's word; there is no regenerate step. */
 /* EDITED 2026-11-21 (task m3a-6b, Dakk's word): hdGenesFor's two _earthArt branches (source lines 188-216) cut to one closing brace; no running context defines _earthArt. */
 /* EDITED 2026-11-21 (task m3a-14, Dakk's word): line 4's body hash and regenerate instruction, stale after the cut, replaced with what is true; comment text only. */
+/* EDITED 2026-12-06 (step 7, exact maths, Dakk's word): Math.hypot is the exact hypot from the import on the next line; 2 calls (source lines 270 and 275), the name only. */
+import { hypot } from '@cf/domain-rand/exact-maths';
 import { mulberry32, clamp, hashInt } from '@cf/domain-rand';
 import { HOME_GAL_SEED, UCELL, HOME_POS, GR, SOL_POS } from '@cf/domain-worldconfig';
 import { cleanName } from '@cf/domain-naming';
@@ -267,12 +269,12 @@ const RING_SPECTRUM=[
   {cap:14, n:'the Deep Field and beyond', note:'the full spectrum — where Transcendent worlds are least rare'},
 ];
 const ASC_RING_R=GR*0.25;      /* stage-1 "Neighborhood" slice of the home galaxy */
-function regionAt(x,y){ const d=Math.hypot(x-HOME_POS.x, y-HOME_POS.y); for(let i=0;i<REGIONS.length;i++) if(d<=REGIONS[i].r) return i; return REGIONS.length-1; }
+function regionAt(x,y){ const d=hypot(x-HOME_POS.x, y-HOME_POS.y); for(let i=0;i<REGIONS.length;i++) if(d<=REGIONS[i].r) return i; return REGIONS.length-1; }
 function gradeCapAt(where){
   if(!where || !where.gal) return TIER_MAX;          /* bred / imported / unplaced: never capped */
   try{
     if(where.gal.seed===HOME_GAL_SEED){
-      if(where.star && Math.hypot(where.star.x-SOL_POS.x, where.star.y-SOL_POS.y)<=ASC_RING_R) return RING_SPECTRUM[0].cap;
+      if(where.star && hypot(where.star.x-SOL_POS.x, where.star.y-SOL_POS.y)<=ASC_RING_R) return RING_SPECTRUM[0].cap;
       return RING_SPECTRUM[1].cap;
     }
     const reg=regionAt(where.gal.x, where.gal.y);

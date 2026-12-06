@@ -3,8 +3,6 @@ import { INEXACT_MATHS_ALLOWED, INEXACT_MATHS_AWAITING, awaitingInexactMaths, ch
 
 /** The generator files let through with the engine's library maths until they are edited. */
 const AWAITING = [
-  'packages/domain/worldgen/src/worldgen.verbatim.js',
-  'packages/domain/strays/src/strays.verbatim.js',
   'packages/domain/planetgen/src/planetgen.verbatim.js',
 ];
 

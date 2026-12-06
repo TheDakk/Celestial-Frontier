@@ -4,6 +4,8 @@
    The typed surface lives in index.ts / the sibling .d.ts. Bodies here are the
    determinism contract — parity fixtures depend on them byte-for-byte.
    EDITED 2026-11-20 (task m1-7): GAL_SPRITES.length -> GALAXY_SPRITE_COUNT (16). */
+/* EDITED 2026-12-06 (step 7, exact maths, Dakk's word): Math.cos, sin, hypot, atan2, log and exp are the exact cos, sin, hypot, atan2, log and exp, and Math.pow is powCR, from the import on the next line; 30 calls on 21 lines (source lines 50, 61, 100, 121, 129, 145, 148, 149, 152, 153, 159, 175, 178, 179, 182, 183, 190, 204, 205, 221, 222), names only. */
+import { atan2, cos, exp, hypot, log, powCR, sin } from '@cf/domain-rand/exact-maths';
 import { mulberry32, clamp, makeNoise, TAU, hashInt, cellRng } from '@cf/domain-rand';
 import { HOME_GAL_SEED, SOL_SEED, UCELL, HOME_POS, GR, GCELL, SOL_POS, SYS_R } from '@cf/domain-worldconfig';
 import { properName } from '@cf/domain-naming';
@@ -47,7 +49,7 @@ function galaxiesInCell(cx,cy){
     /* interacting pairs — galaxies caught mid-collision */
     if(!g.dwarf && r()<0.045){
       const ma=r()*TAU, md=g.size*(1.5+r()*0.6);
-      const comp={x:gx+Math.cos(ma)*md, y:gy+Math.sin(ma)*md,
+      const comp={x:gx+cos(ma)*md, y:gy+sin(ma)*md,
         size:g.size*(0.45+r()*0.35), sp:Math.floor(r()*GALAXY_SPRITE_COUNT),
         tilt:0.35+r()*0.6, rot:r()*TAU, seed:hashInt(6,cx*3+i,cy*9+i), merging:true};
       g.merging=true; g.bridge={x2:comp.x, y2:comp.y};
@@ -58,7 +60,7 @@ function galaxiesInCell(cx,cy){
       const ns=1+(r()<0.4?1:0);
       for(let k=0;k<ns;k++){
         const da=r()*TAU, dd=g.size*(1.3+r()*0.5);
-        out.push({x:gx+Math.cos(da)*dd, y:gy+Math.sin(da)*dd,
+        out.push({x:gx+cos(da)*dd, y:gy+sin(da)*dd,
           size:7+r()*9, sp:Math.floor(r()*GALAXY_SPRITE_COUNT),
           tilt:0.4+r()*0.6, rot:r()*TAU, seed:hashInt(3,cx*5+k,cy*11+k), dwarf:true});
       }
@@ -97,7 +99,7 @@ function galaxyWormhole(seed){
   let out=null;
   if(wr()<0.06){
     const wa=wr()*TAU, wrad=GR*(0.45+wr()*0.4);
-    out={x:Math.cos(wa)*wrad, y:Math.sin(wa)*wrad};
+    out={x:cos(wa)*wrad, y:sin(wa)*wrad};
   }
   if(_wormCache.size>600){ const k=_wormCache.keys().next().value; _wormCache.delete(k); }
   _wormCache.set(seed,out);
@@ -118,7 +120,7 @@ function supernovaSites(gseed, epoch){
   const sites=[];
   for(let i=0;i<n;i++){
     const a=r()*TAU, rad=70+r()*(GR*0.8);
-    const x=Math.cos(a)*rad, y=Math.sin(a)*rad;
+    const x=cos(a)*rad, y=sin(a)*rad;
     const roll=r();
     const remnant = roll<0.5?'NS':(roll<0.82?'shell':'BH');   /* neutron star / pure gas shell / black hole */
     const seed=hashInt((gseed^0x5A1)>>>0, epoch*131+i, 7)>>>0;
@@ -126,7 +128,7 @@ function supernovaSites(gseed, epoch){
     const nb=1+((r()*3)|0);                          /* 1–3 newborn protostars from the shockwave */
     for(let k=0;k<nb;k++){
       const ba=r()*TAU, bd=11+r()*22;
-      births.push({x:x+Math.cos(ba)*bd, y:y+Math.sin(ba)*bd, seed:hashInt(seed, k*7+3, 9)>>>0});
+      births.push({x:x+cos(ba)*bd, y:y+sin(ba)*bd, seed:hashInt(seed, k*7+3, 9)>>>0});
     }
     sites.push({x, y, remnant, seed, births});
   }
@@ -142,21 +144,21 @@ function fineStarsInCell(gseed, prof, fx, fy){
   if(fineCache.has(key)) return fineCache.get(key);
   const r=cellRng(gseed^0x9d2c, fx, fy);
   const px=fx*FCELL+FCELL/2, py=fy*FCELL+FCELL/2;
-  const rad=Math.hypot(px,py);
+  const rad=hypot(px,py);
   const out=[];
   if(rad<GR){
-    const th=Math.atan2(py,px);
-    const phase=(Math.log(Math.max(rad,18)/18)/prof.wind) - th;
+    const th=atan2(py,px);
+    const phase=(log(Math.max(rad,18)/18)/prof.wind) - th;
     const k=(prof.arms*phase/TAU);
     const dArm=Math.abs(((k%1)+1)%1 - 0.5);
-    const armBoost=Math.exp(-(dArm*dArm)/0.022);
-    const dens = Math.exp(-rad/130)*3.2 + 0.22 + armBoost*1.25*Math.exp(-rad/850);
+    const armBoost=exp(-(dArm*dArm)/0.022);
+    const dens = exp(-rad/130)*3.2 + 0.22 + armBoost*1.25*exp(-rad/850);
     const n=Math.floor(dens * r()*1.5);
     for(let i=0;i<n;i++){
       const sx=fx*FCELL + r()*FCELL, sy=fy*FCELL + r()*FCELL;
       const seed=hashInt(gseed^0x77aa, fx*131+i, fy*57+i*5);
       /* same core void as the main star layer — the black hole spares nothing */
-      const cd=Math.hypot(sx,sy);
+      const cd=hypot(sx,sy);
       if(cd<34) continue;
       if(cd<85 && ((seed>>>3)%97) < (85-cd)*1.7) continue;
       const sc=starClass(seed);
@@ -172,22 +174,22 @@ function starsInCell(gseed, prof, cx, cy){
   if(starCache.has(key)) return starCache.get(key);
   const r=cellRng(gseed,cx,cy);
   const px=cx*GCELL+GCELL/2, py=cy*GCELL+GCELL/2;
-  const rad=Math.hypot(px,py);
+  const rad=hypot(px,py);
   const stars=[], deco=[];
   if(rad<GR){
-    const th=Math.atan2(py,px);
-    const phase=(Math.log(Math.max(rad,18)/18)/prof.wind) - th;
+    const th=atan2(py,px);
+    const phase=(log(Math.max(rad,18)/18)/prof.wind) - th;
     const k=(prof.arms*phase/TAU);
     const dArm=Math.abs(((k%1)+1)%1 - 0.5);
-    const armBoost=Math.exp(-(dArm*dArm)/0.022);
-    const dens = Math.exp(-rad/130)*3.2 + 0.22 + armBoost*1.25*Math.exp(-rad/850);
+    const armBoost=exp(-(dArm*dArm)/0.022);
+    const dens = exp(-rad/130)*3.2 + 0.22 + armBoost*1.25*exp(-rad/850);
     const n=Math.floor(dens * r()*4.1);
     for(let i=0;i<n;i++){
       const sx=cx*GCELL + r()*GCELL, sy=cy*GCELL + r()*GCELL;
       const seed=hashInt(gseed^0xabc, cx*31+i, cy*17+i*3);
       /* the supermassive black hole at the core swallows nearby stars: a clear
          void at center, thinning outward (deterministic per star, same for everyone) */
-      const cd=Math.hypot(sx,sy);
+      const cd=hypot(sx,sy);
       if(cd<34) continue;
       if(cd<85 && ((seed>>>3)%97) < (85-cd)*1.7) continue;
       const sc=starClass(seed);
@@ -201,8 +203,8 @@ function starsInCell(gseed, prof, cx, cy){
       else if(roll<0.72) deco.push({k:'mol', x:nx, y:ny, rr:GCELL*(0.5+r()*0.7)});
       else if(roll<0.88){
         const pts=[];
-        for(let i=0;i<16;i++){ const a=r()*TAU, d=Math.pow(r(),1.4)*GCELL*0.3;
-          pts.push([Math.cos(a)*d, Math.sin(a)*d, 0.4+r()*0.5]); }
+        for(let i=0;i<16;i++){ const a=r()*TAU, d=powCR(r(),1.4)*GCELL*0.3;
+          pts.push([cos(a)*d, sin(a)*d, 0.4+r()*0.5]); }
         deco.push({k:'open', x:nx, y:ny, pts, rr:GCELL*0.4});
       }
       else deco.push({k:'plan', x:nx, y:ny, rr:GCELL*(0.22+r()*0.2)});
@@ -218,8 +220,8 @@ function starsInCell(gseed, prof, cx, cy){
       const gx=cx*GCELL+r()*GCELL, gy=cy*GCELL+r()*GCELL;
       const pts=[];
       for(let i=0;i<24;i++){
-        const a=r()*TAU, dd=Math.pow(r(),1.6)*GCELL*0.38;
-        pts.push([Math.cos(a)*dd, Math.sin(a)*dd, 0.35+r()*0.5]);
+        const a=r()*TAU, dd=powCR(r(),1.6)*GCELL*0.38;
+        pts.push([cos(a)*dd, sin(a)*dd, 0.35+r()*0.5]);
       }
       deco.push({k:'glob', x:gx, y:gy, pts, rr:GCELL*0.42});
     }

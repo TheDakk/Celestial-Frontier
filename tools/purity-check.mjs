@@ -41,9 +41,7 @@ export const INEXACT_MATHS_ALLOWED = Object.freeze([
 /** Generator files that still call the engine's library maths. Each is a counted warning, not a pass: it leaves
  *  this list when it is edited. */
 export const INEXACT_MATHS_AWAITING = Object.freeze([
-  { path: 'packages/domain/worldgen/src/worldgen.verbatim.js', uses: ['Math.atan2', 'Math.cos', 'Math.exp', 'Math.hypot', 'Math.log', 'Math.pow', 'Math.sin'], reason: "awaits Dakk's word on verbatim edits (step 7)" },
-  { path: 'packages/domain/strays/src/strays.verbatim.js', uses: ['Math.hypot'], reason: "awaits Dakk's word on verbatim edits (step 7)" },
-  { path: 'packages/domain/planetgen/src/planetgen.verbatim.js', uses: ['Math.hypot', 'Math.pow'], reason: "awaits Dakk's word on verbatim edits (step 7); its colour is not live" },
+  { path: 'packages/domain/planetgen/src/planetgen.verbatim.js', uses: ['Math.hypot', 'Math.pow'], reason: "awaits Dakk's word on verbatim edits (step 7): not asked with the other two, because its colour is not live" },
 ]);
 const INEXACT_LISTED = new Map([...INEXACT_MATHS_ALLOWED, ...INEXACT_MATHS_AWAITING].map((entry) => [entry.path, entry]));
 
