@@ -102,14 +102,15 @@ describe('piecesStyleText', () => {
     const sheet = sheetWith(BUTTON);
     const text = piecesStyleText(sheet, lacked);
     expect(lacked).toEqual(PIECE_NAMES.filter((name) => name !== 'button-rest'));
-    const ink = sheet.palette.ramps['ink']!;
-    const box = standInPiece(ink[1], ink[3]);
+    const box = standInPiece(sheet.palette.ramps['ink']![1]);
     for (const name of lacked) {
       expect(valueOf(text, name), name).toMatch(/ 1 1 1 1 fill \/ 1px 1px 1px 1px \/ 0 repeat$/);
       expect([valueOf(text, `${name}-w`), valueOf(text, `${name}-pad`)], name).toEqual(['9px', '4px 4px 4px 4px']);
     }
     const read = decodeAddress(/url\("([^"]+)"\)/.exec(valueOf(text, 'tab-rest'))![1]!);
-    expect(read.colours).toEqual([...box.pixels].map((value) => sheet.palette.colours[box.colours[value - 1]!]!));
+    expect(read.colours).toEqual([...box.pixels].map((value) => (value === 0 ? null : sheet.palette.colours[box.colours[value - 1]!]!)));
+    // Its middle is clear: laid over a view, it hides nothing of it.
+    expect(read.colours[4]).toBeNull();
     // With every piece drawn, nothing is told.
     const none: string[] = [];
     piecesStyleText(sheetWith(...PIECE_NAMES.map((name) => BUTTON.replace('button-rest', name))), none);

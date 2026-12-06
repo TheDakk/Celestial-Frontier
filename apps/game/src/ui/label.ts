@@ -42,6 +42,7 @@ export function label(text: string, opts: LabelOptions = {}): HTMLElement {
   el.dataset['tone'] = tone;
   el.setAttribute('data-l10n-skip', '');
   const { font } = currentSheet();
+  el.style.setProperty('--line-gap', `${LABEL_LEADING}px`);
   const capitals = text.toUpperCase();
   const drawn = fontDraws(font, capitals) ? capitals : fontDraws(font, text) ? text : null;
   if (drawn === null) {
@@ -54,7 +55,6 @@ export function label(text: string, opts: LabelOptions = {}): HTMLElement {
   }
   const tracking = opts.tight === true ? LABEL_TRACKING.tight : LABEL_TRACKING.plain;
   el.style.setProperty('--word-gap', `${font.space + 2 * tracking}px`);
-  el.style.setProperty('--line-gap', `${LABEL_LEADING}px`);
   const colours = coloursOf(tone);
   for (const word of drawn.split(/\s+/).filter((one) => one !== '')) {
     const picture = drawText(font, word, { glyphs: [], icons: [], elements: [] }, tracking);

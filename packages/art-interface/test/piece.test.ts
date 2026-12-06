@@ -135,14 +135,14 @@ describe('slicePiece', () => {
 });
 
 describe('a piece the sheet lacks', () => {
-  it('is a plain box in the ink ramp, and is counted; a piece the sheet draws is itself, and is not', () => {
+  it('is a plain box, a line of the ink ramp about a clear middle, and is counted; a piece the sheet draws is itself, and is not', () => {
     const sheet = parseInterfaceSheet(sheetOf(SMALL));
     const lacked: string[] = [];
     expect(pieceOrStandIn(sheet, 'button-rest', lacked)).toBe(sheet.pieces.get('button-rest'));
     expect(lacked).toEqual([]);
     const standIn = pieceOrStandIn(sheet, 'tab-rest', lacked);
     expect(lacked).toEqual(['tab-rest']);
-    expect(standIn).toEqual(standInPiece(1, 0));
-    expect(rowsOf(drawPiece(standIn, 9, 9))).toEqual(['111111111', ...Array.from({ length: 7 }, () => '122222221'), '111111111']);
+    expect(standIn).toEqual(standInPiece(1));
+    expect(rowsOf(drawPiece(standIn, 9, 9))).toEqual(['111111111', ...Array.from({ length: 7 }, () => '1.......1'), '111111111']);
   });
 });

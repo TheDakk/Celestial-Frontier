@@ -34,6 +34,11 @@ export function titlePlate(text: string, level: 1 | 2 | 3, leading?: IconName): 
   return el(`h${level}`, { class: 'kit kit-title' }, skin(), mark(leading), label(text, { size: 'title', tone: 'gold' }));
 }
 
+/** A running sentence beside the kit's parts: the device face, never the display face, on whole-pixel lines. */
+export function words(text: string, tag: 'p' | 'span' = 'p'): HTMLElement {
+  return el(tag, { class: 'kit-words' }, text);
+}
+
 /** A line between rows. */
 export function rowRule(): HTMLElement {
   return el('div', { class: 'kit kit-rule', role: 'separator' }, skin());

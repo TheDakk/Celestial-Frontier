@@ -4,7 +4,7 @@ import { drawText, measureText } from '@cf/art-interface';
 import { LABEL_TRACKING, applyDisplayScale, currentSheet, displayScale, label, labelScale, pseudoLocalize, useSheet, type TextSize } from '../src/ui';
 import {
   button, countBadge, dockButton, listRow, nameplate, panel, rowRule, rowValue, scrollArea, searchField, slider, switchControl, tab, tabs, tile,
-  titlePlate, viewFrame, viewingWindow,
+  titlePlate, viewFrame, viewingWindow, words,
 } from '../src/screens/kit';
 import { KIT_PROOF_FIXTURE, mountKitProof } from '../src/screens/kit-proof';
 import { paintedBy, recordCanvasPainting } from './support/fake-canvas';
@@ -241,7 +241,8 @@ describe('the proof of the kit', () => {
       tileRest: 1, tileChosen: 1, row: 3, rowPressed: 1, switchOn: 1, switchOff: 1, slider: 1, badge: 1, dockRest: 3, dockChosen: 1, nameplate: 1, search: 1, rule: 1, scrollMark: 1 });
     // A running sentence stays in the device face: it is text, not a label.
     const sentence = proof.querySelector('p')!;
-    expect([sentence.textContent, sentence.querySelector('canvas'), sentence.closest('.kit-label')]).toEqual(['An omnivore of subterranean caverns, active only at night.', null, null]);
+    expect([sentence.textContent, sentence.className, sentence.querySelector('canvas'), sentence.closest('.kit-label')]).toEqual(['An omnivore of subterranean caverns, active only at night.', 'kit-words', null, null]);
+    expect([words('A sentence.').tagName, words('A sentence.', 'span').tagName, words('A sentence.').textContent]).toEqual(['P', 'SPAN', 'A sentence.']);
   });
   it('in the pseudo-locale every label is its translated text, set in the device face', () => {
     const host = document.body.appendChild(document.createElement('div'));

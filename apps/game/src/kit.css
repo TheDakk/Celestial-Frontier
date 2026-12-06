@@ -31,9 +31,12 @@
 .kit-label-title { --scale: var(--display-scale, 2); }
 .kit-label canvas { flex: none; image-rendering: pixelated; }
 .kit-label-device {
-  display: inline-block; font: calc(var(--line, 12px) * var(--scale)) / 1.17 var(--ui); letter-spacing: calc(1px * var(--scale));
-  text-transform: uppercase; text-align: center; overflow-wrap: anywhere;
+  display: inline-block; font: calc(var(--line, 12px) * var(--scale)) / calc((var(--line, 12px) + var(--line-gap, 2px)) * var(--scale)) var(--ui);
+  letter-spacing: calc(1px * var(--scale)); text-transform: uppercase; text-align: center; overflow-wrap: anywhere;
 }
+/* A running sentence beside the kit's parts: the device face, on lines a whole number of pixels high, so what
+   follows it stands on whole pixels and its art is not drawn between two. */
+.kit-words { margin: 8px 0; color: var(--cf-color-text); font: var(--cf-type-body)/1.5 var(--ui); line-height: round(up, 1.5em, 1px); }
 
 /* Frames. */
 .kit-panel { --skin: var(--kp-panel-frame); --pad: var(--kp-panel-frame-pad); --min-w: var(--kp-panel-frame-w); --min-h: var(--kp-panel-frame-h); display: block; }
@@ -84,7 +87,7 @@
 .kit-tile[aria-pressed="true"] { --skin: var(--kp-tile-chosen); }
 .kit-tile-art { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; min-height: 48px; }
 .kit-tile > .kit-rule { margin: 0 6px; }
-.kit-tile-name { display: flex; align-items: center; justify-content: center; min-height: 27px; padding: 4px 6px; }
+.kit-tile-name { display: flex; align-items: flex-start; justify-content: center; min-height: 27px; padding: 8px 6px 7px; }
 
 /* A row of a list: its mark, its words, and at the far end its control. */
 .kit-row {
@@ -92,6 +95,7 @@
   display: flex; align-items: center; gap: 12px;
 }
 .kit-row > .kit-row-words { flex: 1 1 auto; min-width: 0; justify-content: flex-start; }
+.kit-row > .kit-row-words.kit-label-device, .kit-search-box > .kit-label-device { text-align: start; }
 .kit-row > .kit-row-end { flex: none; display: inline-flex; align-items: center; gap: 12px; max-width: 60%; }
 button.kit-row { width: 100%; cursor: pointer; }
 

@@ -96,13 +96,14 @@ export function slicePiece(piece: Piece, x0: number, y0: number, x1: number, y1:
 }
 
 /**
- * The piece drawn for a name the sheet has no piece for: a plain square box, one line of `line` about a flat field
- * of `fill` (palette colour numbers), with no cut corner and no mark, so it says on sight that the art is absent.
+ * The piece drawn for a name the sheet has no piece for: a plain square box, one line of the palette colour `line`
+ * about a clear middle, with no cut corner and no mark, so it says on sight that the art is absent. Its middle is
+ * clear because a frame's must be: a frame laid over a view or over art hides nothing of it.
  */
-export function standInPiece(line: number, fill: number): Piece {
-  const rows = ['111', '121', '111'];
+export function standInPiece(line: number): Piece {
+  const rows = ['111', '101', '111'];
   return {
-    w: 3, h: 3, pixels: Uint8Array.from(rows.join(''), Number), colours: [line, fill],
+    w: 3, h: 3, pixels: Uint8Array.from(rows.join(''), Number), colours: [line],
     fixed: { left: 1, right: 1, top: 1, bottom: 1 }, least: { w: 9, h: 9 }, inset: { left: 4, right: 4, top: 4, bottom: 4 },
   };
 }

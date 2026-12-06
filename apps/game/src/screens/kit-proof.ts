@@ -5,7 +5,7 @@ import { catalog, translate, type LocaleId } from '../ui';
 import { el } from './dom';
 import {
   button, countBadge, dockButton, listRow, nameplate, panel, rowRule, rowValue, scrollArea, searchField, slider, switchControl, tab, tabs, tile,
-  titlePlate, viewFrame, viewingWindow,
+  titlePlate, viewFrame, viewingWindow, words,
 } from './kit';
 
 /** The id of the proof among the states of the layout check. */
@@ -43,7 +43,7 @@ export function mountKitProof(host: HTMLElement, locale: LocaleId): void {
       tab(say(WORDS.fungi), { chosen: false, icon: 'fungi' }), tab(say(WORDS.microbes), { chosen: false, icon: 'microbe' })),
     panel(
       viewingWindow(block('100%', '120px', '#2c4a5a'), say(WORDS.civet)),
-      el('p', { style: 'margin:8px 0;color:var(--cf-color-text)' }, say(WORDS.notes)),
+      words(say(WORDS.notes)),
       line('gap:6px', button(say(WORDS.rest), { icon: 'compendium' }), held('pressed', button(say(WORDS.pressed))), button(say(WORDS.chosen), { chosen: true }),
         button(say(WORDS.refused), { refused: true }), held('focus', button(say(WORDS.focus)))),
     ),
@@ -54,7 +54,7 @@ export function mountKitProof(host: HTMLElement, locale: LocaleId): void {
       listRow(say(WORDS.volume), { icon: 'settings', end: slider(say(WORDS.volumeName), 70) }),
       rowRule(),
       listRow(say(WORDS.motion), { icon: 'settings', end: rowValue(say(WORDS.auto)), press: true }),
-      line('gap:8px;margin-top:8px', countBadge(19), el('span', { style: 'color:var(--cf-color-text)' }, say(WORDS.hybrids))),
+      line('gap:8px;margin-top:8px', countBadge(19), words(say(WORDS.hybrids), 'span')),
     ),
     line('gap:4px;margin-top:8px;align-items:stretch', dockButton(say(WORDS.atlas), { icon: 'atlas', chosen: false, count: 0 }),
       dockButton(say(WORDS.title), { icon: 'compendium', chosen: true, count: 19 }), dockButton(say(WORDS.settings), { icon: 'settings', chosen: false }),
