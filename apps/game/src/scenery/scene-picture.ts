@@ -12,9 +12,17 @@
    states: plain streaks and flakes by a stream of the world's seed, the same at the same millisecond on every
    device. No dot or checker mesh: every mark is a solid run.
 
+   CONTACT is an improvement on the legacy game (Dakk's rule B of 2026-12-05; the rule is the composer's,
+   `@cf/art-scene` `contact.ts`): what stands on the land has a shadow under it on the kit's own pixels; what is in
+   the water or at the shore of a scene with liquid water stands part below the surface, with a wake and ripples;
+   what is in the air has neither. A picture stood where the scene marks no place has no contact.
+
    A picture's value is a place in its colour list. Whole-number arithmetic only. */
 import { showColours } from '@cf/art-compose';
-import { FLORA_BASE, FLORA_SPAN, flattenScene, standPicture, type ComposedScene, type SceneKit, type SceneLight, type ScenePicture, type SceneRoute } from '@cf/art-scene';
+import {
+  FLORA_BASE, FLORA_SPAN, flattenScene, layShadow, layWaterline, shadowColour, shadowShade, shadowWidth, standPicture, wadeRows, wakeCells, waterSteps,
+  type ComposedScene, type SceneKit, type SceneLight, type ScenePicture, type SceneRoute,
+} from '@cf/art-scene';
 import type { WeatherToken } from '@cf/domain-landing';
 import { mulberry32 } from '@cf/domain-rand';
 import type { SettlementEra } from './landing-model';
@@ -37,6 +45,9 @@ export type StoodSetting = 'land' | 'water' | 'shore' | 'air';
 export interface Stood {
   readonly picture: ColouredPicture; readonly x: number; readonly ground: number; readonly mirrored: boolean; readonly kind: StoodKind;
   readonly setting?: StoodSetting;
+  /** Its picture at rest: the shadow's width is measured from it, so a moving picture's shadow does not change with
+   *  its pose. Left out, the picture shown is measured. */
+  readonly rest?: ColouredPicture;
 }
 
 export interface SceneLayers {
@@ -50,6 +61,10 @@ export interface SceneLayers {
   readonly frame: Uint16Array;
   /** The setting of each place of the scene a creature or a plant stands on, by `<column>,<row>`. */
   readonly settings: ReadonlyMap<string, StoodSetting>;
+  /** How many of `colours` are the kit's own: the values below this are the kit's pixels. */
+  readonly kitValues: number;
+  /** The scene's band of liquid water (its rows, and the values of its ramp and its mixes); null where there is none, or it is ice or a dry bed. */
+  readonly water: { readonly first: number; readonly last: number; readonly base: number; readonly mixes: number } | null;
   readonly gaps: readonly string[];
 }
 /** The kinds of place something of each setting stands on; where two kinds mark one pixel the later here is its setting. */
@@ -145,8 +160,10 @@ export function sceneLayers(scene: ComposedScene, input: Readonly<{
   const kitColours = tint === null ? scene.colours : scene.colours.map((colour, i) => (i === 0 ? 0 : mixed(colour, tint.colour, tint.percent)));
   const settings = new Map<string, StoodSetting>();
   for (const [kind, setting] of SETTING_OF_PLACE) for (const place of scene.slots[kind] ?? []) settings.set(`${place.x},${place.ground}`, setting);
+  const band = scene.steps.find((step) => step.kind === 'water');
   return {
-    w, h, colours: [...kitColours, ...padded(AURORA_COLOURS), ...padded(SETTLEMENT_COLOURS[light])], behind, ground: plane('ground'), frame: plane('frame'), settings, gaps,
+    w, h, colours: [...kitColours, ...padded(AURORA_COLOURS), ...padded(SETTLEMENT_COLOURS[light])], behind, ground: plane('ground'), frame: plane('frame'), settings, kitValues: kitCount,
+    water: band?.kind === 'water' ? { first: band.first, last: band.last, base: band.base, mixes: band.mixes } : null, gaps,
   };
 }
 
@@ -182,17 +199,19 @@ function drawFalling(pixels: Uint16Array, w: number, h: number, token: WeatherTo
   }
 }
 
-const boxes = new WeakMap<Uint8Array, { x0: number; x1: number; y1: number }>();
-/** The drawn columns and the lowest drawn row of a picture. */
-function drawnBox(picture: ColouredPicture['buffer']): { x0: number; x1: number; y1: number } {
+interface DrawnBox { x0: number; x1: number; y0: number; y1: number }
+const boxes = new WeakMap<Uint8Array, DrawnBox>();
+/** The drawn columns and rows of a picture: the smallest box that holds its pixels. */
+function drawnBox(picture: ColouredPicture['buffer']): DrawnBox {
   let box = boxes.get(picture.pixels);
   if (box !== undefined) return box;
-  box = { x0: picture.w, x1: -1, y1: -1 };
+  box = { x0: picture.w, x1: -1, y0: picture.h, y1: -1 };
   for (let y = 0; y < picture.h; y++) {
     for (let x = 0; x < picture.w; x++) {
       if ((picture.pixels[y * picture.w + x] ?? 0) === 0) continue;
       box.x0 = Math.min(box.x0, x);
       box.x1 = Math.max(box.x1, x);
+      box.y0 = Math.min(box.y0, y);
       box.y1 = y;
     }
   }
@@ -208,6 +227,11 @@ export interface SceneFrame { readonly w: number; readonly h: number; readonly p
  * `falling` is the weather falling, or null; then each of `stood` whose setting is the air; then the kit's frame lies
  * over them all. Every stood picture's colours pass through `stoodColours` (the light of this kit, light and route),
  * and its rim is added after, unlit. `ms` moves what falls.
+ *
+ * Contact, by a picture's setting, with a kit: on the land a shadow is laid on the kit's pixels before the picture is
+ * stood (never on water, never on another stood picture); in the water or at the shore of a scene with liquid water,
+ * on a place inside the band, the picture's lower sixteenths stand below the place's row and are not drawn, but as a
+ * wake, and the waterline is drawn at its sides; in the air, and with no setting, nothing.
  */
 export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: SceneLight, route: SceneRoute, input: Readonly<{
   swimmers: readonly Stood[]; stood: readonly Stood[]; falling: WeatherToken | null; seed: number; ms: number;
@@ -216,18 +240,59 @@ export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: Sce
   const pixels = Uint16Array.from(layers.behind);
   const colours = [...layers.colours];
   const places = new Map<number, number>();
+  const settingOf = (one: Stood): StoodSetting | null => one.setting ?? layers.settings.get(`${one.x},${one.ground}`) ?? null;
+
+  // The water: the values of the band, and of the route's water ramp wherever the kit draws in it (a puddle on the bank).
+  const band = layers.water === null ? null : { ...layers.water, steps: waterSteps(layers.water.base, layers.water.mixes) };
+  const waterRamp = kit === null ? -1 : kit.ramps.findIndex((ramp) => ramp.name === (kit.routes.find((r) => r.route === route) ?? kit.routes[0])?.water?.ramp);
+  const isWater = (value: number): boolean => (waterRamp >= 0 && value >= 1 + 4 * waterRamp && value < 5 + 4 * waterRamp) || (band !== null && band.steps.isWater(value));
+  // The shadow: a kit pixel in shadow is a colour of its own, half or whole, added to the frame's colours when first met.
+  const shade = kit === null ? null : shadowShade(kit, route, layers.colours);
+  const shadows = new Map<number, number>();
+  /** For a shadow's value: the kit value under it, and whether it is whole. */
+  const under = new Map<number, readonly [number, boolean]>();
+  const shadowed = (value: number, whole: boolean): number => {
+    const held = under.get(value);
+    if (held !== undefined) return whole && !held[1] ? shadowed(held[0], true) : value; // a whole shadow over a half one is whole
+    if (shade === null || value <= 0 || value >= layers.kitValues || isWater(value)) return value;
+    const key = value * 2 + (whole ? 1 : 0);
+    let place = shadows.get(key);
+    if (place === undefined) {
+      place = colours.length;
+      shadows.set(key, place);
+      under.set(place, [value, whole]);
+      colours.push(shadowColour(colours[value]!, shade, whole));
+    }
+    return place;
+  };
+
   const stand = (one: Stood): void => {
     const picture = one.picture.buffer;
     const shown = showColours(picture, stoodColours(kit, light, route, one.picture.table, one.kind), one.picture.rim);
-    const { x0, x1, y1 } = drawnBox(picture);
+    const { x0, x1, y0, y1 } = drawnBox(picture);
     if (x1 < 0) return;
     const middle = (x0 + x1) >> 1;
-    for (let py = 0; py <= y1; py++) {
-      const y = py + one.ground - y1;
+    const column = (px: number): number => one.x + (one.mirrored ? middle - px : px - middle);
+    const setting = kit === null ? null : settingOf(one);
+    if (setting === 'land') {
+      const rest = drawnBox((one.rest ?? one.picture).buffer);
+      if (rest.x1 >= 0) layShadow(pixels, w, h, one, shadowWidth(rest.x1 - rest.x0 + 1, one.kind), input.seed, shadowed);
+    }
+    // In the water: the rows below the surface, which is the place's row.
+    const wet = band !== null && (setting === 'water' || setting === 'shore') && one.ground >= band.first && one.ground <= band.last ? band : null;
+    const wade = wet === null ? 0 : wadeRows(y1 - y0 + 1, setting as 'water' | 'shore');
+    const wake = wet === null ? null : wakeCells(w, one, input.seed);
+    for (let py = y0; py <= y1; py++) {
+      const y = py + one.ground + wade - y1;
       if (y < 0 || y >= h) continue;
       for (let px = x0; px <= x1; px++) {
-        const x = one.x + (one.mirrored ? middle - px : px - middle);
+        const x = column(px);
         if ((picture.pixels[py * picture.w + px] ?? 0) === 0 || x < 0 || x >= w) continue;
+        if (wet !== null && y > one.ground) {
+          const i = y * w + x;
+          if (y <= wet.last && wet.steps.isWater(pixels[i]!) && wake!(x, y - one.ground)) pixels[i] = wet.steps.darker.get(pixels[i]!) ?? pixels[i]!;
+          continue;
+        }
         const colour = shown[py * picture.w + px]!;
         let place = places.get(colour);
         if (place === undefined) {
@@ -238,15 +303,25 @@ export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: Sce
         pixels[y * w + x] = place;
       }
     }
+    if (wet !== null) {
+      // Where the body meets the surface: the drawn columns of the picture's row on the line.
+      const py = y1 - wade;
+      let [left, right] = [w, -1];
+      for (let px = x0; px <= x1; px++) {
+        if ((picture.pixels[py * picture.w + px] ?? 0) === 0) continue;
+        left = Math.min(left, column(px));
+        right = Math.max(right, column(px));
+      }
+      if (right >= 0) layWaterline(pixels, w, h, one, one.ground, left, right, wet.last, wet.steps, input.seed);
+    }
   };
   const lay = (plane: Uint16Array): void => { for (let i = 0; i < plane.length; i++) if (plane[i] !== 0) pixels[i] = plane[i]!; };
-  const settingOf = (one: Stood): StoodSetting | null => one.setting ?? layers.settings.get(`${one.x},${one.ground}`) ?? null;
-  const wet = (one: Stood): boolean => { const setting = settingOf(one); return setting === 'water' || setting === 'shore'; };
+  const inWater = (one: Stood): boolean => { const setting = settingOf(one); return setting === 'water' || setting === 'shore'; };
   const flying = (one: Stood): boolean => settingOf(one) === 'air';
   for (const one of input.swimmers) stand(one);
-  for (const one of input.stood) if (wet(one)) stand(one);
+  for (const one of input.stood) if (inWater(one)) stand(one);
   lay(layers.ground);
-  for (const one of input.stood) if (!wet(one) && !flying(one)) stand(one);
+  for (const one of input.stood) if (!inWater(one) && !flying(one)) stand(one);
   if (input.falling !== null && FALLING[input.falling].count > 0) {
     colours.push(FALLING[input.falling].colour);
     drawFalling(pixels, w, h, input.falling, input.seed, input.ms, colours.length - 1);

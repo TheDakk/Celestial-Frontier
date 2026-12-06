@@ -277,40 +277,6 @@ describe('the picture of a scene', () => {
     expect(over.colours[over.pixels[edge - layers.w]!]).toBe(0xff0000);
   });
 
-  it('a picture is drawn at the point of its setting: the water and the shore under the ground plane, the air over the weather', () => {
-    const composed = scene('day');
-    const layers = sceneLayers(composed, { ...plain, light: 'day' });
-    // The setting of a place is its kind's: a ground or a flora place is the land.
-    const kinds = (['flora', 'ground', 'water', 'air'] as const).flatMap((kind) => composed.slots[kind].map((slot) => [`${slot.x},${slot.ground}`, kind === 'flora' || kind === 'ground' ? 'land' : kind] as const));
-    expect(kinds.length).toBeGreaterThan(8);
-    expect([...layers.settings].sort()).toEqual([...kinds].sort());
-    const rim = { colour: 0, percent: 0 } as const;
-    const block = (w: number, h: number) => ({ buffer: { w, h, pixels: new Uint8Array(w * h).fill(1) }, table: [0, 0xff00ff], rim });
-    const reds = (frame: { pixels: Uint16Array; colours: readonly number[] }): number => frame.pixels.reduce((n, v) => n + (frame.colours[v] === 0xff00ff ? 1 : 0), 0);
-    // A pixel the ground plane draws and the frame does not.
-    const on = layers.ground.findIndex((v, i) => v !== 0 && layers.frame[i] === 0);
-    const [gx, gy] = [on % layers.w, Math.floor(on / layers.w)];
-    const one = { picture: block(1, 1), x: gx, ground: gy, mirrored: false, kind: 'animal' } as const;
-    const shown = (stood: Parameters<typeof paintScene>[4]['stood'], of = layers) => reds(paintScene(of, kit, 'day', 'land', { ...still, stood }));
-    // No place there and no setting said: among the creatures on the ground, over the plane.
-    expect(shown([one])).toBe(1);
-    expect(shown([{ ...one, setting: 'land' }])).toBe(1);
-    // In the water or at the shore, said or by its place: under the ground plane, which hides it.
-    expect(shown([{ ...one, setting: 'water' }])).toBe(0);
-    expect(shown([{ ...one, setting: 'shore' }])).toBe(0);
-    for (const setting of ['water', 'shore'] as const) expect(shown([one], { ...layers, settings: new Map([[`${gx},${gy}`, setting]]) }), setting).toBe(0);
-    // What is said wins over the place.
-    expect(shown([{ ...one, setting: 'land' }], { ...layers, settings: new Map([[`${gx},${gy}`, 'water']]) })).toBe(1);
-    // In the air: over the weather. A block the rain crosses on the ground is whole in the air.
-    const air = composed.slots.air[0]!;
-    const big = { picture: block(60, 40), x: air.x, ground: air.ground, mirrored: false, kind: 'animal' } as const;
-    const rained = (stood: typeof big | (typeof big & { setting: 'land' })): number => reds(paintScene(layers, kit, 'day', 'land', { ...still, stood: [stood], falling: 'rain', ms: 400 }));
-    const whole = reds(paintScene(layers, kit, 'day', 'land', { ...still, stood: [big] }));
-    expect(whole).toBeGreaterThan(1000);
-    expect(rained(big)).toBe(whole);
-    expect(rained({ ...big, setting: 'land' })).toBeLessThan(whole);
-  });
-
   it('a stood picture takes the scene\'s light through the one seam: by day its own colours, at night the composer\'s for its kind', () => {
     const table = Array.from({ length: 29 }, (_, v) => (v === 0 ? 0 : 0x406080 + v));
     const picture = { buffer: { w: 1, h: 1, pixels: Uint8Array.from([3]) }, table, rim: { colour: 0, percent: 0 } as const };

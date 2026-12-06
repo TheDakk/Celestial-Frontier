@@ -55,6 +55,24 @@ export function waterMixes(ramp: readonly number[]): number[] {
   return [mix4(s0, s1, 2), mix4(s1, s2, 2), mix4(s1, s0, 1), mix4(s2, s3, 1)];
 }
 
+/** A band's steps of tone: what a water pixel becomes a step darker and a step lighter, and which values are the band's. */
+export interface WaterSteps {
+  readonly darker: ReadonlyMap<number, number>;
+  readonly lighter: ReadonlyMap<number, number>;
+  /** Whether a pixel value is one of the band's eight: its ramp's four and its four mixes. */
+  isWater(value: number): boolean;
+}
+/** The steps of a band: `base` is the value of its ramp's darkest shade, `mixes` of the first of its mixed colours. */
+export function waterSteps(base: number, mixes: number): WaterSteps {
+  const [s1, s2] = [base + 1, base + 2];
+  const [h01, h12, q01] = [mixes, mixes + 1, mixes + 2];
+  return {
+    darker: new Map([[s2, s1], [h12, q01], [s1, h01], [q01, h01]]),
+    lighter: new Map([[s1, h12], [h12, s2], [q01, h12], [h01, s1]]),
+    isWater: (value) => (value >= base && value < base + 4) || (value >= mixes && value < mixes + WATER_MIXES),
+  };
+}
+
 /**
  * Dashes along one row of the canvas: the row is cut into cells `cell` wide, the cut moved left by a seeded amount; a cell
  * holds a dash `percent` times in 100; the dash is `min` to `min + span - 1` long (the cell at most) and starts at a
@@ -160,10 +178,11 @@ export function paintWater(pixels: Uint16Array, mass: Uint8Array, w: number, h: 
   }
 
   // Ripples: dashes a step darker, then a step lighter, than what they lie on; short and close far off, long and sparse near.
-  const darker = change(new Map([[s2, s1], [h12, q01], [s1, h01], [q01, h01]]));
+  const steps = waterSteps(base, mixes);
+  const darker = change(steps.darker);
   const dark = stream('dark');
   for (let d = 1; d < rows; d++) row(dark, d, 24 + (d >> 1), 3 + (d >> 3), 4 + (d >> 2), 16, darker);
-  const lighter = change(new Map([[s1, h12], [h12, s2], [q01, h12], [h01, s1]]));
+  const lighter = change(steps.lighter);
   const light = stream('light');
   for (let d = 4; d < rows; d++) row(light, d, 30 + (d >> 1), 4 + (d >> 3), 5 + (d >> 2), 18, lighter);
   // Glints near the far bank: the ramp's lightest colour, with a softer pixel at each end.
