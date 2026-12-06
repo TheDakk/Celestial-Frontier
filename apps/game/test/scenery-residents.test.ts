@@ -7,7 +7,7 @@ import { buildTimeline } from '@cf/motion';
 import rosters from '../../../fixtures/current/rosters.json' with { type: 'json' };
 import recorded from '../../../fixtures/v1/recorded/landing-residents.json' with { type: 'json' };
 import {
-  FAUNA_FREE_RULE, PLACEMENT_RULE, RESIDENT_ALERT, meetResidents, pickFlora, pickResidents, planResidents, regionHasFauna, residentClass, residentPose, residentSetting, type Genome,
+  FAUNA_FREE_RULE, PLACEMENT_RULE, RESIDENT_ALERT, hasFlightPicture, mediaSetting, meetResidents, pickFlora, pickResidents, planResidents, regionHasFauna, residentClass, residentPose, residentSetting, type Genome,
 } from '../src/scenery';
 
 const earth = (rosters as unknown as { earth: Genome[][] }).earth[0]!;
@@ -173,7 +173,6 @@ describe('placement by setting (the named improvement on the legacy game)', () =
       expect(setting('Sea Urchin', shore)).toBe('water');
       expect(setting('Carp', shore)).toBe('water');
       expect(setting('Civet', shore)).toBe('land');
-      expect(setting('Kingfisher', shore)).toBe('air');
     }
     // Ground first or water first, and a duck of all three: each is of both the ground and the water.
     for (const name of ['Platypus', 'Seal', 'Duck']) {
@@ -187,6 +186,52 @@ describe('placement by setting (the named improvement on the legacy game)', () =
       for (const shore of [true, false]) expect(residentSetting(genome, shore)).toBe(cls === 'aqua' ? 'water' : cls);
       expect(residentSetting({ ...genome, _earthName: 'No Such Animal' }, true)).toBe(cls === 'aqua' ? 'water' : cls);
     }
+  });
+
+  it('near birds stand: with no flight picture a flyer that is also of the ground stands on the ground, and only one of the air alone is in the air', () => {
+    // No species has a flight picture today.
+    for (const genome of every) expect(hasFlightPicture(genome)).toBe(false);
+    const bird = (name: string): Genome => ({ ...landOnly[0]!, _earthName: name });
+    for (const name of ['Kingfisher', 'Pheasant', 'Bat', 'Eagle']) {
+      expect(hasFlightPicture(bird(name)), name).toBe(false);
+      for (const shore of [true, false]) {
+        expect(residentSetting(bird(name), shore), name).toBe('land');
+        // With a flight picture, and nothing else changed, it is in the air.
+        expect(residentSetting(bird(name), shore, true), name).toBe('air');
+      }
+    }
+    // By the media alone: air only stays in the air; air and water, not ground, is in the water; air and ground on the ground.
+    for (const shore of [true, false]) {
+      expect([mediaSetting(['air'], shore, false), mediaSetting(['air', 'water'], shore, false), mediaSetting(['air', 'ground'], shore, false)]).toEqual(['air', 'water', 'land']);
+      expect([mediaSetting(['air'], shore, true), mediaSetting(['air', 'water'], shore, true), mediaSetting(['air', 'ground'], shore, true)]).toEqual(['air', 'air', 'air']);
+      // The air not first is not a flyer's rule: the first medium, with or without a flight picture.
+      for (const flies of [true, false]) expect([mediaSetting(['water', 'air'], shore, flies), mediaSetting(['ground', 'air'], shore, flies), mediaSetting(['water'], shore, flies)]).toEqual(['water', 'land', 'water']);
+    }
+    // Of ground and water both, the shore comes first, flight picture or none.
+    for (const flies of [true, false]) expect([mediaSetting(['air', 'water', 'ground'], true, flies), mediaSetting(['air', 'water', 'ground'], false, flies)]).toEqual(['shore', 'land']);
+    // In a landing: the birds stand on ground places, each with the land's setting (so the painter gives it a shadow), and no air place is taken.
+    const roster = zoo(['Kingfisher', 'Pheasant', 'Eagle', 'Civet', 'Sea Urchin']);
+    let birds = 0;
+    for (const salt of SALTS) {
+      const stood = plan({ roster, salt });
+      for (const one of stood.residents) {
+        expect(one.setting).not.toBe('air');
+        expect(marked('air')).not.toContain(at(one.place));
+        if (['Kingfisher', 'Pheasant', 'Eagle'].includes(nameOf(one))) { expect(one.setting).toBe('land'); expect(marked('ground')).toContain(at(one.place)); birds += 1; }
+      }
+      // The same landing once they have flight pictures: a bird it stands is on an air place.
+      for (const one of plan({ roster, salt, flight: () => true }).residents.filter((r) => ['Kingfisher', 'Pheasant', 'Eagle'].includes(nameOf(r)))) {
+        expect(one.setting).toBe('air');
+        expect(marked('air')).toContain(at(one.place));
+      }
+    }
+    expect(birds).toBeGreaterThan(100);
+    // A species with no Earth profile has no media: a floater of the legacy air class is in the air as before.
+    const floaters = every.filter((g) => g['kingdom'] === 'fauna' && residentClass(g) === 'air');
+    expect(floaters.length).toBeGreaterThan(2);
+    for (const genome of floaters) expect(residentSetting(genome, true)).toBe('air');
+    expect(plan({ roster: floaters }).residents.every((r) => r.setting === 'air' && marked('air').includes(at(r.place)))).toBe(true);
+    expect(plan({ roster: floaters }).residents.length).toBe(2);
   });
 
   it('a sea urchin is never on a ground place: it is in the water, or it does not stand', () => {
@@ -237,11 +282,12 @@ describe('placement by setting (the named improvement on the legacy game)', () =
   });
 
   it('one with no free place of its setting is passed over for the next, never moved to another setting', () => {
-    // Five flyers and one civet on a scene with two air places: two fly, the civet stands, nobody else.
+    // Five flyers, each with a flight picture, and one civet on a scene with two air places: two fly, the civet stands, nobody else.
+    const flight = (): boolean => true;
     const roster = zoo(['Kingfisher', 'Swift', 'Eagle', 'Owl', 'Bat', 'Civet']);
     expect(marked('air')).toHaveLength(2);
     for (const salt of SALTS) {
-      const stood = plan({ roster, salt });
+      const stood = plan({ roster, salt, flight });
       expect(stood.residents).toHaveLength(3);
       const flyers = stood.residents.filter((r) => r.setting === 'air');
       expect(flyers.map((r) => at(r.place)).sort()).toEqual([...marked('air')].sort());
@@ -249,12 +295,12 @@ describe('placement by setting (the named improvement on the legacy game)', () =
       for (const one of stood.residents) expect(marked(one.setting === 'air' ? 'air' : 'ground')).toContain(at(one.place));
     }
     // With nobody but flyers the view holds two, and says which kind of place ran out.
-    const birds = plan({ roster: zoo(['Kingfisher', 'Swift', 'Eagle', 'Owl']) });
+    const birds = plan({ roster: zoo(['Kingfisher', 'Swift', 'Eagle', 'Owl']), flight });
     expect(birds.residents).toHaveLength(2);
     expect(birds.residents.every((r) => r.setting === 'air')).toBe(true);
     expect(birds.gaps).toEqual(['places:air']);
     // No place of its setting at all: it does not stand, on any place.
-    const none = plan({ roster: zoo(['Kingfisher', 'Swift', 'Sea Urchin']), places: { ...places('wide'), air: [], water: [] } });
+    const none = plan({ roster: zoo(['Kingfisher', 'Swift', 'Sea Urchin']), flight, places: { ...places('wide'), air: [], water: [] } });
     expect(none.residents).toEqual([]);
     expect(none.gaps).toEqual(['places:air', 'places:water']);
   });

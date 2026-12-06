@@ -40,7 +40,7 @@ import type { SizeClass } from '../events';
 import { DESCENT_PROMPT_BUTTONS, type DescentPrompt } from '../landing';
 import { paintPixels } from '../platform/canvas';
 import {
-  LANDING_WORDS, landingScene, paintScene, planResidents, residentPose, sceneLayers, sceneTint,
+  LANDING_WORDS, landingScene, paintScene, planResidents, residentPose, sceneLayers, sceneTint, stoodResident,
   type ColouredPicture, type Genome, type LandingScene, type ResidentPlan, type SceneKits, type SceneLayers, type Stood, type WeatherClock,
 } from '../scenery';
 import { icon, localizeElement, mountScrollCue, type LocaleId } from '../ui';
@@ -254,7 +254,7 @@ export function landingScreen(ports: LandingPorts): LandingScreen {
       const layers = composed === null ? null : sceneLayers(composed, { seed: world.planet.seed, light: scene.light, aurora: scene.aurora, era: scene.era, tint });
       const plan = composed === null ? { residents: [], flora: [], gaps: [] } : planResidents({
         roster: world.roster, planetSeed: world.planet.seed, salt: open.view.salt, route: scene.route, regionKey: open.view.regionKey,
-        sizeClass: ctx.sizeClass(), places: composed.slots, vegetation: scene.request.vegetation,
+        sizeClass: ctx.sizeClass(), places: composed.slots, vegetation: scene.request.vegetation, water: scene.request.water,
       });
       gaps.push(...(layers?.gaps ?? []), ...plan.gaps);
       drawn = { key, scene, kit: found?.kit ?? null, composed, layers, plan, gaps };
@@ -282,7 +282,7 @@ export function landingScreen(ports: LandingPorts): LandingScreen {
         const [w, h] = STAGE_SIZE[stage()];
         paintPixels(canvas, { w, h, pixels: new Uint8Array(w * h).fill(1) }, [0, 0x101828]);
       } else {
-        const stood = poses.map(({ one, pose }): Stood => ({ picture: ports.picture(one.genome, pose.pose), x: one.place.x, ground: one.place.ground, mirrored: pose.mirrored, kind: one.kind }));
+        const stood = poses.map(({ one, pose }): Stood => stoodResident(one, pose, ports.picture));
         const animals = stood.slice(0, now.plan.residents.length);
         const underGround = now.scene.route === 'reef' || now.scene.route === 'abyss';
         const frame = paintScene(now.layers, now.kit, now.scene.light, now.scene.route, {

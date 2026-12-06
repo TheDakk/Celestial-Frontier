@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PIXEL_EYE } from '@cf/art-format';
 import { composeScene, parseSceneKit, shadowColour, shadowShade, waterSteps } from '@cf/art-scene';
 import { testSceneKitText } from '@cf/art-testparts';
-import { paintScene, sceneLayers, type SceneLayers, type Stood } from '../src/scenery';
+import { paintScene, sceneLayers, stoodResident, type Resident, type SceneLayers, type Stood } from '../src/scenery';
 
 // How a picture stood in a landing's scene is joined to it: the point it is drawn at, and its contact with its place.
 const kit = parseSceneKit(testSceneKitText('land'));
@@ -121,6 +121,26 @@ describe('contact (the named improvement)', () => {
     const [rest, lunge] = [thin(40), thin(64)];
     expect(shadowOf({ ...stoodOn(place, lunge), rest })).toBe(shadowOf(stoodOn(place, rest)));
     expect(shadowOf(stoodOn(place, lunge))).not.toBe(shadowOf(stoodOn(place, rest)));
+  });
+
+  it('a resident\'s shadow does not shift during its alert pose: the screen stands it with its rest picture, and its setting', () => {
+    const place = on('ground');
+    const thin = (w: number) => ({ buffer: { w, h: 2, pixels: Uint8Array.from({ length: w * 2 }, (_, i) => (i < w ? PIXEL_EYE : 0)) }, table: PINK_TABLE, rim });
+    // A species whose alert pose is half again as wide as its rest.
+    const asked: string[] = [];
+    const picture = (_genome: unknown, pose: string) => { asked.push(pose); return pose === 'rest' ? thin(40) : thin(64); };
+    const resident: Resident = { genome: { seed: 1 }, kind: 'animal', setting: 'land', place: { x: place.x, ground: place.ground }, mirrored: false, alertEveryMs: 7000 };
+    const shadowOf = (stood: Stood): string => JSON.stringify(changed(paint([stood])).filter(([, y]) => y !== place.ground));
+    const [resting, alert] = [stoodResident(resident, { pose: 'rest', mirrored: false, gaps: [] }, picture), stoodResident(resident, { pose: 'alert', mirrored: true, gaps: [] }, picture)];
+    expect(asked).toEqual(['rest', 'rest', 'alert', 'rest']);
+    expect([alert.picture.buffer.w, alert.rest.buffer.w, alert.mirrored, alert.x, alert.ground, alert.kind, alert.setting]).toEqual([64, 40, true, place.x, place.ground, 'animal', 'land']);
+    expect(shadowOf(resting).length).toBeGreaterThan(200);
+    expect(shadowOf(alert)).toBe(shadowOf(resting));
+    // Stood without its rest picture, the same alert pose moves the shadow: the check sees a shift when there is one.
+    const { rest: _rest, ...bare } = alert;
+    expect(shadowOf(bare)).not.toBe(shadowOf(resting));
+    // Its setting is the resident's own, said to the painter: a flyer over a ground place has no shadow.
+    expect(changed(paint([stoodResident({ ...resident, setting: 'air' }, { pose: 'rest', mirrored: false, gaps: [] }, picture)]))).toEqual([]);
   });
 
   it('a shadow lies on the kit\'s own pixels only: never on water, never on another stood picture; a whole shadow over a half one is whole', () => {

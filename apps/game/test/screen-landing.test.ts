@@ -371,6 +371,32 @@ describe('the descent prompt', () => {
   });
 });
 
+describe('who stands where the river is frozen', () => {
+  it('a water animal is passed over on a frozen river, where the same landing stands one in the water by day', async () => {
+    const booted = await page({ backend: await pastTraining(), width: 1280, height: 800 });
+    const ctx = { bus: booted.env.bus, sizeClass: () => 'wide' as const, inputMode: () => 'mouse' as const };
+    const state = (id: string) => { screen(booted).fixtures.find((one) => one.id === id)!.setup(ctx); return screen(booted).shown()!; };
+    const places = (water: 'liquid' | 'frozen') => composeScene(parseSceneKit(testSceneKitText('land')), { worldSeed: 133, regionKey: 'temperate', route: 'land', stage: 'wide', light: 'day', vegetation: true, water }).slots;
+    const at = (slot: { x: number; ground: number }): string => `${slot.x},${slot.ground}`;
+    // By day, the same world, region and salt: the river is liquid and one of the three is in the water.
+    const day = state('landing-earth-temperate-day');
+    expect(day.scene.request.water).toBe('liquid');
+    const swimmers = day.residents.residents.filter((one) => one.setting === 'water');
+    expect(swimmers.length).toBeGreaterThan(0);
+    for (const one of swimmers) expect(places('liquid').water.map(at)).toContain(at(one.place));
+    // Under lying snow the river is ice: nobody is in the water or at the shore, and the view still holds three, on the ground.
+    const winter = state('landing-earth-winter');
+    expect([winter.scene.light, winter.scene.request.water, winter.view.salt]).toEqual(['snow', 'frozen', day.view.salt]);
+    expect(winter.residents.residents).toHaveLength(3);
+    for (const one of winter.residents.residents) {
+      expect(one.setting).toBe('land');
+      expect(places('frozen').water.map(at)).not.toContain(at(one.place));
+      expect(places('frozen').ground.map(at)).toContain(at(one.place));
+    }
+    for (const one of swimmers) expect(winter.residents.residents.map((r) => r.genome['seed'])).not.toContain(one.genome['seed']);
+  });
+});
+
 describe('the states the layout check draws', () => {
   it('each of the nine opens its scene, by its route, and the prompt its own', async () => {
     const booted = await page({ backend: await pastTraining(), width: 1280, height: 800 });

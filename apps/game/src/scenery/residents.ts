@@ -22,6 +22,11 @@
    ground, in the water, at the shore (part in the water) or in the air. One with no free place of its setting is
    passed over for the next in the shuffle; none ever stands in another setting. The deep, the reef and a deck are
    as the legacy game has them under either rule.
+
+   NEAR BIRDS STAND (the ruling from art trial 0756): no species has a flight picture yet, and a bird at rest on an
+   air place stands feet down in the sky. Until `hasFlightPicture` says a species has one, an Earth animal whose first
+   medium is the air lives in the air only if its media hold nothing else: one that is also of the ground stands on
+   the ground at rest, with a shadow; one also of the water and not of the ground is in the water.
    HOW MANY and the alert are the painted port's (`worldlife/residents.ts`): three on a wide or a medium view, one on
    a compact one; each plays the motion kit's `idle` and, every 6 to 14 seconds of its own, `alert`. Under reduced
    motion each stands at rest. */
@@ -36,6 +41,7 @@ import { earthFaunaMedia } from '@cf/species-data';
 import { regionHasFauna } from './profile';
 
 export type Genome = Readonly<Record<string, unknown>>;
+const REST = 'rest';
 export type ResidentClass = 'land' | 'aqua' | 'air';
 
 /** How many creatures stand in a scene, by the view (the painted port's desktop 3, phone 1). */
@@ -76,17 +82,32 @@ export function residentClass(genome: Genome): ResidentClass {
 }
 
 /**
+ * Whether a species has a picture of itself in flight, to be shown on an air place. None has one today: every pack
+ * holds standing poses only. The flight-shape work switches this on for the species it draws, and nothing else
+ * changes then: a flyer with a flight picture lives in the air (`residentSetting`).
+ */
+export function hasFlightPicture(_genome: Genome): boolean {
+  return false;
+}
+
+/** The setting of an animal whose profile names these media, in order (at least one): see `residentSetting`. */
+export function mediaSetting(media: readonly ('ground' | 'water' | 'air')[], shore: boolean, flies: boolean): ResidentSetting {
+  if (media.includes('ground') && media.includes('water')) return shore ? 'shore' : 'land';
+  if (media[0] === 'air' && !flies) return media.includes('ground') ? 'land' : media.includes('water') ? 'water' : 'air';
+  return media[0] === 'ground' || media[0] === undefined ? 'land' : media[0];
+}
+
+/**
  * The setting a creature lives in. An Earth animal's is read from its profile's media: one of both the ground and
  * the water lives at the shore where the scene has a shore place (`shore`), else on the ground; any other lives in
- * the first medium its profile names. A species with no Earth profile is classed as the legacy landing classes it.
+ * the first medium its profile names, but that one of the air with no flight picture (`flies` false) lives in the
+ * air only when its media hold nothing else: also of the ground, it is on the ground; else also of the water, in the
+ * water. A species with no Earth profile has no media, and is classed as the legacy landing classes it.
  */
-export function residentSetting(genome: Genome, shore: boolean): ResidentSetting {
+export function residentSetting(genome: Genome, shore: boolean, flies: boolean = hasFlightPicture(genome)): ResidentSetting {
   const name = genome['_earthName'];
   const media = typeof name === 'string' ? earthFaunaMedia(name) : undefined;
-  if (media !== undefined && media.length > 0) {
-    if (media.includes('ground') && media.includes('water')) return shore ? 'shore' : 'land';
-    return media[0] === 'ground' ? 'land' : media[0]!;
-  }
+  if (media !== undefined && media.length > 0) return mediaSetting(media, shore, flies);
   const cls = residentClass(genome);
   return cls === 'aqua' ? 'water' : cls;
 }
@@ -169,6 +190,8 @@ export function planResidents(input: Readonly<{
   water?: 'liquid' | 'frozen' | 'none';
   faunaFree?: typeof FAUNA_FREE_RULE;
   placement?: typeof PLACEMENT_RULE;
+  /** Whether a species has a flight picture: `hasFlightPicture` when not given. */
+  flight?: (genome: Genome) => boolean;
 }>): ResidentPlan {
   const { route, places } = input;
   const gaps: string[] = [];
@@ -193,7 +216,7 @@ export function planResidents(input: Readonly<{
     const short = new Set<string>();
     for (const genome of meetResidents(input.roster, input.planetSeed, input.salt)) {
       if (stood.length >= count) break;
-      const setting = residentSetting(genome, shore);
+      const setting = residentSetting(genome, shore, (input.flight ?? hasFlightPicture)(genome));
       const slot = free[setting].shift();
       if (slot === undefined) short.add(`places:${SETTING_PLACES[setting]}`);
       else stood.push(one(genome, slot, 'animal', setting, draw));
@@ -213,6 +236,20 @@ export function planResidents(input: Readonly<{
   return Object.freeze({ residents: Object.freeze(residents), flora: Object.freeze(flora), gaps: Object.freeze(gaps) });
 }
 
+/**
+ * A resident as the painter stands it, in the pose it is doing now: its picture in that pose, its picture at rest
+ * (the shadow under it is measured from that, so it does not shift as the pose changes) and its setting. `picture`
+ * gives a species' picture in a pose.
+ */
+export function stoodResident<P>(resident: Resident, pose: ResidentPose, picture: (genome: Genome, pose: string) => P): {
+  readonly picture: P; readonly rest: P; readonly x: number; readonly ground: number; readonly mirrored: boolean; readonly kind: Resident['kind']; readonly setting: ResidentSetting;
+} {
+  return {
+    picture: picture(resident.genome, pose.pose), rest: picture(resident.genome, REST), x: resident.place.x, ground: resident.place.ground,
+    mirrored: pose.mirrored, kind: resident.kind, setting: resident.setting,
+  };
+}
+
 export interface ResidentPose {
   /** The pose its picture is drawn in. */
   readonly pose: string;
@@ -221,7 +258,6 @@ export interface ResidentPose {
   readonly gaps: readonly string[];
 }
 const isTemplate = (name: string): name is TemplateName => (TEMPLATE_NAMES as readonly string[]).includes(name);
-const REST = 'rest';
 
 /** What a resident is doing `ms` after the scene opened: its resting loop, and for the length of the motion kit's
  *  `alert` at the start of each of its alert periods, that. Never throws: a body the kit has no template for rests. */
