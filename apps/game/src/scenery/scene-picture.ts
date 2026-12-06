@@ -6,7 +6,7 @@
    ground plane, then the creatures, the plants and the weather, then the kit's frame over them all.
 
    Drawn by code here, plainly, until each has its art: the aurora (curtains of three solid bands, behind the far
-   ridge and mirrored in the water) and a settlement of its era on the kit's settlement place (blocks in four shades;
+   ridge) and a settlement of its era on the kit's settlement place (blocks in four shades;
    its windows are lit at dusk and at night). What falls (rain, snow, dust, ash) is a stand-in for the drawn weather
    states: plain streaks and flakes by a stream of the world's seed, the same at the same millisecond on every
    device. No dot or checker mesh: every mark is a solid run.

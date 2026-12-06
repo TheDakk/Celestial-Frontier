@@ -102,12 +102,12 @@ describe('the light, in the legacy order', () => {
     const summer = secondWhere((s) => earth(s), (one) => one.time === 'day' && one.weather === null && !one.snowLying);
     expect(seasonAt(EARTH, env, summer)).toBeGreaterThanOrEqual(-0.45);
     expect([landingScene(earth(summer)).light, landingScene(earth(summer)).request.water]).toEqual(['day', 'liquid']);
-    // The kit draws the ice in place of the mirror, and its snow colours.
+    // The kit draws the ice in place of the water band, and its snow colours.
     const kit = parseSceneKit(testSceneKitText('land'));
-    const names = (request: typeof scene.request): string[] => composeScene(kit, request).steps.map((step) => (step.kind === 'plane' ? step.name : step.kind === 'water' ? 'mirror' : `(${step.name})`));
+    const names = (request: typeof scene.request): string[] => composeScene(kit, request).steps.map((step) => (step.kind === 'plane' ? step.name : step.kind === 'water' ? 'water' : `(${step.name})`));
     expect(names(scene.request)).toContain('ice');
-    expect(names(scene.request)).not.toContain('mirror');
-    expect(names(landingScene(earth(summer)).request)).toContain('mirror');
+    expect(names(scene.request)).not.toContain('water');
+    expect(names(landingScene(earth(summer)).request)).toContain('water');
     expect(composeScene(kit, scene.request).colours).toEqual([0, ...kit.ramps.flatMap((ramp) => ramp.lights.snow)]);
   });
 
