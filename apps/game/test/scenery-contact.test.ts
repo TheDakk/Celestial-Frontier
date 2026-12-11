@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PIXEL_EYE } from '@cf/art-format';
 import { composeScene, parseSceneKit, shadowColour, shadowShade, waterSteps } from '@cf/art-scene';
 import { testSceneKitText } from '@cf/art-testparts';
-import { paintScene, sceneLayers, stoodResident, type Resident, type SceneLayers, type Stood } from '../src/scenery';
+import { paintScene, sceneLayers, stoodResident, type Resident, type SceneFrame, type SceneLayers, type Stood } from '../src/scenery';
 
 // How a picture stood in a landing's scene is joined to it: the point it is drawn at, and its contact with its place.
 const kit = parseSceneKit(testSceneKitText('land'));
@@ -47,6 +47,86 @@ describe('where a stood picture is drawn', () => {
     expect(whole).toBeGreaterThan(1000);
     expect(rained(big)).toBe(whole);
     expect(rained({ ...big, setting: 'land' })).toBeLessThan(whole);
+  });
+});
+
+describe('far to near, all together', () => {
+  const composed = scene('day');
+  const layers = sceneLayers(composed, { ...plain, light: 'day' });
+  const GREEN = 0x00ff00;
+  /** A whole block of one colour, shown as given in every light and setting (the eye's value). */
+  const solid = (w: number, h: number, colour: number) => ({ buffer: { w, h, pixels: new Uint8Array(w * h).fill(PIXEL_EYE) }, table: Array.from({ length: PIXEL_EYE + 1 }, (_, v) => (v === PIXEL_EYE ? colour : 0)), rim });
+  const [W, H] = [40, 20];
+  /** The frame's colour on every pixel both boxes cover and the kit's frame leaves open: `a` stands `dx` columns right of `b` and `dy` rows nearer. */
+  const shared = (frame: SceneFrame, at: { x: number; ground: number }, dx: number, dy: number): Set<number> => {
+    const seen = new Set<number>();
+    const left = (x: number): number => x - ((W - 1) >> 1);
+    for (let y = at.ground + dy - H + 1; y <= at.ground; y++) for (let x = left(at.x) + dx; x < left(at.x) + W; x++) if (layers.frame[y * frame.w + x] === 0) seen.add(frame.colours[frame.pixels[y * frame.w + x]!]!);
+    return seen;
+  };
+  const paint = (stood: readonly Stood[], extra: Partial<Parameters<typeof paintScene>[4]> = {}) => paintScene(layers, kit, 'day', 'land', { ...still, stood, ...extra });
+  const orders = <T,>(a: T, b: T): T[][] => [[a, b], [b, a]];
+
+  it('a near animal is drawn over a far plant whose box it overlaps, and a near plant over a far animal: whatever order they are given in', () => {
+    const place = composed.slots.ground[0]!;
+    const far = { x: place.x, ground: place.ground - 6 };
+    const near = { x: place.x + 12, ground: place.ground };
+    for (const [farKind, nearKind] of [['plant', 'animal'], ['animal', 'plant'], ['animal', 'animal'], ['plant', 'plant']] as const) {
+      const a: Stood = { picture: solid(W, H, GREEN), ...far, mirrored: false, kind: farKind };
+      const b: Stood = { picture: solid(W, H, PINK), ...near, mirrored: false, kind: nearKind };
+      for (const stood of orders(a, b)) {
+        const frame = paint(stood);
+        // Where both stand, the near one's colour alone; the far one is still seen where the near one is not.
+        expect(shared(frame, far, 12, 6), `${farKind} far, ${nearKind} near`).toEqual(new Set([PINK]));
+        expect(frame.pixels.some((v) => frame.colours[v] === GREEN)).toBe(true);
+      }
+    }
+  });
+
+  it('on the same row an animal is drawn over a plant, whatever order they are given in; two of a kind keep the order given', () => {
+    const place = composed.slots.ground[0]!;
+    const plant: Stood = { picture: solid(W, H, GREEN), x: place.x, ground: place.ground, mirrored: false, kind: 'plant' };
+    const animal: Stood = { picture: solid(W, H, PINK), x: place.x + 12, ground: place.ground, mirrored: false, kind: 'animal' };
+    for (const stood of orders(plant, animal)) expect(shared(paint(stood), place, 12, 0)).toEqual(new Set([PINK]));
+    // The other way about in columns: still the animal.
+    for (const stood of orders({ ...animal, x: place.x }, { ...plant, x: place.x + 12 })) expect(shared(paint(stood), place, 12, 0)).toEqual(new Set([PINK]));
+    const second: Stood = { ...animal, picture: solid(W, H, GREEN), x: place.x };
+    expect(shared(paint([second, animal]), place, 12, 0)).toEqual(new Set([PINK]));
+    expect(shared(paint([animal, second]), place, 12, 0)).toEqual(new Set([GREEN]));
+  });
+
+  it('the order is within a point: what is in the water stays under the ground plane and what is in the air over the weather, among others nearer and farther', () => {
+    // A pixel the ground plane draws and the frame does not: a picture in the water there is hidden, however near.
+    const on = layers.ground.findIndex((v, i) => v !== 0 && layers.frame[i] === 0);
+    const [gx, gy] = [on % layers.w, Math.floor(on / layers.w)];
+    const BLUE = 0x0000ff;
+    const wet: Stood = { picture: solid(1, 1, BLUE), x: gx, ground: gy, mirrored: false, kind: 'animal', setting: 'water' };
+    const place = composed.slots.ground[0]!;
+    const plant: Stood = { picture: solid(W, H, GREEN), x: place.x, ground: Math.min(place.ground, gy - 1), mirrored: false, kind: 'plant', setting: 'land' };
+    const air = composed.slots.air[0]!;
+    const flyer: Stood = { picture: solid(60, 40, PINK), x: air.x, ground: air.ground, mirrored: false, kind: 'animal', setting: 'air' };
+    const count = (frame: SceneFrame, colour: number): number => frame.pixels.reduce((n, v) => n + (frame.colours[v] === colour ? 1 : 0), 0);
+    const whole = count(paint([flyer]), PINK);
+    for (const stood of [[wet, plant, flyer], [flyer, plant, wet], [plant, flyer, wet]]) {
+      const frame = paint(stood, { falling: 'rain', ms: 400 });
+      expect(count(frame, BLUE)).toBe(0);
+      expect(count(frame, PINK)).toBe(whole);
+      expect(count(frame, GREEN)).toBeGreaterThan(0);
+    }
+    // The same picture said to be of the land is seen: the ground plane hid it, not the order.
+    expect(count(paint([{ ...wet, setting: 'land' }, plant, flyer]), BLUE)).toBe(1);
+    // In the water too the nearer is over the farther: two swimmers in the band, given either way.
+    const band = layers.water!;
+    const row = band.first + 30 <= band.last ? band.first + 30 : band.last;
+    const pool = composed.slots.water[0]!;
+    const [back, front] = [{ x: pool.x, ground: row - 4 }, { x: pool.x + 12, ground: row }];
+    for (const stood of orders<Stood>({ picture: solid(W, H, GREEN), ...back, mirrored: false, kind: 'animal', setting: 'water' }, { picture: solid(W, H, PINK), ...front, mirrored: false, kind: 'animal', setting: 'water' })) {
+      const frame = paintScene({ ...layers, ground: new Uint16Array(layers.ground.length), frame: new Uint16Array(layers.frame.length) }, kit, 'day', 'land', { ...still, stood });
+      // Above the far one's surface row both are drawn whole: where they overlap there, the near one.
+      const seen = new Set<number>();
+      for (let y = front.ground - H + 9; y <= back.ground; y++) for (let x = front.x - ((W - 1) >> 1); x < back.x - ((W - 1) >> 1) + W; x++) seen.add(frame.colours[frame.pixels[y * frame.w + x]!]!);
+      expect(seen).toEqual(new Set([PINK]));
+    }
   });
 });
 

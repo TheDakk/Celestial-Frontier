@@ -223,9 +223,11 @@ export interface SceneFrame { readonly w: number; readonly h: number; readonly p
 
 /**
  * One frame of a scene. `swimmers` are drawn under the ground plane, and with them each of `stood` whose setting is
- * the water or the shore; the rest of `stood` (creatures, then plants, in the order given) over the ground;
- * `falling` is the weather falling, or null; then each of `stood` whose setting is the air; then the kit's frame lies
- * over them all. Every stood picture's colours pass through `stoodColours` (the light of this kit, light and route,
+ * the water or the shore; the rest of `stood` over the ground; `falling` is the weather falling, or null; then each
+ * of `stood` whose setting is the air; then the kit's frame lies over them all. At each of those points `stood` is
+ * drawn far to near, creatures and plants together: in the order of the rows they stand on, whatever order they are
+ * given in; on one row the plants first, and two of a kind in the order given. (An IMPROVEMENT on the legacy order,
+ * creatures then plants, by which a far plant was drawn over a near creature.) Every stood picture's colours pass through `stoodColours` (the light of this kit, light and route,
  * and the scene's own colour for the picture's setting), and its rim is added after, unlit. `ms` moves what falls.
  *
  * Contact, by a picture's setting, with a kit: on the land a shadow is laid on the kit's pixels before the picture is
@@ -326,15 +328,17 @@ export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: Sce
   const lay = (plane: Uint16Array): void => { for (let i = 0; i < plane.length; i++) if (plane[i] !== 0) pixels[i] = plane[i]!; };
   const inWater = (one: Stood): boolean => { const setting = settingOf(one); return banked && (setting === 'water' || setting === 'shore'); };
   const flying = (one: Stood): boolean => banked && settingOf(one) === 'air';
+  // Far to near, animals and plants together: by the row each stands on; on one row plants first, then the order given.
+  const stood = input.stood.map((one, i) => ({ one, i })).sort((a, b) => a.one.ground - b.one.ground || Number(a.one.kind === 'animal') - Number(b.one.kind === 'animal') || a.i - b.i).map(({ one }) => one);
   for (const one of input.swimmers) stand(one);
-  for (const one of input.stood) if (inWater(one)) stand(one);
+  for (const one of stood) if (inWater(one)) stand(one);
   lay(layers.ground);
-  for (const one of input.stood) if (!inWater(one) && !flying(one)) stand(one);
+  for (const one of stood) if (!inWater(one) && !flying(one)) stand(one);
   if (input.falling !== null && FALLING[input.falling].count > 0) {
     colours.push(FALLING[input.falling].colour);
     drawFalling(pixels, w, h, input.falling, input.seed, input.ms, colours.length - 1);
   }
-  for (const one of input.stood) if (flying(one)) stand(one);
+  for (const one of stood) if (flying(one)) stand(one);
   lay(layers.frame);
   return { w, h, pixels, colours };
 }
