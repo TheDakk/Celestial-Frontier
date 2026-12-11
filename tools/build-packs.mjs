@@ -2,7 +2,9 @@
 // on every run. It reads the commit with git (never the artwork folder's working files) and changes nothing there.
 // Usage: node tools/build-packs.mjs --art <artwork folder> [--commit <rev>] [--kits a,b] [--out <folder>] [--manifest <file>]
 // Prints one line a pack (name, bytes, sha256) and the commit it read. Exit code 1, with the reason, on any refusal:
-// a refused run leaves the manifest and the packs folder as they were.
+// a refused run leaves the manifest and the packs folder as they were. A commit with no parts/palette.txt is refused:
+// no art was found there. The only files it ever removes are packs the manifest it replaces lists and the new one
+// does not; no other file of the packs folder is touched.
 //
 // The rule, in the manifest's order (names within a row sorted by code unit; the files of one pack joined by one line end):
 //   parts-shared            parts/palette.txt
@@ -14,7 +16,7 @@
 // A parts pack over the size limit is split into <name>-1, <name>-2, ... at the start of a block (see splitAtBlocks).
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,6 +51,9 @@ const GROWTH = 'growth';
 /** The words that open a top-level block of the part text: at each, parseCatalogueText closes every block still open. */
 const BLOCK_WORDS = new Set(['palette', 'part', 'scaffold', 'fallback', 'species']);
 const LINE_END = 10;
+const PALETTE = 'parts/palette.txt';
+/** What git reads from its environment in place of the folder it is run in: none of it may reach the artwork's git. */
+const GIT_REDIRECTS = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_COMMON_DIR', 'GIT_NAMESPACE', 'GIT_PREFIX', 'GIT_GRAFT_FILE', 'GIT_SHALLOW_FILE', 'GIT_CEILING_DIRECTORIES'];
 const isBlank = (byte) => byte === 32 || (byte >= 9 && byte <= 13);
 const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -112,8 +117,9 @@ function joinFiles(files) {
  * The packs of a set of artwork files (`path` relative to the artwork root), in the manifest's order. Pure.
  * `kits` names the regions whose scenery kit is packed (every region without it); `limit` is the most bytes of one
  * pack (PACK_MAX_BYTES without it). A file whose name begins with a dot is no art and is passed over. Throws, naming
- * the file, on a file under parts/ that fits no row of the rule, on a pack over the limit that cannot be split, and
- * on a region of `kits` that has no kit.
+ * the file, on a file under parts/ that fits no row of the rule, on a packed file that is not UTF-8 (the game refuses
+ * such a pack), on a pack over the limit that cannot be split, on a region of `kits` that has no kit, and on two
+ * packs whose names or file names are the same when case is not told apart (both sources named).
  */
 export function planPacks(files, { kits, limit = PACK_MAX_BYTES } = {}) {
   let shared;
@@ -128,7 +134,7 @@ export function planPacks(files, { kits, limit = PACK_MAX_BYTES } = {}) {
     if (seg[seg.length - 1].startsWith('.')) continue;
     if (seg[0] === 'parts') {
       const base = seg.length === 3 && seg[2].endsWith('.txt') ? seg[2].slice(0, -4) : undefined;
-      if (file.path === 'parts/palette.txt') shared = file;
+      if (file.path === PALETTE) shared = file;
       else if (base === undefined) throw new Error(`${file.path} fits no pack: a parts file is parts/palette.txt or parts/<family>/<name>.txt`);
       else if (seg[1] === GROWTH) growth.push(file);
       else if (TIERS.includes(base)) tiers.set(`${seg[1]}-${base}`, file);
@@ -151,10 +157,26 @@ export function planPacks(files, { kits, limit = PACK_MAX_BYTES } = {}) {
   if (sheet) rows.push(['interface', 'interface', [sheet]]);
 
   const packs = [];
+  const from = new Map();
+  const push = (name, kind, bytes, sources) => {
+    const source = sources.length === 1 ? sources[0].path : `${sources[0].path} and ${sources.length - 1} more of its folder`;
+    const key = name.toLowerCase();
+    if (from.has(key)) throw new Error(`pack ${name}: ${from.get(key)} and ${source} would be one pack or one file; rename one of them`);
+    from.set(key, source);
+    packs.push({ name, kind, file: `${name}.txt`, bytes });
+  };
+  const strict = new TextDecoder('utf-8', { fatal: true });
   for (const [name, kind, sources] of rows) {
+    for (const source of sources) {
+      try {
+        strict.decode(source.bytes);
+      } catch {
+        throw new Error(`pack ${name}: ${source.path} is not UTF-8 text`);
+      }
+    }
     const { bytes, fileAt } = joinFiles(sources);
     if (bytes.byteLength <= limit) {
-      packs.push({ name, kind, file: `${name}.txt`, bytes });
+      push(name, kind, bytes, sources);
     } else if (kind !== 'parts') {
       // An interface sheet and a scenery kit are each read whole by the game: neither can be two packs.
       throw new Error(`pack ${name}: ${fileAt(0)} holds more than ${limit} bytes and only a parts pack can be split`);
@@ -165,29 +187,50 @@ export function planPacks(files, { kits, limit = PACK_MAX_BYTES } = {}) {
       } catch (error) {
         throw new Error(`pack ${name}: ${error.message}`);
       }
-      pieces.forEach((piece, i) => packs.push({ name: `${name}-${i + 1}`, kind, file: `${name}-${i + 1}.txt`, bytes: piece }));
+      pieces.forEach((piece, i) => push(`${name}-${i + 1}`, kind, piece, sources));
     }
   }
   return packs;
 }
 
+/** Whether something is at the path and, if so, whether it is a plain file (a link is not: writing would follow it). */
+function plainFile(path) {
+  const stat = lstatSync(path, { throwIfNoEntry: false });
+  return stat === undefined ? undefined : stat.isFile();
+}
+
+/** The pack files the manifest at the path lists; none when there is no manifest there or it cannot be read. */
+function listedFiles(manifestPath) {
+  try {
+    return parseManifest(JSON.parse(readFileSync(manifestPath, 'utf8'))).packs.map((pack) => pack.file);
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Reads the artwork folder's commit, plans its packs and, when the game's own parsers take them (parseManifest on the
  * manifest text; parseCatalogueText on the parts packs joined in order by one line end, as the game joins them), writes
- * each pack into `out`, removes every other *.txt there, and writes the manifest. A refusal throws before anything is
- * written. Resolves to the commit read (its full name) and the manifest's entries.
+ * each pack into `out` and then the manifest. It removes from `out` the pack files that the manifest it replaces lists
+ * and the new one does not, and no other file. Refused, before anything is written or removed: a commit with no
+ * parts/palette.txt (no art was found), and a pack or manifest path that holds something other than a plain file.
+ * Resolves to the commit read (its full name) and the manifest's entries.
  */
 export async function buildPacks({ art, commit = 'HEAD', out = PACKS_DIR, manifestPath = MANIFEST_PATH, kits, limit } = {}) {
   if (typeof art !== 'string' || art === '') throw new Error('no artwork folder given');
-  const git = (...args) => execFileSync('git', ['-C', art, ...args], { maxBuffer: 2 ** 31 - 1, stdio: ['ignore', 'pipe', 'pipe'] });
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !GIT_REDIRECTS.includes(name)));
+  const git = (...args) => execFileSync('git', ['-C', art, ...args], { env, maxBuffer: 2 ** 31 - 1, stdio: ['ignore', 'pipe', 'pipe'] });
   let resolved;
   try {
-    resolved = git('rev-parse', '--verify', '--quiet', `${commit}^{commit}`).toString('utf8').trim();
+    resolved = git('rev-parse', '--verify', '--quiet', '--end-of-options', `${commit}^{commit}`).toString('utf8').trim();
   } catch {
     throw new Error(`${commit} is not a commit of the artwork folder`);
   }
-  const paths = git('ls-tree', '-r', '-z', '--name-only', resolved, '--', 'parts', 'kits', 'interface').toString('utf8').split('\0').filter((path) => path !== '');
-  const files = paths.map((path) => ({ path, bytes: new Uint8Array(git('show', `${resolved}:${path}`)) }));
+  const paths = git('ls-tree', '-r', '-z', '--name-only', '--end-of-options', resolved, '--', 'parts', 'kits', 'interface').toString('utf8').split('\0').filter((path) => path !== '');
+  // Without the palette nothing was found (the folder given is not the artwork's root, or the commit holds no art):
+  // a build of nothing would empty the manifest.
+  if (!paths.includes(PALETTE)) throw new Error(`commit ${resolved} has no ${PALETTE} under the folder given: --art is the root folder of the artwork repository`);
+  const files = paths.map((path) => ({ path, bytes: new Uint8Array(git('show', '--end-of-options', `${resolved}:${path}`)) }));
 
   const planned = planPacks(files, { kits, ...(limit === undefined ? {} : { limit }) });
   const packs = planned.map(({ name, kind, file, bytes }) => ({ name, kind, file, bytes: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') }));
@@ -195,16 +238,22 @@ export async function buildPacks({ art, commit = 'HEAD', out = PACKS_DIR, manife
   parseManifest(JSON.parse(manifestText));
   const { parseCatalogueText } = await import('@cf/art-format');
   try {
-    parseCatalogueText(planned.filter((pack) => pack.kind === 'parts').map((pack) => Buffer.from(pack.bytes).toString('utf8')).join('\n'));
+    // Each pack decoded as the game's loader decodes it.
+    parseCatalogueText(planned.filter((pack) => pack.kind === 'parts').map((pack) => new TextDecoder('utf-8', { fatal: true }).decode(pack.bytes)).join('\n'));
   } catch (error) {
     throw new Error(`the parts packs joined in order are refused: ${error.message}`);
   }
+  for (const path of [...planned.map((pack) => join(out, pack.file)), manifestPath]) {
+    if (plainFile(path) === false) throw new Error(`${path} is there and is not a plain file: it is not written over`);
+  }
 
+  // Names are compared without their case: where the file system does not tell it apart, a pack renamed only in case is the new file.
+  const written = new Set(planned.map((pack) => pack.file.toLowerCase()));
+  const dropped = listedFiles(manifestPath).filter((file) => !written.has(file.toLowerCase()));
   mkdirSync(out, { recursive: true });
   for (const pack of planned) writeFileSync(join(out, pack.file), pack.bytes);
-  const written = new Set(planned.map((pack) => pack.file));
-  for (const name of readdirSync(out)) if (name.endsWith('.txt') && !written.has(name)) rmSync(join(out, name));
-  if (!existsSync(dirname(manifestPath))) mkdirSync(dirname(manifestPath), { recursive: true });
+  for (const file of dropped) if (plainFile(join(out, file)) === true) rmSync(join(out, file));
+  mkdirSync(dirname(manifestPath), { recursive: true });
   writeFileSync(manifestPath, manifestText);
   return { commit: resolved, packs };
 }
