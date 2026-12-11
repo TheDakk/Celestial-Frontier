@@ -24,6 +24,9 @@ import { COMPENDIUM_CATALOG } from './strings';
 /** The room a tile gives its specimen, in the kit's art pixels: its height always, and its width in the narrowest
  *  tile there is (the columns are counted by it). A wider tile gives its specimen all the width it has. */
 export const TILE_ART = Object.freeze({ w: 128, h: 108 });
+/** The least width of a whole tile, in art pixels, on a sheet that is not narrow: there the tiles are large, three
+ *  across the broad sheet of a wide view. */
+export const TILE_WIDE = 240;
 /** The art pixels between two tiles. */
 export const TILE_GAP = 6;
 /** The words of the gallery that the list does not have. */
@@ -139,7 +142,8 @@ export function galleryView(first: GalleryModel, ports: GalleryPorts, on: Galler
     nameScale = Number(root.ownerDocument.documentElement.style.getPropertyValue('--label-scale')) || 1;
     const high = pad.top + TILE_ART.h + wornPiece('row-rule').piece.h + NAME_PAD.block + currentSheet().font.line * nameScale + pad.bottom;
     const room = Math.floor(gridBody.clientWidth / px);
-    const columns = columnsFor(room, pad.left + TILE_ART.w + pad.right, TILE_GAP, 2);
+    const narrow = root.closest('[data-panel-w="narrow"]') !== null;
+    const columns = columnsFor(room, narrow ? pad.left + TILE_ART.w + pad.right : TILE_WIDE, TILE_GAP, 2);
     wideNow = Math.floor((room - (columns - 1) * TILE_GAP) / columns);
     artRoom = Math.max(1, wideNow - pad.left - pad.right);
     nameRoom = artRoom - NAME_PAD.inline;

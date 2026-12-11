@@ -162,6 +162,30 @@ describe('the gallery by itself', () => {
     page.view.dispose();
   });
 
+  it('on a sheet that is not narrow the tiles are large: three across the broad sheet of a wide view, where a narrow sheet of that width would hold five', () => {
+    pretendSize(770, 600);
+    try {
+      const page = alone(beasts(7));
+      const lefts = (): string[] => [...new Set(page.tiles().map((tile) => tile.style.left))];
+      // Tiles of 240 at least, 6 apart: three fit 770 (3 * 240 + 2 * 6 = 732; four need 978). Each (770 - 12) / 3 = 252 wide.
+      expect([lefts(), page.tiles()[0]!.style.width]).toEqual([['0px', '258px', '516px'], '252px']);
+      // The specimen has all of that width, and is larger for it only where the height of 108 allows.
+      expect(page.tiles()[0]!.querySelector<HTMLCanvasElement>('canvas.specimen-art')!.width).toBeGreaterThan(230);
+      page.view.dispose();
+      // The same width on a narrow sheet (a phone on its side): tiles of the phone's size, as many as fit.
+      const pad = wornPiece('tile-rest').piece.inset;
+      const fit = Math.floor((770 + 6) / (pad.left + 128 + pad.right + 6));
+      const narrow = alone(beasts(7));
+      const sheet = document.createElement('div');
+      sheet.dataset['panelW'] = 'narrow';
+      document.body.append(sheet);
+      sheet.append(narrow.view.el);
+      narrow.view.refresh();
+      expect([fit > 3, new Set(narrow.tiles().map((tile) => tile.style.left)).size]).toEqual([true, fit]);
+      narrow.view.dispose();
+    } finally { pretendSize(390, 600); }
+  });
+
   it('a name too long for its tile is one line cut with an ellipsis, the tile no higher, and a reader is given it whole', () => {
     const [plain, long] = beasts(2) as [CompendiumPage, CompendiumPage];
     const name = 'Extraordinarily Long-Named Wanderer Of The Outermost Reaches';
