@@ -45,21 +45,30 @@ export function compendiumHead(panel: Element | null, locale: LocaleId, toGaller
   let plate = panel?.querySelector<HTMLElement>('.codex-title-row > .kit-title') ?? null;
   /** The title at the largest whole multiple, from its own down to one, at which no word of it is wider than its
    *  plate. On a short sheet (where the list's note stands after its rows) it is lettered smaller still where that
-   *  keeps the way back on the plate's row: there a row of the head is worth more than the size of its letters. */
+   *  keeps the way back on the plate's row: there a row of the head is worth more than the size of its letters.
+   *  The size is chosen once for the sheet, from the widest head it must serve (the list's, with the way back): the
+   *  title is of one size in the gallery, the list and the card, whichever of them shows the way back. */
   const fitTitle = (): void => {
     const title = plate?.querySelector<HTMLElement>('.kit-label-title') ?? null;
     if (plate === null || title === null || view === null || panel === null) return;
     const held = plate;
+    // Measured with the way back in its place, and then shown or not as it was.
+    const shownAs = back.style.display;
+    back.style.display = '';
     title.style.removeProperty('--scale');
     const cut = (): boolean => title.clientWidth > 0 && title.scrollWidth > title.clientWidth + 0.5;
-    const under = (): boolean => back.style.display !== 'none' && back.getBoundingClientRect().top >= held.getBoundingClientRect().bottom - 1;
+    const under = (): boolean => back.getBoundingClientRect().top >= held.getBoundingClientRect().bottom - 1;
     const set = (scale: number): void => { title.style.setProperty('--scale', String(scale)); };
-    let scale = Number(view.getComputedStyle(title).getPropertyValue('--scale')) || 1;
-    while (scale > 1 && cut()) set(--scale);
-    const short = panel.clientHeight <= SHORT_SHEET_REM * parseFloat(view.getComputedStyle(panel.ownerDocument.documentElement).fontSize);
-    if (!short || !under()) return;
-    for (let less = scale - 1; less >= 1; less--) { set(less); if (!under()) return; }
-    set(scale);
+    const fit = (): void => {
+      let scale = Number(view.getComputedStyle(title).getPropertyValue('--scale')) || 1;
+      while (scale > 1 && cut()) set(--scale);
+      const short = panel.clientHeight <= SHORT_SHEET_REM * parseFloat(view.getComputedStyle(panel.ownerDocument.documentElement).fontSize);
+      if (!short || !under()) return;
+      for (let less = scale - 1; less >= 1; less--) { set(less); if (!under()) return; }
+      set(scale);
+    };
+    fit();
+    back.style.display = shownAs;
   };
   const sized = view === null || view.ResizeObserver === undefined || plate === null ? null : new view.ResizeObserver(fitTitle);
   if (plate !== null) sized?.observe(plate.closest('.sheet-head') ?? plate);
