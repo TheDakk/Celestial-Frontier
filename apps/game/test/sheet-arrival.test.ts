@@ -92,7 +92,7 @@ describe('the interface sheet arrives after the game is on the screen', () => {
   it('the survey card open: its close mark, its folds\' arrows and its danger mark are drawn from the new sheet; the card stays open and the focus where it was', () => {
     document.body.innerHTML = '<div id="host"></div>';
     const host = document.getElementById('host')!;
-    const world: SurveyWorld = { grounded: true, known: true, landed: false, biome: null, now: { weather: 'dust', season: null, time: 'day' }, life: { kind: 'undiscovered' } };
+    const world: SurveyWorld = { grounded: true, known: true, landed: false, biome: null, now: { weather: 'dust', season: null, time: 'day' }, life: { kind: 'undiscovered', total: 3 } };
     const ports: CardPorts = {
       facts: () => ({ atlas: null, world, discover: { label: 'Undiscovered', text: 'land to look', danger: 'hostile air', tip: '' }, rosterLine: null, cardExpand: 1 }),
       press: vi.fn(), fold: vi.fn(), locale: 'en',
