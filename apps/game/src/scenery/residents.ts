@@ -25,7 +25,8 @@
 
    ROOM is an IMPROVEMENT on the legacy game (`room.ts`), for every resident under either placement rule: given each
    species' drawn box and the scene's size, a resident takes the first free place of its kind where its box is wholly
-   in the scene and clear of every box already stood, animals first and then plants; with no such place it is passed
+   in the scene and in the way of no box already stood (`inTheWay`: things at different depths may overlap, but none
+   runs into another on its row or hides more than a third of one behind it), animals first and then plants; with no such place it is passed
    over and `room:<setting>` (a plant: `room:flora`) is said, once for each passed over. Not given the boxes, the
    planner stands each on the next free place, as before.
 
@@ -44,7 +45,7 @@ import type { SceneRoute } from '@cf/domain-landing';
 import { hashInt, mulberry32 } from '@cf/domain-rand';
 import { TEMPLATE_NAMES, buildTimeline, restingAction, type TemplateName } from '@cf/motion';
 import { regionHasFauna } from './profile';
-import { boxOf, fits, rectAt, type Box, type Rect, type Standing } from './room';
+import { boxOf, fits, placedAt, rectAt, type Box, type Placed, type Standing } from './room';
 import { PLACEMENT_RULE, hasFlightPicture, residentClass, residentSetting, type Genome, type ResidentClass, type ResidentSetting } from './setting';
 
 export { PLACEMENT_RULE, hasFlightPicture, mediaOf, mediaSetting, residentClass, residentMedia, residentSetting } from './setting';
@@ -175,7 +176,7 @@ export function planResidents(input: Readonly<{
   });
   const farToNear = (stood: Resident[]): Resident[] => stood.sort((a, b) => a.place.ground - b.place.ground);
   // Room: the boxes stood so far, and the first of the free places where a box is clear of them and of the edge.
-  const rects: Rect[] = [];
+  const rects: Placed[] = [];
   const banked = route === 'land' || route === 'island';
   const liquid = (input.water ?? 'liquid') === 'liquid';
   const boxFor = (genome: Genome): Box | null => (input.scene === undefined || input.boxOf === undefined ? null : input.boxOf(genome));
@@ -202,7 +203,7 @@ export function planResidents(input: Readonly<{
     if (at < 0) return undefined;
     const [slot] = free.splice(at, 1) as [SceneSlot];
     const stood = one(genome, slot, as, setting, draw);
-    if (box !== null) rects.push(rectAt(box, slot, standing(box, slot, setting, stood.mirrored).how));
+    if (box !== null) rects.push(placedAt(box, slot, standing(box, slot, setting, stood.mirrored).how));
     return stood;
   };
   const stand = (genomes: readonly Genome[], kind: SlotKind, as: Resident['kind'], setting: ResidentSetting, draw: () => number): Resident[] => {

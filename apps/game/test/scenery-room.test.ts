@@ -3,7 +3,7 @@ import { PIXEL_EYE } from '@cf/art-format';
 import { composeScene, parseSceneKit, standPicture, waterSteps, type ScenePlaces, type SceneSlot } from '@cf/art-scene';
 import { testSceneKitText } from '@cf/art-testparts';
 import rosters from '../../../fixtures/current/rosters.json' with { type: 'json' };
-import { boxOf, fits, paintScene, planResidents, rectAt, sceneLayers, type Box, type Genome, type Rect, type Stood } from '../src/scenery';
+import { boxOf, fits, paintScene, placedAt, planResidents, rectAt, sceneLayers, type Box, type Genome, type Rect, type Stood } from '../src/scenery';
 
 // Room (the plan's rule 4): a resident takes a place only where its drawn box keeps clear of those already stood and
 // of the scene's edge.
@@ -76,21 +76,54 @@ describe('a drawn box and where it stands', () => {
     }
   });
 
-  it('two boxes more than 2 columns into each other do not fit; 2 columns, or no row shared, do', () => {
+  it('on one row (grounds within 6 rows) two boxes more than 2 columns into each other do not fit; 2 columns do', () => {
     const box: Box = { w: 40, h: 20, left: 19 };
-    const first = rectAt(box, { x: 100, ground: 100 });
-    expect([first.x0, first.x1, first.y0, first.y1]).toEqual([81, 120, 81, 100]);
+    const first = placedAt(box, { x: 100, ground: 100 });
+    expect([first.x0, first.x1, first.y0, first.y1, first.ground]).toEqual([81, 120, 81, 100, 100]);
     expect(fits(box, { x: 140, ground: 100 }, [first], SCENE)).toBe(true); // side by side
     expect(fits(box, { x: 138, ground: 100 }, [first], SCENE)).toBe(true); // 2 columns in
     expect(fits(box, { x: 137, ground: 100 }, [first], SCENE)).toBe(false); // 3 columns in
     expect(fits(box, { x: 62, ground: 100 }, [first], SCENE)).toBe(true);
     expect(fits(box, { x: 63, ground: 100 }, [first], SCENE)).toBe(false);
-    // Nearer or farther makes no room while a row is shared; clear above or below does.
-    expect(fits(box, { x: 110, ground: 119 }, [first], SCENE)).toBe(false);
-    expect(fits(box, { x: 110, ground: 120 }, [first], SCENE)).toBe(true);
-    expect(fits(box, { x: 110, ground: 80 }, [first], SCENE)).toBe(true);
+    // Up to 6 rows nearer or farther it is the same row still: 3 columns in is a collision. (3 columns by 14 rows is
+    // far from a third of a box: at 7 rows the same two have room.)
+    for (const rows of [-6, -1, 1, 6]) expect(fits(box, { x: 137, ground: 100 + rows }, [first], SCENE), String(rows)).toBe(false);
+    for (const rows of [-7, 7]) expect(fits(box, { x: 137, ground: 100 + rows }, [first], SCENE), String(rows)).toBe(true);
     // Every box stood counts, not the last alone.
-    expect(fits(box, { x: 137, ground: 100 }, [rectAt(box, { x: 300, ground: 100 }), first], SCENE)).toBe(false);
+    expect(fits(box, { x: 137, ground: 100 }, [placedAt(box, { x: 300, ground: 100 }), first], SCENE)).toBe(false);
+  });
+
+  it('at different depths boxes may overlap, as depth reads: but the nearer never covers more than a third of the farther', () => {
+    const box: Box = { w: 40, h: 20, left: 19 };
+    const first = placedAt(box, { x: 100, ground: 100 });
+    const AREA = 40 * 20;
+    /** The pixels a box 40 by 20 at `at` shares with `first`. */
+    const shared = (at: { x: number; ground: number }): number => {
+      const r = rectAt(box, at);
+      return Math.max(0, Math.min(r.x1, first.x1) - Math.max(r.x0, first.x0) + 1) * Math.max(0, Math.min(r.y1, first.y1) - Math.max(r.y0, first.y0) + 1);
+    };
+    // 7 rows nearer and 20 columns in: 20 by 13 shared, 260 of 800: under a third, there is room.
+    expect([shared({ x: 120, ground: 107 }), fits(box, { x: 120, ground: 107 }, [first], SCENE)]).toEqual([260, true]);
+    // 21 columns in it is 273, more than a third of 800 (266.7): no room. The same from the far side.
+    expect([shared({ x: 119, ground: 107 }), fits(box, { x: 119, ground: 107 }, [first], SCENE)]).toEqual([273, false]);
+    expect([shared({ x: 119, ground: 93 }), fits(box, { x: 119, ground: 93 }, [first], SCENE)]).toEqual([273, false]);
+    expect(fits(box, { x: 120, ground: 93 }, [first], SCENE)).toBe(true);
+    // Straight in front, 14 rows nearer: 40 by 6 shared, 240: room; 13 rows nearer, 280: none.
+    expect([shared({ x: 100, ground: 114 }), fits(box, { x: 100, ground: 114 }, [first], SCENE)]).toEqual([240, true]);
+    expect([shared({ x: 100, ground: 113 }), fits(box, { x: 100, ground: 113 }, [first], SCENE)]).toEqual([280, false]);
+    // It is the FARTHER one's box that is measured. A small thing in front of a big one hides little of it: room.
+    const small: Box = { w: 10, h: 8, left: 4 };
+    expect(fits(small, { x: 100, ground: 107 }, [first], SCENE)).toBe(true);
+    // The same small thing behind the big one, hidden by more than a third of itself: none; clear of it by depth alone, room.
+    expect(fits(small, { x: 100, ground: 90 }, [first], SCENE)).toBe(false);
+    expect(fits(small, { x: 100, ground: 82 }, [first], SCENE)).toBe(true); // rows 75 to 82: 2 of its 8 rows hidden, a quarter
+    expect(fits(small, { x: 100, ground: 83 }, [first], SCENE)).toBe(false); // 3 of 8 rows, more than a third
+    // A big thing stood later behind a small one in front: the small one covers little of it: room.
+    const little = placedAt(small, { x: 100, ground: 107 });
+    expect(fits(box, { x: 100, ground: 100 }, [little], SCENE)).toBe(true);
+    // No row shared: room, however the columns lie.
+    expect(fits(box, { x: 100, ground: 120 }, [first], SCENE)).toBe(true);
+    expect(fits(box, { x: 100, ground: 80 }, [first], SCENE)).toBe(true);
   });
 
   it('a box any part of which is outside the scene does not fit', () => {
@@ -120,8 +153,16 @@ describe('the planner stands residents only where they have room', () => {
   const plan = (roster: readonly Genome[], change: Partial<Parameters<typeof planResidents>[0]> = {}) => planResidents({
     roster, planetSeed: 133, salt: 1, route: 'land', regionKey: 'temperate', sizeClass: 'wide', places, vegetation: true, scene: SCENE, boxOf: sized, ...change,
   });
-  const rectOf = (one: { genome: Genome; place: { x: number; ground: number }; mirrored: boolean }): Rect => rectAt(sized(one.genome), one.place, { mirrored: one.mirrored });
-  const into = (a: Rect, b: Rect): number => (Math.min(a.y1, b.y1) < Math.max(a.y0, b.y0) ? 0 : Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) + 1));
+  const rectOf = (one: { genome: Genome; place: { x: number; ground: number }; mirrored: boolean }): Rect & { ground: number } => ({ ...rectAt(sized(one.genome), one.place, { mirrored: one.mirrored }), ground: one.place.ground });
+  /** The rule, written again here: on one row (grounds within 6) more than 2 columns into each other, or at any depth the nearer over more than a third of the farther. */
+  const clash = (a: Rect & { ground: number }, b: Rect & { ground: number }): boolean => {
+    const [cols, rows] = [Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) + 1), Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) + 1)];
+    if (rows === 0 || cols === 0) return false;
+    if (Math.abs(a.ground - b.ground) <= 6 && cols > 2) return true;
+    const area = (r: Rect): number => (r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1);
+    const far = a.ground === b.ground ? Math.min(area(a), area(b)) : area(a.ground < b.ground ? a : b);
+    return cols * rows * 3 > far;
+  };
   const at = (slot: { x: number; ground: number }): string => `${slot.x},${slot.ground}`;
 
   it('the test kit\'s ground places: near enough that two wide animals cannot stand on neighbours', () => {
@@ -148,7 +189,7 @@ describe('the planner stands residents only where they have room', () => {
         const [roomy, plain] = [plan(roster, { salt }), plan(roster, { salt, boxOf: undefined, scene: undefined })];
         const rects = roomy.residents.map(rectOf);
         // None over another by more than 2 columns, none out of the scene.
-        rects.forEach((a, i) => rects.forEach((b, j) => { if (i < j) expect(into(a, b), `salt ${salt} width ${width}`).toBeLessThanOrEqual(2); }));
+        rects.forEach((a, i) => rects.forEach((b, j) => { if (i < j) expect(clash(a, b), `salt ${salt} width ${width}`).toBe(false); }));
         for (const rect of rects) expect(rect.x0 >= 0 && rect.x1 < SCENE.w && rect.y0 >= 0 && rect.y1 < SCENE.h).toBe(true);
         // Each stands on a ground place of the scene, no two on one.
         expect(new Set(roomy.residents.map((one) => at(one.place))).size).toBe(roomy.residents.length);
@@ -175,8 +216,8 @@ describe('the planner stands residents only where they have room', () => {
         const stood = plan([...zoo([width, width, width]), ...plants([width, width])], { salt });
         const [animals, flora] = [stood.residents.map(rectOf), stood.flora.map(rectOf)];
         flora.forEach((a, i) => {
-          for (const b of animals) expect(into(a, b), `salt ${salt} width ${width}`).toBeLessThanOrEqual(2);
-          flora.forEach((b, j) => { if (i < j) expect(into(a, b)).toBeLessThanOrEqual(2); });
+          for (const b of animals) expect(clash(a, b), `salt ${salt} width ${width}`).toBe(false);
+          flora.forEach((b, j) => { if (i < j) expect(clash(a, b)).toBe(false); });
         });
         for (const one of stood.flora) expect(places.flora.map(at)).toContain(at(one.place));
         if (stood.gaps.includes('room:flora')) crowded += 1; else if (stood.flora.length === 2) clear += 1;

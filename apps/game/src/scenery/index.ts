@@ -4,8 +4,8 @@ export { LANDING_WORDS, landingCard, landingLight, landingScene } from './landin
 export type { LandingCard, LandingHeader, LandingInput, LandingScene, SettlementEra } from './landing-model';
 export { FAUNA_FREE_RULE, FLORA_COUNT, PLACEMENT_RULE, RESIDENT_ALERT, RESIDENT_COUNT, hasFlightPicture, mediaOf, mediaSetting, meetResidents, pickFlora, pickResidents, planResidents, residentBox, residentClass, residentMedia, residentPose, residentSetting, stoodResident } from './residents';
 export type { Genome, Resident, ResidentClass, ResidentPlan, ResidentPose, ResidentSetting } from './residents';
-export { ROOM_OVERLAP, boxOf, fits, overlap, rectAt } from './room';
-export type { Box, Rect, Standing } from './room';
+export { ROOM_COVER, ROOM_OVERLAP, ROOM_ROWS, boxOf, fits, inTheWay, placedAt, rectAt } from './room';
+export type { Box, Placed, Rect, Standing } from './room';
 export { readSceneKits } from './scene-kits';
 export type { SceneKits } from './scene-kits';
 export { paintScene, sceneLayers, sceneWater } from './scene-picture';

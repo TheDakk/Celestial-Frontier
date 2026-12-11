@@ -3,15 +3,19 @@
 
    A picture's drawn box is the smallest box that holds its pixels. Stood on a place, its lowest drawn row is on the
    place's row and its middle drawn column on the place's column (`standPicture`, `paintScene`). A picture has room
-   there when that box is wholly inside the scene and is no more than `ROOM_OVERLAP` columns into any box already
-   stood that shares a row with it. Pure, whole numbers only. */
+   there when that box is wholly inside the scene and in the way of no box already stood (`inTheWay`). Pure, whole
+   numbers only. */
 
 /** A box of the scene's pixels, every edge included. */
 export interface Rect { readonly x0: number; readonly x1: number; readonly y0: number; readonly y1: number }
 /** A picture's drawn box: its width and height, and the columns of it left of its middle drawn column. */
 export interface Box { readonly w: number; readonly h: number; readonly left: number }
-/** The columns two stood boxes may be into each other. */
+/** The columns two boxes stood on one row may be into each other. */
 export const ROOM_OVERLAP = 2;
+/** Two places within this many rows of each other are one row. */
+export const ROOM_ROWS = 6;
+/** The nearer of two boxes may hide no more than one part in this many of the farther. */
+export const ROOM_COVER = 3;
 
 interface Buffer { readonly w: number; readonly h: number; readonly pixels: ArrayLike<number> }
 const boxes = new WeakMap<object, Rect>();
@@ -56,15 +60,37 @@ export function rectAt(box: Box, at: { readonly x: number; readonly ground: numb
   return { x0, x1: x0 + box.w - 1, y0: at.ground + sunk - box.h + 1, y1: at.ground + (standing.below === true ? sunk : 0) };
 }
 
-/** The columns two boxes are into each other; 0 when they share no row. */
-export function overlap(a: Rect, b: Rect): number {
-  if (Math.min(a.y1, b.y1) < Math.max(a.y0, b.y0)) return 0;
-  return Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) + 1);
+/** A box stood on a place: where it is drawn, and the row of the place (its depth: a greater row is nearer). */
+export interface Placed extends Rect { readonly ground: number }
+/** A box as it stands on a place. */
+export function placedAt(box: Box, at: { readonly x: number; readonly ground: number }, standing: Standing = {}): Placed {
+  return { ...rectAt(box, at, standing), ground: at.ground };
 }
 
-/** Whether a box has room on a place: wholly inside the scene, and no more than `ROOM_OVERLAP` columns into any of `stood`. */
-export function fits(box: Box, at: { readonly x: number; readonly ground: number }, stood: readonly Rect[], scene: { readonly w: number; readonly h: number }, standing: Standing = {}): boolean {
-  const rect = rectAt(box, at, standing);
-  if (rect.x0 < 0 || rect.y0 < 0 || rect.x1 >= scene.w || rect.y1 >= scene.h) return false;
-  return stood.every((other) => overlap(rect, other) <= ROOM_OVERLAP);
+/** The columns and the rows two boxes share: 0 and 0 when they share no pixel. */
+function shared(a: Rect, b: Rect): readonly [cols: number, rows: number] {
+  const [cols, rows] = [Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) + 1, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) + 1];
+  return cols <= 0 || rows <= 0 ? [0, 0] : [cols, rows];
+}
+const area = (rect: Rect): number => (rect.x1 - rect.x0 + 1) * (rect.y1 - rect.y0 + 1);
+
+/**
+ * Whether two stood boxes are in each other's way. Things at different depths may overlap: that is how depth reads,
+ * and the painter draws them far to near. What is not allowed: two on one row (their places within `ROOM_ROWS` rows)
+ * more than `ROOM_OVERLAP` columns into each other; and, at any depth, the nearer hiding more than one part in
+ * `ROOM_COVER` of the farther's box (on one row exactly, of the smaller's).
+ */
+export function inTheWay(a: Placed, b: Placed): boolean {
+  const [cols, rows] = shared(a, b);
+  if (cols === 0) return false;
+  if (Math.abs(a.ground - b.ground) <= ROOM_ROWS && cols > ROOM_OVERLAP) return true;
+  const farther = a.ground === b.ground ? Math.min(area(a), area(b)) : area(a.ground < b.ground ? a : b);
+  return cols * rows * ROOM_COVER > farther;
+}
+
+/** Whether a box has room on a place: wholly inside the scene, and in the way of none of `stood` (`inTheWay`). */
+export function fits(box: Box, at: { readonly x: number; readonly ground: number }, stood: readonly Placed[], scene: { readonly w: number; readonly h: number }, standing: Standing = {}): boolean {
+  const placed = placedAt(box, at, standing);
+  if (placed.x0 < 0 || placed.y0 < 0 || placed.x1 >= scene.w || placed.y1 >= scene.h) return false;
+  return stood.every((other) => !inTheWay(placed, other));
 }

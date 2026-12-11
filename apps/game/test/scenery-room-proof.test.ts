@@ -7,7 +7,7 @@ import { makeGenome } from '@cf/domain-genome';
 import { hashInt } from '@cf/domain-rand';
 import { worldSweepBudget } from '../../../tests/support/budget';
 import { buildCatalogue, createCreaturePictures } from '../src/creature';
-import { boxOf, fits, meetResidents, overlap, paintScene, planResidents, rectAt, residentSetting, sceneLayers, sceneWater, stoodResident, type Box, type Genome, type Rect, type Resident } from '../src/scenery';
+import { boxOf, fits, meetResidents, paintScene, planResidents, rectAt, residentSetting, sceneLayers, sceneWater, stoodResident, type Box, type Genome, type Rect, type Resident } from '../src/scenery';
 
 worldSweepBudget();
 
@@ -63,8 +63,18 @@ const scene = (route: (typeof ROUTES)[number], stage: 'wide' | 'tall', seed: num
   return scenes.get(key)!;
 };
 
+/** The room rule, written again here: on one row (grounds within 6 rows) more than 2 columns into each other, or at any
+ *  depth the nearer over more than a third of the farther's box. */
+function clash(a: Rect & { ground: number }, b: Rect & { ground: number }): boolean {
+  const [cols, rows] = [Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) + 1), Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) + 1)];
+  if (rows === 0 || cols === 0) return false;
+  if (Math.abs(a.ground - b.ground) <= 6 && cols > 2) return true;
+  const area = (r: Rect): number => (r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1);
+  return cols * rows * 3 > (a.ground === b.ground ? Math.min(area(a), area(b)) : area(a.ground < b.ground ? a : b));
+}
+
 describe('room, over a long run of worlds', () => {
-  it(`${WORLDS} worlds by consecutive seeds on every test kit and both cuts: no two stood boxes overlap beyond 2 columns, none leaves the scene`, () => {
+  it(`${WORLDS} worlds by consecutive seeds on every test kit and both cuts: no stood box runs into another on its row or hides more than a third of one behind it, none leaves the scene`, () => {
     const lines: string[] = [];
     const tiers = new Set<string>();
     for (const [source, boxFor] of SOURCES) {
@@ -94,11 +104,11 @@ describe('room, over a long run of worlds', () => {
             return true;
           };
           const wrong = (plan: typeof plain): number => {
-            const rects = [...plan.residents, ...plan.flora].map(rectOf).filter((rect): rect is Rect => rect !== null);
+            const rects = [...plan.residents, ...plan.flora].flatMap((one) => { const rect = rectOf(one); return rect === null ? [] : [{ ...rect, ground: one.place.ground }]; });
             let bad = 0;
             rects.forEach((a, i) => {
               if (a.x0 < 0 || a.y0 < 0 || a.x1 >= size.w || a.y1 >= size.h) bad += 1;
-              rects.forEach((b, j) => { if (i < j && overlap(a, b) > 2) bad += 1; });
+              rects.forEach((b, j) => { if (i < j && clash(a, b)) bad += 1; });
             });
             return bad;
           };
