@@ -30,7 +30,10 @@
 /* The area keeps no anchor of the browser's own: where the window above the grid changes its height, the gallery
    itself moves the view by as much (not every browser anchors a scroll). */
 .codex-gallery .kit-scroll-body { position: relative; overscroll-behavior: contain; overflow-anchor: none; --sheet-pad: 0px; }
-.codex-gallery-keys { display: flex; flex-wrap: wrap; align-items: center; gap: calc(6 * var(--kit-px)); margin-bottom: calc(6 * var(--kit-px)); }
+/* The list key, and beside it the rarest find: where the line is short its words wrap beside the key, not under it. */
+.codex-gallery-keys { display: flex; align-items: center; gap: calc(6 * var(--kit-px)); margin-bottom: calc(6 * var(--kit-px)); }
+.codex-gallery-keys > .kit-button { flex: none; }
+.codex-gallery-keys > .codex-gallery-rarest { flex: 1 1 0; min-width: 0; justify-content: flex-start; }
 .codex-gallery-none > .kit-words { margin-top: 0; }
 .codex-grid { position: relative; }
 
@@ -110,7 +113,8 @@
 .codex-bar i { display: block; height: 100%; }
 .codex-bar.codex-xp { width: auto; }
 .codex-xp i { background: var(--cf-color-accent-gold); }
-.codex-stat-value { min-width: calc(24 * var(--kit-px)); justify-content: flex-end; }
+/* Room for three figures (Power's), so every bar begins on one line down the card. */
+.codex-stat-value { flex: none; min-width: calc(34 * var(--kit-px)); justify-content: flex-end; }
 .codex-line { margin: 0; color: var(--cf-color-text); font: var(--cf-type-small)/1.5 var(--ui); overflow-wrap: anywhere; }
 .codex-line p { margin: 0 0 calc(3 * var(--kit-px)); }
 .codex-line .icon { vertical-align: middle; margin: 0 calc(3 * var(--kit-px)); }
