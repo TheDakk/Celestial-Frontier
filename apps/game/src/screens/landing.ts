@@ -41,7 +41,7 @@ import type { SizeClass } from '../events';
 import { DESCENT_PROMPT_BUTTONS, type DescentPrompt } from '../landing';
 import { paintPixels } from '../platform/canvas';
 import {
-  LANDING_WORDS, landingScene, paintScene, planResidents, residentPose, sceneLayers, sceneTint, stoodResident,
+  LANDING_WORDS, landingScene, paintScene, planResidents, residentBox, residentPose, sceneLayers, sceneTint, stoodResident,
   type ColouredPicture, type Genome, type LandingScene, type ResidentPlan, type SceneKits, type SceneLayers, type Stood, type WeatherClock,
 } from '../scenery';
 import { icon, localizeElement, mountScrollCue, type LocaleId } from '../ui';
@@ -256,6 +256,7 @@ export function landingScreen(ports: LandingPorts): LandingScreen {
       const plan = composed === null ? { residents: [], flora: [], gaps: [] } : planResidents({
         roster: world.roster, planetSeed: world.planet.seed, salt: open.view.salt, route: scene.route, regionKey: open.view.regionKey,
         sizeClass: ctx.sizeClass(), places: composed.slots, vegetation: scene.request.vegetation, water: scene.request.water,
+        scene: { w: layers!.w, h: layers!.h }, band: layers!.water, boxOf: (genome) => residentBox(genome, ports.picture),
       });
       gaps.push(...(layers?.gaps ?? []), ...plan.gaps);
       drawn = { key, scene, kit: found?.kit ?? null, composed, layers, plan, gaps };
@@ -289,6 +290,7 @@ export function landingScreen(ports: LandingPorts): LandingScreen {
         const frame = paintScene(now.layers, now.kit, now.scene.light, now.scene.route, {
           swimmers: underGround ? animals : [], stood: underGround ? stood.slice(animals.length) : stood, falling, seed: open!.world.planet.seed, ms,
         });
+        for (const gap of frame.gaps) tell(gap);
         paintPixels(canvas, frame, frame.colours);
       }
       fit();

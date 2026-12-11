@@ -26,6 +26,7 @@ import {
 import type { WeatherToken } from '@cf/domain-landing';
 import { mulberry32 } from '@cf/domain-rand';
 import type { SettlementEra } from './landing-model';
+import { drawnBox } from './room';
 import { stoodColours, type StoodKind, type StoodSetting } from './stood-light';
 
 export type { StoodSetting };
@@ -48,6 +49,8 @@ export interface Stood {
   /** Its picture at rest: the shadow's width is measured from it, so a moving picture's shadow does not change with
    *  its pose. Left out, the picture shown is measured. */
   readonly rest?: ColouredPicture;
+  /** What it is called in a `clip:` gap. */
+  readonly name?: string;
 }
 
 export interface SceneLayers {
@@ -199,27 +202,11 @@ function drawFalling(pixels: Uint16Array, w: number, h: number, token: WeatherTo
   }
 }
 
-interface DrawnBox { x0: number; x1: number; y0: number; y1: number }
-const boxes = new WeakMap<Uint8Array, DrawnBox>();
-/** The drawn columns and rows of a picture: the smallest box that holds its pixels. */
-function drawnBox(picture: ColouredPicture['buffer']): DrawnBox {
-  let box = boxes.get(picture.pixels);
-  if (box !== undefined) return box;
-  box = { x0: picture.w, x1: -1, y0: picture.h, y1: -1 };
-  for (let y = 0; y < picture.h; y++) {
-    for (let x = 0; x < picture.w; x++) {
-      if ((picture.pixels[y * picture.w + x] ?? 0) === 0) continue;
-      box.x0 = Math.min(box.x0, x);
-      box.x1 = Math.max(box.x1, x);
-      box.y0 = Math.min(box.y0, y);
-      box.y1 = y;
-    }
-  }
-  boxes.set(picture.pixels, box);
-  return box;
+export interface SceneFrame {
+  readonly w: number; readonly h: number; readonly pixels: Uint16Array; readonly colours: readonly number[];
+  /** `clip:<name>` for each picture some drawn part of which fell outside the scene and was dropped, each once. */
+  readonly gaps: readonly string[];
 }
-
-export interface SceneFrame { readonly w: number; readonly h: number; readonly pixels: Uint16Array; readonly colours: readonly number[] }
 
 /**
  * One frame of a scene. `swimmers` are drawn under the ground plane, and with them each of `stood` whose setting is
@@ -247,6 +234,7 @@ export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: Sce
   const pixels = Uint16Array.from(layers.behind);
   const colours = [...layers.colours];
   const places = new Map<number, number>();
+  const clipped = new Set<string>();
   const banked = route === 'land' || route === 'island';
   const settingOf = (one: Stood): StoodSetting | null => one.setting ?? layers.settings.get(`${one.x},${one.ground}`) ?? null;
 
@@ -292,6 +280,9 @@ export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: Sce
     const wet = banked && band !== null && (setting === 'water' || setting === 'shore') && one.ground >= band.first && one.ground <= band.last ? band : null;
     const wade = wet === null ? 0 : wadeRows(y1 - y0 + 1, setting as 'water' | 'shore');
     const wake = wet === null ? null : wakeCells(w, one, input.seed);
+    // Cut by the scene's edge: said, for the planner stands nothing where it does not fit (`room.ts`).
+    const [left, right, top] = [column(one.mirrored ? x1 : x0), column(one.mirrored ? x0 : x1), y0 + one.ground + wade - y1];
+    if (left < 0 || right >= w || top < 0 || one.ground >= h) clipped.add(`clip:${one.name ?? 'unnamed'}`);
     for (let py = y0; py <= y1; py++) {
       const y = py + one.ground + wade - y1;
       if (y < 0 || y >= h) continue;
@@ -340,5 +331,5 @@ export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: Sce
   }
   for (const one of stood) if (flying(one)) stand(one);
   lay(layers.frame);
-  return { w, h, pixels, colours };
+  return { w, h, pixels, colours, gaps: [...clipped] };
 }

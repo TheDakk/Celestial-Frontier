@@ -1,0 +1,205 @@
+import { describe, expect, it } from 'vitest';
+import { PIXEL_EYE } from '@cf/art-format';
+import { composeScene, parseSceneKit, standPicture, type ScenePlaces, type SceneSlot } from '@cf/art-scene';
+import { testSceneKitText } from '@cf/art-testparts';
+import rosters from '../../../fixtures/current/rosters.json' with { type: 'json' };
+import { boxOf, fits, paintScene, planResidents, rectAt, sceneLayers, type Box, type Genome, type Rect, type Stood } from '../src/scenery';
+
+// Room (the plan's rule 4): a resident takes a place only where its drawn box keeps clear of those already stood and
+// of the scene's edge.
+const kit = parseSceneKit(testSceneKitText('land'));
+const composed = (stage: 'wide' | 'tall' = 'wide') => composeScene(kit, { worldSeed: 133, regionKey: 'temperate', route: 'land', stage, light: 'day', vegetation: true, water: 'liquid' });
+const SCENE = { w: 480, h: 270 };
+const PINK = 0xff00ff;
+const rim = { colour: 0, percent: 0 } as const;
+/** A lopsided picture in a tile with empty margins: a body `w` by `h` with a bar out of its left side. */
+const lopsided = (w: number, h: number) => {
+  const tile = { w: w + 9, h: h + 5, pixels: new Uint8Array((w + 9) * (h + 5)) };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (x >= 4 || y === 1) tile.pixels[(y + 2) * tile.w + x + 3] = PIXEL_EYE;
+  return tile;
+};
+/** The smallest box round every pixel for which `drawn` holds. */
+const paintedBox = (w: number, h: number, drawn: (i: number) => boolean): Rect | null => {
+  const box = { x0: w, x1: -1, y0: h, y1: -1 };
+  for (let i = 0; i < w * h; i++) {
+    if (!drawn(i)) continue;
+    box.x0 = Math.min(box.x0, i % w); box.x1 = Math.max(box.x1, i % w); box.y0 = Math.min(box.y0, Math.floor(i / w)); box.y1 = Math.floor(i / w);
+  }
+  return box.x1 < 0 ? null : box;
+};
+
+describe('a drawn box and where it stands', () => {
+  it('rectAt is where standPicture puts the same picture: the painted pixels\' own box, for odd and even widths', () => {
+    for (const [w, h] of [[7, 5], [8, 5], [5, 2], [40, 21], [41, 20]] as const) {
+      const picture = lopsided(w, h);
+      const box = boxOf(picture)!;
+      expect(box).toEqual({ w, h, left: (w - 1) >> 1 });
+      for (const at of [{ x: 100, ground: 60 }, { x: 3, ground: 4 }, { x: 150, ground: 99 }]) {
+        const target = { w: 200, h: 120, pixels: new Uint16Array(200 * 120) };
+        standPicture(target, picture, at, 0);
+        const whole = at.x - box.left >= 0 && at.ground - h + 1 >= 0;
+        const painted = paintedBox(200, 120, (i) => target.pixels[i] !== 0);
+        if (whole) expect(painted, `${w}x${h} at ${at.x},${at.ground}`).toEqual(rectAt(box, at));
+        // A picture cut by the edge: the rect says where it would be, which is not all in the scene.
+        expect(fits(box, at, [], { w: 200, h: 120 })).toBe(whole);
+      }
+    }
+    expect(boxOf({ w: 4, h: 4, pixels: new Uint8Array(16) })).toBeNull();
+  });
+
+  it('rectAt is where the painter draws it, facing either way, and the part of a wader that shows above the water', () => {
+    const scene = composed();
+    const layers = sceneLayers(scene, { seed: 133, light: 'day', aurora: false, era: 'none', tint: null });
+    const open = { ...layers, ground: new Uint16Array(layers.ground.length), frame: new Uint16Array(layers.frame.length) };
+    const table = Array.from({ length: PIXEL_EYE + 1 }, (_, v) => (v === PIXEL_EYE ? PINK : 0));
+    const picture = lopsided(40, 32);
+    const box = boxOf(picture)!;
+    const [land, pool] = [scene.slots.ground[0]!, scene.slots.water[0]!];
+    for (const mirrored of [false, true]) {
+      for (const [place, setting, sunk] of [[land, 'land', 0], [pool, 'water', 14], [pool, 'shore', 12]] as const) {
+        const stood: Stood = { picture: { buffer: picture, table, rim }, x: place.x, ground: place.ground, mirrored, kind: 'animal', setting };
+        const frame = paintScene(open, kit, 'day', 'land', { swimmers: [], stood: [stood], falling: null, seed: 133, ms: 0 });
+        expect(paintedBox(frame.w, frame.h, (i) => frame.colours[frame.pixels[i]!] === PINK), `${setting} ${mirrored}`).toEqual(rectAt(box, place, { mirrored, sunk }));
+      }
+    }
+  });
+
+  it('two boxes more than 2 columns into each other do not fit; 2 columns, or no row shared, do', () => {
+    const box: Box = { w: 40, h: 20, left: 19 };
+    const first = rectAt(box, { x: 100, ground: 100 });
+    expect([first.x0, first.x1, first.y0, first.y1]).toEqual([81, 120, 81, 100]);
+    expect(fits(box, { x: 140, ground: 100 }, [first], SCENE)).toBe(true); // side by side
+    expect(fits(box, { x: 138, ground: 100 }, [first], SCENE)).toBe(true); // 2 columns in
+    expect(fits(box, { x: 137, ground: 100 }, [first], SCENE)).toBe(false); // 3 columns in
+    expect(fits(box, { x: 62, ground: 100 }, [first], SCENE)).toBe(true);
+    expect(fits(box, { x: 63, ground: 100 }, [first], SCENE)).toBe(false);
+    // Nearer or farther makes no room while a row is shared; clear above or below does.
+    expect(fits(box, { x: 110, ground: 119 }, [first], SCENE)).toBe(false);
+    expect(fits(box, { x: 110, ground: 120 }, [first], SCENE)).toBe(true);
+    expect(fits(box, { x: 110, ground: 80 }, [first], SCENE)).toBe(true);
+    // Every box stood counts, not the last alone.
+    expect(fits(box, { x: 137, ground: 100 }, [rectAt(box, { x: 300, ground: 100 }), first], SCENE)).toBe(false);
+  });
+
+  it('a box any part of which is outside the scene does not fit', () => {
+    const box: Box = { w: 40, h: 20, left: 19 };
+    expect(fits(box, { x: 19, ground: 19 }, [], SCENE)).toBe(true);
+    expect(fits(box, { x: 18, ground: 19 }, [], SCENE)).toBe(false);
+    expect(fits(box, { x: 19, ground: 18 }, [], SCENE)).toBe(false);
+    expect(fits(box, { x: 459, ground: 269 }, [], SCENE)).toBe(true);
+    expect(fits(box, { x: 460, ground: 269 }, [], SCENE)).toBe(false);
+    expect(fits(box, { x: 459, ground: 270 }, [], SCENE)).toBe(false);
+    // Facing the other way an even box reaches one column further left: both ways must be in.
+    expect(fits(box, { x: 20, ground: 19 }, [], SCENE, { mirrored: true })).toBe(true);
+    expect(fits(box, { x: 19, ground: 19 }, [], SCENE, { mirrored: true })).toBe(false);
+  });
+});
+
+describe('the planner stands residents only where they have room', () => {
+  const WORLDS = Object.entries(rosters as unknown as Record<string, Genome[][]>).flatMap(([name, epochs]) => epochs.map((roster, epoch) => ({ name: `${name} ${epoch}`, roster })));
+  const land = WORLDS[0]!.roster.filter((g) => g['kingdom'] === 'fauna').slice(0, 1)[0]!;
+  const plant = WORLDS[0]!.roster.find((g) => g['kingdom'] === 'flora' && !g['aq'] && !g['af'])!;
+  /** Animals of the land by Earth name (the name says where each lives), each with a size of its own. */
+  const zoo = (sizes: readonly number[]): Genome[] => sizes.map((size, i) => ({ ...land, seed: 7000 + i, _earthName: ['Civet', 'Jaguar', 'Wolf', 'Fox', 'Tiger', 'Lynx'][i]!, wide: size }));
+  const plants = (sizes: readonly number[]): Genome[] => sizes.map((size, i) => ({ ...plant, seed: 8000 + i, wide: size }));
+  /** A box as wide as the genome says and half as tall. */
+  const sized = (genome: Genome): Box => { const w = Number(genome['wide']); return { w, h: w >> 1, left: (w - 1) >> 1 }; };
+  const places = composed().slots;
+  const plan = (roster: readonly Genome[], change: Partial<Parameters<typeof planResidents>[0]> = {}) => planResidents({
+    roster, planetSeed: 133, salt: 1, route: 'land', regionKey: 'temperate', sizeClass: 'wide', places, vegetation: true, scene: SCENE, boxOf: sized, ...change,
+  });
+  const rectOf = (one: { genome: Genome; place: { x: number; ground: number }; mirrored: boolean }): Rect => rectAt(sized(one.genome), one.place, { mirrored: one.mirrored });
+  const into = (a: Rect, b: Rect): number => (Math.min(a.y1, b.y1) < Math.max(a.y0, b.y0) ? 0 : Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) + 1));
+  const at = (slot: { x: number; ground: number }): string => `${slot.x},${slot.ground}`;
+
+  it('the test kit\'s ground places: near enough that two wide animals cannot stand on neighbours', () => {
+    const xs = places.ground.map((slot: SceneSlot) => slot.x).sort((a, b) => a - b);
+    expect(xs.length).toBeGreaterThan(2);
+    expect(Math.min(...xs.slice(1).map((x, i) => x - xs[i]!))).toBeLessThan(200);
+  });
+
+  it('with small pictures every animal stands where it stands today', () => {
+    const small = zoo([10, 10, 10, 10]);
+    for (let salt = 1; salt <= 30; salt++) {
+      const [roomy, plain] = [plan([...small, ...plants([8, 8])], { salt }), plan([...small, ...plants([8, 8])], { salt, boxOf: undefined, scene: undefined })];
+      expect(roomy).toEqual(plain);
+      expect(roomy.residents).toHaveLength(3);
+      expect(roomy.gaps).toEqual([]);
+    }
+  });
+
+  it('an animal that has no room on the next free place takes the one after; with none it is passed over and `room:land` is said, once for each', () => {
+    let [moved, passed] = [0, 0];
+    for (let salt = 1; salt <= 40; salt++) {
+      for (const width of [120, 200, 300]) {
+        const roster = zoo([width, width, width, width]);
+        const [roomy, plain] = [plan(roster, { salt }), plan(roster, { salt, boxOf: undefined, scene: undefined })];
+        const rects = roomy.residents.map(rectOf);
+        // None over another by more than 2 columns, none out of the scene.
+        rects.forEach((a, i) => rects.forEach((b, j) => { if (i < j) expect(into(a, b), `salt ${salt} width ${width}`).toBeLessThanOrEqual(2); }));
+        for (const rect of rects) expect(rect.x0 >= 0 && rect.x1 < SCENE.w && rect.y0 >= 0 && rect.y1 < SCENE.h).toBe(true);
+        // Each stands on a ground place of the scene, no two on one.
+        expect(new Set(roomy.residents.map((one) => at(one.place))).size).toBe(roomy.residents.length);
+        for (const one of roomy.residents) expect(places.ground.map(at)).toContain(at(one.place));
+        // At least one stands; the count asked for is three, and every one passed over is said.
+        expect(roomy.residents.length).toBeGreaterThan(0);
+        const said = roomy.gaps.filter((gap) => gap === 'room:land').length;
+        expect(roomy.gaps.filter((gap) => gap !== 'room:land')).toEqual([]);
+        expect(roomy.residents.length + said).toBeGreaterThanOrEqual(3);
+        if (said > 0) passed += 1;
+        // Without room each takes the next place in the kit's order; with it, one that does not fit there goes on to a later place.
+        expect(plain.residents.map((one) => at(one.place)).sort()).toEqual(places.ground.slice(0, 3).map(at).sort());
+        if (roomy.residents.some((one) => !places.ground.slice(0, roomy.residents.length).map(at).includes(at(one.place)))) moved += 1;
+      }
+    }
+    expect(moved).toBeGreaterThan(0);
+    expect(passed).toBeGreaterThan(0);
+  });
+
+  it('a plant never stands over an animal\'s box, nor another plant\'s: it takes the next free flora place, or is passed over with `room:flora`', () => {
+    let [crowded, clear] = [0, 0];
+    for (let salt = 1; salt <= 40; salt++) {
+      for (const width of [60, 160]) {
+        const stood = plan([...zoo([width, width, width]), ...plants([width, width])], { salt });
+        const [animals, flora] = [stood.residents.map(rectOf), stood.flora.map(rectOf)];
+        flora.forEach((a, i) => {
+          for (const b of animals) expect(into(a, b), `salt ${salt} width ${width}`).toBeLessThanOrEqual(2);
+          flora.forEach((b, j) => { if (i < j) expect(into(a, b)).toBeLessThanOrEqual(2); });
+        });
+        for (const one of stood.flora) expect(places.flora.map(at)).toContain(at(one.place));
+        if (stood.gaps.includes('room:flora')) crowded += 1; else if (stood.flora.length === 2) clear += 1;
+        expect(stood.flora.length + stood.gaps.filter((gap) => gap === 'room:flora').length).toBe(2);
+      }
+    }
+    expect(crowded).toBeGreaterThan(0);
+    expect(clear).toBeGreaterThan(0);
+  });
+
+  it('the recorded worlds with small boxes: the plan under every rule and route is the plan without boxes', () => {
+    const small = (): Box => ({ w: 6, h: 6, left: 2 });
+    for (const world of WORLDS) for (const route of ['land', 'island', 'reef', 'abyss', 'deck'] as const) for (const placement of ['setting', 'legacy'] as const) for (const salt of [1, 2, 3]) {
+      const slots: ScenePlaces = composeScene(parseSceneKit(testSceneKitText(route)), { worldSeed: 133, regionKey: 'temperate', route, stage: 'wide', light: 'day', vegetation: true, water: 'liquid' }).slots;
+      const base = { roster: world.roster, planetSeed: 133, salt, route, regionKey: null, sizeClass: 'wide', places: slots, vegetation: true, placement } as const;
+      expect(planResidents({ ...base, scene: SCENE, boxOf: small }), `${world.name} ${route} ${placement} ${salt}`).toEqual(planResidents(base));
+    }
+  });
+});
+
+describe('the painter says what the frame cuts', () => {
+  it('a picture drawn partly outside the scene is a `clip:<name>` gap of the frame; one inside is none', () => {
+    const scene = composed();
+    const layers = sceneLayers(scene, { seed: 133, light: 'day', aurora: false, era: 'none', tint: null });
+    const table = Array.from({ length: PIXEL_EYE + 1 }, (_, v) => (v === PIXEL_EYE ? PINK : 0));
+    const picture = { buffer: lopsided(40, 20), table, rim };
+    const gaps = (stood: readonly Stood[]): readonly string[] => paintScene(layers, kit, 'day', 'land', { swimmers: [], stood, falling: null, seed: 133, ms: 0 }).gaps;
+    const one = (x: number, ground: number, name?: string): Stood => ({ picture, x, ground, mirrored: false, kind: 'animal', setting: 'land', ...(name === undefined ? {} : { name }) });
+    expect(gaps([one(100, 100, 'in')])).toEqual([]);
+    expect(gaps([one(19, 100, 'edge')])).toEqual([]);
+    expect(gaps([one(18, 100, 'left')])).toEqual(['clip:left']);
+    expect(gaps([one(470, 100, 'right'), one(100, 10, 'top'), one(100, 100, 'in'), one(100, 280, 'bottom')])).toEqual(['clip:top', 'clip:right', 'clip:bottom']);
+    // Unnamed, it is still said; twice the same is said once.
+    expect(gaps([one(5, 100), one(5, 120)])).toEqual(['clip:unnamed']);
+    // A swimmer given as one of the deep is checked too.
+    expect(paintScene(layers, kit, 'day', 'reef', { swimmers: [one(2, 100, 'fish')], stood: [], falling: null, seed: 133, ms: 0 }).gaps).toEqual(['clip:fish']);
+  });
+});

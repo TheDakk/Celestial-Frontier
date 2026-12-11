@@ -23,6 +23,12 @@
    passed over for the next in the shuffle; none ever stands in another setting. The deep, the reef and a deck are
    as the legacy game has them under either rule.
 
+   ROOM is an IMPROVEMENT on the legacy game (`room.ts`), for every resident under either placement rule: given each
+   species' drawn box and the scene's size, a resident takes the first free place of its kind where its box is wholly
+   in the scene and clear of every box already stood, animals first and then plants; with no such place it is passed
+   over and `room:<setting>` (a plant: `room:flora`) is said, once for each passed over. Not given the boxes, the
+   planner stands each on the next free place, as before.
+
    NEAR BIRDS STAND (the ruling from art trial 0756), for every species, named or generated: no species has a flight
    picture yet, and a flyer at rest on an air place stands feet down in the sky. Until `hasFlightPicture` says a
    species has one, an animal whose first medium is the air lives in the air only if its media hold nothing else: one
@@ -33,11 +39,12 @@
    motion each stands at rest. */
 import type { Catalogue } from '@cf/art-format';
 import { recipeFor } from '@cf/art-recipe';
-import type { ScenePlaces, SceneSlot, SlotKind } from '@cf/art-scene';
+import { wadeRows, type ScenePlaces, type SceneSlot, type SlotKind } from '@cf/art-scene';
 import type { SceneRoute } from '@cf/domain-landing';
 import { hashInt, mulberry32 } from '@cf/domain-rand';
 import { TEMPLATE_NAMES, buildTimeline, restingAction, type TemplateName } from '@cf/motion';
 import { regionHasFauna } from './profile';
+import { boxOf, fits, rectAt, type Box, type Rect } from './room';
 import { PLACEMENT_RULE, hasFlightPicture, residentClass, residentSetting, type Genome, type ResidentClass, type ResidentSetting } from './setting';
 
 export { PLACEMENT_RULE, hasFlightPicture, mediaOf, mediaSetting, residentClass, residentMedia, residentSetting } from './setting';
@@ -125,7 +132,8 @@ export interface ResidentPlan {
   /** `places:<kind>` when the scene marks fewer places than there are residents to stand. Under placement by
    *  setting: a kind the scene marks NO place of, when a species the landing met needed one (the kit lacks them,
    *  and it is said whether or not the view filled); and a kind whose places were all taken or not free, only when
-   *  fewer stand in the end than the view holds. */
+   *  fewer stand in the end than the view holds. `room:<setting>` (a plant: `room:flora`) for each
+   *  resident passed over because no free place of its kind had room for its drawn box. */
   readonly gaps: readonly string[];
 }
 
@@ -147,6 +155,13 @@ export function planResidents(input: Readonly<{
   placement?: typeof PLACEMENT_RULE;
   /** Whether a species has a flight picture: `hasFlightPicture` when not given. */
   flight?: (genome: Genome) => boolean;
+  /** The scene's size and each species' drawn box at rest (null: it draws nothing): given both, a resident stands
+   *  only where it has room (`room.ts`). */
+  scene?: { readonly w: number; readonly h: number } | undefined;
+  boxOf?: ((genome: Genome) => Box | null) | undefined;
+  /** The rows of the scene's water band, or null: a resident of the water or the shore on a bank's place in it
+   *  stands part below the surface (the painter's rule), and that part takes no room. */
+  band?: { readonly first: number; readonly last: number } | null;
 }>): ResidentPlan {
   const { route, places } = input;
   const gaps: string[] = [];
@@ -157,29 +172,51 @@ export function planResidents(input: Readonly<{
     alertEveryMs: as === 'plant' ? 0 : RESIDENT_ALERT.minGapMs + Math.floor(draw() * (RESIDENT_ALERT.maxGapMs - RESIDENT_ALERT.minGapMs)),
   });
   const farToNear = (stood: Resident[]): Resident[] => stood.sort((a, b) => a.place.ground - b.place.ground);
+  // Room: the boxes stood so far, and the first of the free places where a box is clear of them and of the edge.
+  const rects: Rect[] = [];
+  const banked = route === 'land' || route === 'island';
+  const liquid = (input.water ?? 'liquid') === 'liquid';
+  const boxFor = (genome: Genome): Box | null => (input.scene === undefined || input.boxOf === undefined ? null : input.boxOf(genome));
+  const sunkAt = (box: Box, slot: SceneSlot, setting: ResidentSetting): number =>
+    (banked && liquid && (setting === 'water' || setting === 'shore') && input.band != null && slot.ground >= input.band.first && slot.ground <= input.band.last ? wadeRows(box.h, setting) : 0);
+  /** Takes the first of `free` with room for the genome out of it, and stands it there; undefined when none has. */
+  const take = (genome: Genome, free: SceneSlot[], as: Resident['kind'], setting: ResidentSetting, draw: () => number): Resident | undefined => {
+    const box = boxFor(genome);
+    // Facing is drawn after the place is taken: a place has room when the box fits facing either way.
+    const at = box === null ? 0 : free.findIndex((slot) => [false, true].every((mirrored) => fits(box, slot, rects, input.scene!, { mirrored, sunk: sunkAt(box, slot, setting) })));
+    if (at < 0) return undefined;
+    const [slot] = free.splice(at, 1) as [SceneSlot];
+    const stood = one(genome, slot, as, setting, draw);
+    if (box !== null) rects.push(rectAt(box, slot, { mirrored: stood.mirrored, sunk: sunkAt(box, slot, setting) }));
+    return stood;
+  };
   const stand = (genomes: readonly Genome[], kind: SlotKind, as: Resident['kind'], setting: ResidentSetting, draw: () => number): Resident[] => {
-    const stood = genomes.slice(0, of(kind).length).map((genome, i) => one(genome, of(kind)[i]!, as, setting, draw));
-    if (stood.length < genomes.length) gaps.push(`places:${kind}`);
+    const free = [...of(kind)];
+    const stood: Resident[] = [];
+    for (const genome of genomes) {
+      if (free.length === 0) { gaps.push(`places:${kind}`); break; }
+      const resident = take(genome, free, as, setting, draw);
+      if (resident === undefined) gaps.push(`room:${as === 'plant' ? 'flora' : setting}`); else stood.push(resident);
+    }
     return farToNear(stood);
   };
   /** Each animal the landing meets takes the next free place of its own setting, until the view holds its count. */
   const bySetting = (count: number, draw: () => number): Resident[] => {
-    const liquid = (input.water ?? 'liquid') === 'liquid';
     const free: Record<ResidentSetting, SceneSlot[]> = { land: [...of('ground')], water: liquid ? [...of('water')] : [], shore: liquid ? [...of('shore')] : [], air: [...of('air')] };
     // Decided once for the landing, from the places free as it opens: when every shore place is taken a further
     // animal of the shore is passed over (none stands in another setting), and with no shore place free at all
     // (a kit that marks none, a frozen or dry river) each stands on the ground.
     const shore = free.shore.length > 0;
     const stood: Resident[] = [];
-    const [lacking, taken] = [new Set<string>(), new Set<string>()];
+    const [lacking, taken, crowded] = [new Set<string>(), new Set<string>(), [] as string[]];
     for (const genome of meetResidents(input.roster, input.planetSeed, input.salt)) {
       if (stood.length >= count) break;
       const setting = residentSetting(genome, shore, (input.flight ?? hasFlightPicture)(genome));
-      const slot = free[setting].shift();
-      if (slot !== undefined) stood.push(one(genome, slot, 'animal', setting, draw));
-      else (of(SETTING_PLACES[setting]).length === 0 ? lacking : taken).add(`places:${SETTING_PLACES[setting]}`);
+      if (free[setting].length === 0) { (of(SETTING_PLACES[setting]).length === 0 ? lacking : taken).add(`places:${SETTING_PLACES[setting]}`); continue; }
+      const resident = take(genome, free[setting], 'animal', setting, draw);
+      if (resident === undefined) crowded.push(`room:${setting}`); else stood.push(resident);
     }
-    gaps.push(...[...new Set([...lacking, ...(stood.length < count ? taken : [])])].sort());
+    gaps.push(...[...new Set([...lacking, ...(stood.length < count ? taken : [])])].sort(), ...crowded);
     return farToNear(stood);
   };
   const empty = (input.faunaFree ?? FAUNA_FREE_RULE) === 'none' && input.regionKey !== null && !regionHasFauna(input.regionKey);
@@ -201,11 +238,18 @@ export function planResidents(input: Readonly<{
  */
 export function stoodResident<P>(resident: Resident, pose: ResidentPose, picture: (genome: Genome, pose: string) => P): {
   readonly picture: P; readonly rest: P; readonly x: number; readonly ground: number; readonly mirrored: boolean; readonly kind: Resident['kind']; readonly setting: ResidentSetting;
+  readonly name: string;
 } {
+  const { _earthName: named, seed } = resident.genome;
   return {
     picture: picture(resident.genome, pose.pose), rest: picture(resident.genome, REST), x: resident.place.x, ground: resident.place.ground,
-    mirrored: pose.mirrored, kind: resident.kind, setting: resident.setting,
+    mirrored: pose.mirrored, kind: resident.kind, setting: resident.setting, name: typeof named === 'string' && named.length > 0 ? named : String(seed),
   };
+}
+
+/** A species' drawn box at rest, for the planner's room (`planResidents`): from the same picture the painter stands. */
+export function residentBox(genome: Genome, picture: (genome: Genome, pose: string) => { readonly buffer: Parameters<typeof boxOf>[0] }): Box | null {
+  return boxOf(picture(genome, REST).buffer);
 }
 
 export interface ResidentPose {

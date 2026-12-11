@@ -6,10 +6,14 @@ import { SOL, solWorld } from './landing-support';
 import { bootPage, pretendSize, settled } from './shell-support';
 
 // What the landing screen hands the painter: seen at the painter's own door, the rest of the scenery as it is.
-const painted = vi.hoisted(() => ({ calls: [] as unknown[][] }));
+const painted = vi.hoisted(() => ({ calls: [] as unknown[][], plans: [] as unknown[] }));
 vi.mock('../src/scenery', async (original) => {
   const real = await original<typeof import('../src/scenery')>();
-  return { ...real, paintScene: (...args: Parameters<typeof real.paintScene>) => { painted.calls.push(args); return real.paintScene(...args); } };
+  return {
+    ...real,
+    paintScene: (...args: Parameters<typeof real.paintScene>) => { painted.calls.push(args); return real.paintScene(...args); },
+    planResidents: (input: Parameters<typeof real.planResidents>[0]) => { painted.plans.push(input); return real.planResidents(input); },
+  };
 });
 
 pretendSize(800, 600);
@@ -40,5 +44,18 @@ describe('what the landing screen stands', () => {
     });
     // The landing has a creature that is not on the land, and the painter is told so.
     expect(new Set(input.stood.map((stood) => stood.setting)).size).toBeGreaterThan(1);
+    // Room: the planner is given the scene's size, its water band and each species' drawn box, from the very picture stood.
+    const { boxOf, planResidents } = await import('../src/scenery');
+    const asked = painted.plans.at(-1) as Parameters<typeof planResidents>[0];
+    const layers = painted.calls.at(-1)![0] as { w: number; h: number; water: { first: number; last: number } | null };
+    expect(asked.scene).toEqual({ w: layers.w, h: layers.h });
+    expect([asked.scene!.w, asked.scene!.h]).toEqual([480, 270]);
+    expect(layers.water).not.toBeNull();
+    expect(asked.band).toEqual(layers.water);
+    all.forEach((one, i) => {
+      const box = asked.boxOf!(one.genome);
+      expect(box, `stood ${i}`).toEqual(boxOf(input.stood[i]!.rest!.buffer as never));
+      expect(box!.w * box!.h).toBeGreaterThan(0);
+    });
   });
 });
