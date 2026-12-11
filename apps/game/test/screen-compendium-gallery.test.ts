@@ -4,11 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CODEX_SHELF_ORDER_V1, DEFAULT_CODEX_LIST_VIEW_V1, codexShelfOfV1, compareCodexEntriesV1, compendiumPage, type CompendiumPage } from '../src/compendium';
 import { paintPixels } from '../src/platform/canvas';
 import { chosenIn, galleryShown, galleryView, type GalleryModel, type GalleryOn } from '../src/screens/compendium-gallery';
-import { wornPiece } from '../src/ui';
+import { placeholderSheet, sheetColours, useSheet, wornPiece } from '../src/ui';
 import { farPlant } from './care-support';
 import { EARTH_PLACE, farBeast, held } from './screen-compendium-support';
 import { pretendLayout, pretendSize } from './shell-support';
-import { recordCanvasPainting } from './support/fake-canvas';
+import { paintedBy, recordCanvasPainting } from './support/fake-canvas';
 
 recordCanvasPainting();
 pretendLayout();
@@ -219,6 +219,23 @@ describe('the gallery by itself', () => {
     page.view.dispose();
   });
 
+  it('the scout\'s mark is the scout icon and the wound\'s the wound icon, each its own drawing', () => {
+    // A sheet that draws the two apart (the placeholder has neither: both would be the one stand-in).
+    const from = placeholderSheet();
+    const sheet = { ...from, icons: new Map([...from.icons, ['scout', from.icons.get('search')!], ['wound', from.icons.get('warn')!]]) };
+    useSheet(sheet);
+    try {
+      const drawn = (name: string): Array<number | null> => Array.from(sheet.icons.get(name)!.pixels, (value) => (value === 0 ? null : sheetColours(sheet)[value]!));
+      const hurt = compendiumPage(held('Civet', { hurt: 0.4 })[1]);
+      const scout = compendiumPage(held('Frog')[1]);
+      const page = alone([hurt, scout], { scoutId: scout.id });
+      const marksOf = (one: CompendiumPage): Array<Array<number | null>> => [...page.tiles().find((made) => made.dataset['gt'] === one.id)!.querySelectorAll<HTMLCanvasElement>('.codex-tile-marks .icon canvas')].map(paintedBy);
+      expect(drawn('wound')).not.toEqual(drawn('scout'));
+      expect([marksOf(hurt), marksOf(scout)]).toEqual([[drawn('wound')], [drawn('scout')]]);
+      page.view.dispose();
+    } finally { useSheet(null); }
+  });
+
   it('a press of a tile says which was chosen; the chosen tile alone is pressed, and keeps the focus when the gallery is drawn again', () => {
     const pages = beasts(4);
     const page = alone(pages);
@@ -303,6 +320,10 @@ describe('the gallery by itself', () => {
     const page = alone(pages);
     const rarest = page.view.el.querySelector('.codex-gallery-keys [data-sel="codex-gallery-rarest"]')!;
     expect([pages[1]!.rarity!.name, rarest.textContent]).toEqual(['Legendary', `Rarest: Legendary ${pages[1]!.name}`]);
+    // The rarest of ALL the species held, as the list's note has it (LEGACY 15234-15236), whatever the sifting shows:
+    // with the fauna alone shown, the find named is still the flora.
+    page.view.refresh({ ...page.model, view: { kingdom: 'Fauna', rarityFloor: 0 } });
+    expect([page.tiles().length, page.view.el.querySelector('[data-sel="codex-gallery-rarest"]')!.textContent]).toEqual([2, `Rarest: Legendary ${pages[1]!.name}`]);
     // With nothing graded above the least, no find is named.
     const plain = alone([compendiumPage(held('Frog')[1])]);
     expect(plain.view.el.querySelector('[data-sel="codex-gallery-rarest"]')).toBeNull();
