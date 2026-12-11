@@ -59,6 +59,9 @@ export interface GameEvents {
   /** A landing's scene showed a gap its view had not shown before: a stand-in kit (`kit:<region>`), a route the kit
    *  lacks, too few places, a pose a pack lacks, or no kit at all (`scene:no-kit`). */
   'scene:gap': { gap: string };
+  /** The scenery kits were read from the packs that loaded: `kits` is how many texts there were. What shows a scene
+   *  draws it again. */
+  'scene:kits': { kits: number };
   'protect:persist': { state: PersistState };
   'protect:backup': { at: number };
 }

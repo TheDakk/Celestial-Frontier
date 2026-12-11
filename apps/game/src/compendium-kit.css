@@ -20,11 +20,30 @@
 .codex-gallery { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: calc(4 * var(--kit-px)); }
 .codex-gallery-head { flex: none; display: flex; flex-direction: column; gap: calc(4 * var(--kit-px)); }
 .codex-gallery-head > .codex-gallery-count { display: flex; flex-wrap: wrap; justify-content: space-between; gap: calc(4 * var(--kit-px)) calc(12 * var(--kit-px)); margin: calc(4 * var(--kit-px)) 0; }
-.codex-gallery > .kit-scroll { flex: 1 1 auto; }
+.codex-gallery-main { flex: 1 1 auto; min-height: 0; display: flex; gap: calc(8 * var(--kit-px)); }
+.codex-gallery-main > .kit-scroll { flex: 1 1 0; min-width: 0; }
+/* The window's column, beside the grid on a sheet that is not narrow; the card, when it is open, stands there in its place. */
+.codex-gallery-side { flex: 0 1 46%; min-width: 0; overflow-y: auto; overscroll-behavior: contain; --sheet-pad: 0px; }
+.codex-gallery:not([data-window="beside"]) .codex-gallery-side, .codex[data-view="detail"] .codex-gallery-side { display: none; }
 .codex-gallery .kit-scroll-body { position: relative; overscroll-behavior: contain; --sheet-pad: 0px; }
 .codex-gallery-keys { display: flex; flex-wrap: wrap; align-items: center; gap: calc(6 * var(--kit-px)); margin-bottom: calc(6 * var(--kit-px)); }
 .codex-gallery-none > .kit-words { margin-top: 0; }
 .codex-grid { position: relative; }
+
+/* The chosen specimen's window: the scene one art pixel to the kit pixel, the specimen over it on the scene's place,
+   the frame over both. The stage shows its foot; where the gallery asks, it gives up rows of its head. */
+.codex-window { display: flex; flex-direction: column; gap: calc(4 * var(--kit-px)); margin-bottom: calc(6 * var(--kit-px)); }
+.codex-window-frame { max-width: 100%; }
+.codex-window-stage {
+  position: relative; overflow: hidden; background: var(--cf-color-bg, #0a0f1e);
+  height: max(calc(var(--codex-window-min) * var(--kit-px)), calc((var(--codex-window-h) - var(--codex-window-give, 0)) * var(--kit-px)));
+}
+.codex-window-stage > .codex-window-scene { position: absolute; left: 0; bottom: 0; }
+.codex-window-origin { display: flex; flex-wrap: wrap; align-items: center; gap: calc(3 * var(--kit-px)) calc(6 * var(--kit-px)); margin: 0; }
+.codex-window-origin > .codex-dot { width: calc(2 * var(--kit-px)); height: calc(2 * var(--kit-px)); background: var(--cf-color-accent-teal); }
+.codex-window > .codex-window-desc { margin: 0; overflow-wrap: anywhere; }
+.codex-window-keys { display: flex; flex-wrap: wrap; gap: calc(6 * var(--kit-px)); }
+.codex-window-keys > .kit-button { flex: 1 1 calc(120 * var(--kit-px)); }
 /* The words of an empty Compendium scroll where the sheet is short for them. */
 .codex-gallery-empty { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; --sheet-pad: 0px; }
 .codex-gallery-empty:empty { display: none; }

@@ -3,7 +3,8 @@
    &locale=en|qps-ploc&fault=<a planted fault>&kits=<address>,...&parts=<address>,... (the last two: scenery kits and
    parts packs fetched from this page's own server in place of the placeholder ones, for a still of real art)
    &sheet=<address> (an interface sheet fetched the same way and used in place of the placeholder one; without it the
-   proof of the interface kit reads the placeholder pieces of the test parts)
+   proof of the interface kit reads the placeholder pieces of the test parts) &pieces=placeholder (any state drawn with
+   those placeholder pieces, for a still; the check's own cases do not ask for it)
    &motion=full (what moves is drawn moving, for a still of it; every check runs without it). Never part of the game's own page. */
 import { V5_SCHEMA_KEY, createMemoryBackend, importSaveV2, initializeFreshV5, type StorageBackend } from '@cf/persistence';
 import { createBus } from './bus';
@@ -114,7 +115,7 @@ async function show(): Promise<readonly string[]> {
   const [sheetText] = await textsOf('sheet', []);
   const fixtureAsked = params.get('fixture');
   if (sheetText !== undefined) useSheet(parseInterfaceSheet(sheetText));
-  else if (fixtureAsked === KIT_PROOF_FIXTURE) useSheet(parseInterfaceSheet(`${placeholderSheetText}\n${placeholderPieces}`));
+  else if (fixtureAsked === KIT_PROOF_FIXTURE || params.get('pieces') === 'placeholder') useSheet(parseInterfaceSheet(`${placeholderSheetText}\n${placeholderPieces}`));
   await frames(3);
   const docked = shell.registry.screens().filter((screen) => screen.dock !== undefined);
   const dockButton = (id: string): HTMLElement => host.querySelector<HTMLElement>(`.dock [data-screen="${id}"]`)!;

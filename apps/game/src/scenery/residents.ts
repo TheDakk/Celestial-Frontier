@@ -87,6 +87,9 @@ const SCENE_LIFE: Readonly<Record<SceneRoute, { readonly cls: ResidentClass; rea
   reef: { cls: 'aqua', places: 'water' }, abyss: { cls: 'aqua', places: 'water' }, deck: { cls: 'air', places: 'air' },
 });
 
+/** The kind of place a scene of this route stands its creatures on. */
+export const lifePlaces = (route: SceneRoute): SlotKind => SCENE_LIFE[route].places;
+
 /** The creatures of the roster a landing by this route shows, in the order they take their places: at most three
  *  (two on a deck). `roster` is every species of the world; `salt` is the landing's own (`landingSalt`). */
 export function pickResidents(roster: readonly Genome[], planetSeed: number, salt: number, route: SceneRoute): Genome[] {

@@ -2,7 +2,7 @@ export { TINT_LIMITS, regionAtmosphere, regionFloraFamilies, regionHasFauna, reg
 export type { AtmosphereEffect, TintClass } from './profile';
 export { LANDING_WORDS, landingCard, landingLight, landingScene } from './landing-model';
 export type { LandingCard, LandingHeader, LandingInput, LandingScene, SettlementEra } from './landing-model';
-export { FAUNA_FREE_RULE, FLORA_COUNT, PLACEMENT_RULE, RESIDENT_ALERT, RESIDENT_COUNT, hasFlightPicture, mediaOf, mediaSetting, meetResidents, pickFlora, pickResidents, pickSeaFlora, planResidents, residentBox, residentClass, residentMedia, residentPose, residentSetting, standsInWater, stoodResident } from './residents';
+export { FAUNA_FREE_RULE, FLORA_COUNT, PLACEMENT_RULE, RESIDENT_ALERT, RESIDENT_COUNT, hasFlightPicture, lifePlaces, mediaOf, mediaSetting, meetResidents, pickFlora, pickResidents, pickSeaFlora, planResidents, residentBox, residentClass, residentMedia, residentPose, residentSetting, standsInWater, stoodResident } from './residents';
 export type { Genome, Resident, ResidentClass, ResidentPlan, ResidentPose, ResidentSetting } from './residents';
 export { ROOM_COVER, ROOM_OVERLAP, ROOM_ROWS, boxOf, fits, inTheWay, placedAt, rectAt } from './room';
 export type { Box, Placed, Rect, Standing } from './room';

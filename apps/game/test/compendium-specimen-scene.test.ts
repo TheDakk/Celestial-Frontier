@@ -1,0 +1,139 @@
+// The scene a chosen specimen stands in: the day scene of its home world by the landing's own composer and kit
+// choice, one a world, cut about the place the specimen stands on.
+import { describe, expect, it } from 'vitest';
+import { composeScene, shadowWidth } from '@cf/art-scene';
+import { testSceneKitText } from '@cf/art-testparts';
+import { landingSceneRoute } from '@cf/domain-landing';
+import { biomeOf } from '@cf/domain-strays';
+import { readSceneKits } from '../src/scenery';
+import { specimenScene, type SceneWorld } from '../src/screens/compendium-scene';
+import { SOL, solWorld, worldFacts } from './landing-support';
+
+const ROUTES = ['land', 'island', 'reef', 'abyss', 'deck'] as const;
+const kitsOf = (...routes: Array<(typeof ROUTES)[number]>) => readSceneKits(routes.map((route) => testSceneKitText(route)));
+const world = (seed: number, more: Partial<SceneWorld> = {}): SceneWorld => ({ ...worldFacts(solWorld(seed)), name: 'A world', rows: [], ...more });
+const EARTH = world(SOL.earth);
+const JUPITER = world(SOL.jupiter);
+const MARS = world(SOL.mars);
+/** The composer, counting its calls and optionally changing what it answers. */
+function counted(change: (scene: ReturnType<typeof composeScene>) => ReturnType<typeof composeScene> = (scene) => scene) {
+  const calls: string[] = [];
+  const compose: typeof composeScene = (kit, request) => { calls.push(`${kit.biome} ${request.regionKey} ${request.route} ${request.light}`); return change(composeScene(kit, request)); };
+  return { calls, compose };
+}
+const SIZE = { w: 340, h: 150 };
+
+describe('the scene of a species\' home world', () => {
+  it('is the day scene of the world\'s anchor biome, by the landing\'s route, drawn with the kit the landing would choose', () => {
+    const kits = kitsOf(...ROUTES);
+    // Jupiter's anchor biome is its banded deck, which has a kit of its own.
+    const anchor = biomeOf(JUPITER.planet, JUPITER.band, false)!['k'] as string;
+    const { calls, compose } = counted();
+    const deck = specimenScene({ kits: () => kits, compose }, JUPITER, SIZE)!;
+    expect([JUPITER.planet.type, anchor, landingSceneRoute('gas', anchor)]).toEqual(['gas', 'banded', 'deck']);
+    expect([deck.regionKey, deck.route, deck.kit, deck.standIn]).toEqual(['banded', 'deck', 'banded', false]);
+    // Asked of the composer once, for the day.
+    expect(calls).toEqual(['banded banded deck day']);
+    // Mars: its dune sea, by the land route; no kit of its own here, so the landing's stand-in.
+    const mars = specimenScene({ kits: () => kits }, MARS, SIZE)!;
+    expect([biomeOf(MARS.planet, MARS.band, false)!['k'], mars.regionKey, mars.route, mars.standIn, mars.kit]).toEqual(['dunesea', 'dunesea', 'land', true, kits.kitFor('dunesea', 'land')!.kit.biome]);
+    // Earth has no anchor biome (the legacy game gives it none): its scene is asked as the landing asks a world with
+    // no region, by its type, and drawn with the stand-in the landing would take.
+    const earth = specimenScene({ kits: () => kits }, EARTH, SIZE)!;
+    expect([biomeOf(EARTH.planet, EARTH.band, true), earth.regionKey, earth.route, earth.standIn, earth.kit]).toEqual([null, 'terran', 'land', true, kits.kitFor('terran', 'land')!.kit.biome]);
+  });
+
+  it('a region with no kit of its own is drawn with the stand-in the landing would take; with no kit loaded there is no scene', () => {
+    // Only the reef's kit is loaded: Earth's land is shown with it, as a landing there would be.
+    const reefOnly = kitsOf('reef');
+    const scene = specimenScene({ kits: () => reefOnly }, EARTH, SIZE)!;
+    expect([scene.standIn, scene.kit, scene.kit === reefOnly.kitFor(scene.regionKey, 'land')!.kit.biome]).toEqual([true, scene.kit, true]);
+    const own = specimenScene({ kits: () => kitsOf(...ROUTES) }, EARTH, SIZE)!;
+    expect(own.kit).not.toBe(scene.kit);
+    const none = readSceneKits([]);
+    expect(specimenScene({ kits: () => none }, EARTH, SIZE)).toBeNull();
+  });
+
+  it('a world asked twice is composed once; when the kits change it is composed again, from the new kits', () => {
+    const first = kitsOf('reef');
+    let kits = first;
+    const { calls, compose } = counted();
+    const deps = { kits: () => kits, compose };
+    const a = specimenScene(deps, JUPITER, SIZE)!;
+    const b = specimenScene(deps, JUPITER, { w: 200, h: 100 })!;
+    specimenScene(deps, JUPITER, SIZE, { wide: 60, kind: 'animal' });
+    expect([calls.length, a.kit, a.standIn, b.kit]).toEqual([1, 'coral', true, 'coral']);
+    // Another world is another scene.
+    specimenScene(deps, EARTH, SIZE);
+    expect(calls.length).toBe(2);
+    // The packs arrive: the kits are others now, and the deck has its own.
+    kits = kitsOf(...ROUTES);
+    const after = specimenScene(deps, JUPITER, SIZE)!;
+    expect([calls.length, after.kit, after.standIn]).toEqual([3, 'banded', false]);
+    specimenScene(deps, JUPITER, SIZE);
+    expect(calls.length).toBe(3);
+    // The old kits back in use are remembered still.
+    kits = first;
+    expect([specimenScene(deps, JUPITER, SIZE)!.kit, calls.length]).toEqual(['coral', 3]);
+  });
+
+  it('is cut to the size asked about the first ground place of the cut, a little ground kept under the feet', () => {
+    const kits = kitsOf(...ROUTES);
+    let ground = { x: -1, ground: -1 };
+    let whole = { w: 0, h: 0 };
+    const { compose } = counted((scene) => { ground = scene.slots.ground[0]!; whole = { w: scene.w, h: scene.h }; return scene; });
+    const scene = specimenScene({ kits: () => kits, compose }, EARTH, SIZE)!;
+    expect([scene.w, scene.h, scene.pixels.length, whole]).toEqual([340, 150, 340 * 150, { w: 480, h: 270 }]);
+    // The place is in the middle column where the scene has the room, and 12 rows of ground lie under it (150 / 8 is 18: at most 12).
+    const x0 = Math.max(0, Math.min(480 - 340, ground.x - 170));
+    expect(scene.stand).toEqual({ x: ground.x - x0, ground: Math.min(150 - 1 - 12, ground.ground) });
+    expect(scene.stand.ground).toBe(137);
+    // Every pixel has a colour of the scene's own: nothing see-through, nothing out of the table.
+    expect(scene.pixels.every((value) => value > 0 && value < scene.colours.length)).toBe(true);
+    // A size larger than the scene is the whole scene.
+    const all = specimenScene({ kits: () => kits }, EARTH, { w: 900, h: 900 })!;
+    expect([all.w, all.h, all.stand]).toEqual([480, 270, { x: ground.x, ground: ground.ground }]);
+    // The same asked again is the same picture, pixel for pixel.
+    expect(specimenScene({ kits: () => kits }, EARTH, SIZE)!.pixels).toEqual(scene.pixels);
+  });
+
+  it('with no ground place it is the first place the route stands its life on; with no place at all, the middle of the bottom third', () => {
+    const kits = kitsOf(...ROUTES);
+    let places = { air: { x: -1, ground: -1 } };
+    const noGround = counted((scene) => { places = { air: scene.slots.air[0]! }; return { ...scene, slots: { ...scene.slots, ground: [] } }; });
+    const deck = specimenScene({ kits: () => kits, compose: noGround.compose }, JUPITER, { w: 900, h: 900 })!;
+    expect(deck.stand).toEqual({ x: places.air.x, ground: places.air.ground });
+    const bare = counted((scene) => ({ ...scene, slots: Object.fromEntries(Object.keys(scene.slots).map((kind) => [kind, []])) as unknown as typeof scene.slots }));
+    const nowhere = specimenScene({ kits: () => kits, compose: bare.compose }, EARTH, { w: 900, h: 900 }, { wide: 60, kind: 'animal' })!;
+    // 480 by 270: the middle column, and the middle row of the bottom third (270 - 1 - 45). No shadow where the scene marks no place.
+    expect([nowhere.stand, nowhere.shadow]).toEqual([{ x: 240, ground: 224 }, false]);
+  });
+
+  it('on a land route the contact rule\'s shadow lies under the specimen at its own width; elsewhere, and with no specimen, none', () => {
+    const kits = kitsOf(...ROUTES);
+    const bare = specimenScene({ kits: () => kits }, EARTH, SIZE)!;
+    const shadowed = specimenScene({ kits: () => kits }, EARTH, SIZE, { wide: 132, kind: 'animal' })!;
+    expect([bare.shadow, shadowed.shadow]).toEqual([false, true]);
+    const changed: Array<[number, number]> = [];
+    for (let i = 0; i < bare.pixels.length; i++) if (bare.colours[bare.pixels[i]!] !== shadowed.colours[shadowed.pixels[i]!]) changed.push([i % 340, Math.floor(i / 340)]);
+    // A lozenge on the place's row, a row above and three below, no wider than three quarters of the specimen (99 of 132).
+    const [xs, ys] = [changed.map(([x]) => x), changed.map(([, y]) => y)];
+    expect(shadowWidth(132, 'animal')).toBe(99);
+    expect(changed.length).toBeGreaterThan(150);
+    expect([Math.min(...ys) >= bare.stand.ground - 1, Math.max(...ys) <= bare.stand.ground + 3, Math.max(...xs) - Math.min(...xs) < 99]).toEqual([true, true, true]);
+    expect(Math.abs((Math.min(...xs) + Math.max(...xs)) / 2 - bare.stand.x)).toBeLessThan(6);
+    // Every shadowed pixel is darker than it was.
+    const light = (colour: number): number => ((colour >> 16) & 255) + ((colour >> 8) & 255) + (colour & 255);
+    expect(changed.every(([x, y]) => light(shadowed.colours[shadowed.pixels[y * 340 + x]!]!) < light(bare.colours[bare.pixels[y * 340 + x]!]!))).toBe(true);
+    // A wider specimen has a wider shadow; a plant's is five eighths of its width.
+    const count = (foot: { wide: number; kind: 'animal' | 'plant' }): number => {
+      const one = specimenScene({ kits: () => kits }, EARTH, SIZE, foot)!;
+      return one.pixels.reduce((sum, value, i) => sum + (one.colours[value] === bare.colours[bare.pixels[i]!] ? 0 : 1), 0);
+    };
+    expect(count({ wide: 60, kind: 'animal' })).toBeLessThan(changed.length);
+    expect(count({ wide: 132, kind: 'plant' })).toBeLessThan(changed.length);
+    // On the deck nothing stands on the ground: no shadow.
+    const deck = specimenScene({ kits: () => kits }, JUPITER, SIZE, { wide: 132, kind: 'animal' })!;
+    expect([deck.shadow, deck.pixels]).toEqual([false, specimenScene({ kits: () => kits }, JUPITER, SIZE)!.pixels]);
+  });
+});

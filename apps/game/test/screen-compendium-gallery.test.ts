@@ -241,27 +241,74 @@ describe('the gallery by itself', () => {
     expect([chosenIn(pages, pages[2]!.id), chosenIn(pages, null), chosenIn(pages, 'gone'), chosenIn([], pages[2]!.id)]).toEqual([pages[2]!.id, pages[0]!.id, pages[0]!.id, null]);
   });
 
-  it('the place above the grid is filled by whoever is given it, for the chosen specimen; with nothing chosen it stays empty', () => {
+  it('the window\'s place is filled by whoever is given it, for the chosen specimen: beside the grid, and above it in the one scrolling area of a narrow sheet; with nothing chosen it stays empty', () => {
     const pages = beasts(3);
-    const asked: Array<[string | null, GalleryOn]> = [];
-    const page = alone(pages, {}, (model, on) => {
-      asked.push([model.chosenId, on]);
+    const asked: Array<[string | null, GalleryOn, { w: number; h: number }]> = [];
+    const page = alone(pages, {}, (model, on, room) => {
+      asked.push([model.chosenId, on, { ...room }]);
       const box = document.createElement('div');
       box.className = 'test-window';
-      box.textContent = String(model.chosenId);
+      box.append(Object.assign(document.createElement('button'), { type: 'button', textContent: 'notes' }), Object.assign(document.createElement('button'), { type: 'button', textContent: 'world' }));
+      box.children[0]!.setAttribute('data-gallery', 'card');
+      box.children[1]!.setAttribute('data-gallery', 'travel');
       return box;
     });
-    expect(asked).toEqual([[pages[0]!.id, page.on]]);
-    const box = page.view.el.querySelector('.test-window')!;
-    // In the scroller, before the grid.
-    expect([page.scroller().contains(box), Boolean(box.compareDocumentPosition(page.view.el.querySelector('.codex-grid')!) & Node.DOCUMENT_POSITION_FOLLOWING)]).toEqual([true, true]);
+    // Beside the grid: a room as wide as its column (390 here), of the scene's own shape (9 to 16).
+    expect(asked).toEqual([[pages[0]!.id, page.on, { w: 390, h: 219 }]]);
+    const box = (): Element => page.view.el.querySelector('.test-window')!;
+    expect([page.view.el.dataset['window'], box().closest('.codex-gallery-side') !== null, page.scroller().contains(box())]).toEqual(['beside', true, false]);
+    // Its two buttons are the gallery's to hear, for the chosen specimen.
+    box().querySelector<HTMLElement>('[data-gallery="card"]')!.click();
+    box().querySelector<HTMLElement>('[data-gallery="travel"]')!.click();
+    expect(page.heard).toEqual([`card ${pages[0]!.id}`, `travel ${pages[0]!.id}`]);
+    // On a narrow sheet: in the scrolling area, before the keys and the grid, in a lower room (44 rows to 100 columns).
+    const sheet = document.createElement('div');
+    sheet.dataset['panelW'] = 'narrow';
+    document.body.append(sheet);
+    sheet.append(page.view.el);
+    page.view.refresh();
+    expect([asked.length, asked[1]![2], page.view.el.dataset['window'], page.scroller().contains(box())]).toEqual([2, { w: 390, h: 172 }, 'above', true]);
+    const follows = (later: string): boolean => Boolean(box().compareDocumentPosition(page.view.el.querySelector(later)!) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect([follows('[data-gallery="list"]'), follows('.codex-grid')]).toEqual([true, true]);
     page.view.refresh({ ...page.model, view: { kingdom: 'Fungi', rarityFloor: 0 }, chosenId: null });
-    expect([asked.length, page.view.el.querySelector('.test-window'), page.tiles().length]).toEqual([1, null, 0]);
+    expect([asked.length, page.view.el.querySelector('.test-window'), page.tiles().length, page.view.el.dataset['window']]).toEqual([2, null, 0, 'none']);
     page.view.dispose();
     // Given to no one, the place holds nothing.
     const bare = alone(pages);
-    expect(bare.view.el.querySelector('.codex-gallery-window')!.childNodes.length).toBe(0);
+    expect([bare.view.el.querySelector('.codex-gallery-window')!.childNodes.length, bare.view.el.dataset['window']]).toEqual([0, 'none']);
     bare.view.dispose();
+  });
+
+  it('on a narrow sheet the window gives up rows of its head until a whole row of tiles is in view under it', () => {
+    const page = alone(beasts(4), {}, () => document.createElement('div'));
+    const sheet = document.createElement('div');
+    sheet.dataset['panelW'] = 'narrow';
+    document.body.append(sheet);
+    sheet.append(page.view.el);
+    const place = page.view.el.querySelector<HTMLElement>('.codex-gallery-window')!;
+    const row = (): number => parseFloat(page.tiles()[0]!.style.height);
+    const stands = (top: number): string => {
+      Object.defineProperty(page.view.el.querySelector('.codex-grid')!, 'offsetTop', { configurable: true, value: top });
+      page.view.refresh();
+      return place.style.getPropertyValue('--codex-window-give');
+    };
+    // The area is 600 high. The grid 400 down: a row fits under it, nothing is given.
+    expect([row() > 100 && row() < 200, stands(400)]).toEqual([true, '0']);
+    // The grid 520 down: the row ends 520 + its height - 600 past the foot, and the window gives exactly that.
+    expect(stands(520)).toBe(String(520 + row() - 600));
+    page.view.dispose();
+  });
+
+  it('beside the list key stands the rarest find, as the list\'s note names it', () => {
+    const pages = [compendiumPage(held('Frog')[1]), compendiumPage({ ...farPlant(7)[1], tier: 5 }), compendiumPage({ ...farBeast(11)[1], tier: 3 })];
+    const page = alone(pages);
+    const rarest = page.view.el.querySelector('.codex-gallery-keys [data-sel="codex-gallery-rarest"]')!;
+    expect([pages[1]!.rarity!.name, rarest.textContent]).toEqual(['Legendary', `Rarest: Legendary ${pages[1]!.name}`]);
+    // With nothing graded above the least, no find is named.
+    const plain = alone([compendiumPage(held('Frog')[1])]);
+    expect(plain.view.el.querySelector('[data-sel="codex-gallery-rarest"]')).toBeNull();
+    page.view.dispose();
+    plain.view.dispose();
   });
 
   it('the list key is a kit button named for the list, and says it was pressed', () => {

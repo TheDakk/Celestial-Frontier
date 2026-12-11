@@ -249,9 +249,13 @@ export interface SceneFrame {
  * swimmer is under the water, not at its surface. On the deep and the reef what stands on the land's places is on
  * the SEA FLOOR: it has no shadow, takes the scene's colour as what is in the water does, and is seen through the
  * water as a swimmer under the surface is (`submergedColour`, with the mean of the route's water ramp).
+ *
+ * `shadows` are shadows laid by the same rule for what is stood on the land by another hand (a specimen drawn over
+ * the frame at a scale of its own): each on its place, `across` columns wide, on the kit's pixels over the ground.
  */
 export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: SceneLight, route: SceneRoute, input: Readonly<{
   swimmers: readonly Stood[]; stood: readonly Stood[]; falling: WeatherToken | null; seed: number; ms: number;
+  shadows?: readonly { readonly x: number; readonly ground: number; readonly across: number }[];
 }>): SceneFrame {
   const { w, h } = layers;
   const pixels = Uint16Array.from(layers.behind);
@@ -366,6 +370,7 @@ export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: Sce
   for (const one of input.swimmers) stand(one);
   for (const one of stood) if (inWater(one)) stand(one);
   lay(layers.ground);
+  for (const shadow of input.shadows ?? []) if (kit !== null) layShadow(pixels, w, h, shadow, shadow.across, input.seed, shadowed);
   for (const one of stood) if (!inWater(one) && !flying(one)) stand(one);
   if (input.falling !== null && FALLING[input.falling].count > 0) {
     colours.push(FALLING[input.falling].colour);

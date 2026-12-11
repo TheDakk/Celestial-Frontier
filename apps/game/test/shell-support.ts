@@ -61,7 +61,7 @@ export async function bootPage(options: {
   /** The manifest's names of those packs; a page with none calls a pack by its place. */
   partsNames?: readonly string[] | Promise<readonly string[]>;
   /** The scenery kits the page loads. */
-  scenes?: readonly string[];
+  scenes?: readonly string[] | Promise<readonly string[]>;
   reducedMotion?: boolean;
 } = {}): Promise<Page> {
   document.body.className = '';

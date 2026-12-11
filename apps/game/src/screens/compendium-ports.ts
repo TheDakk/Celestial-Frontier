@@ -13,14 +13,16 @@ import type { Catalogue } from '@cf/art-format';
 import { classifyRealm, describeSpecies, sapienceTier, type Genome } from '@cf/domain-genome';
 import { HOME_GAL_SEED, HOME_POS, SOL_POS, SOL_SEED } from '@cf/domain-worldconfig';
 import type { CodexEntry, SaveStateV2 } from '@cf/persistence';
-import { resolveCF1WorldAddress } from '@cf/scene';
+import { resolveCF1WorldAddress, type CanonicalCF1WorldAddress } from '@cf/scene';
 import type { Bus } from '../bus';
 import { restingPreview, settleCompendiumSeenV1, type CompendiumSeenDoorV1, type CompendiumSeenOutcomeV1 } from '../compendium';
 import type { CreaturePictures } from '../creature';
 import type { GameEvents } from '../events';
 import { paintPixels } from '../platform/canvas';
+import type { SceneKits } from '../scenery';
 import { canonicalWorldRoster } from '../world';
 import type { CompendiumPorts } from './compendium';
+import { specimenScene, type SceneWorld } from './compendium-scene';
 import { el } from './dom';
 
 /** Earth's seed (LEGACY 133) and the tier the cradle's species are held to (the Cradle Law, 14697-14699). */
@@ -77,10 +79,27 @@ export interface CompendiumJoin {
   settled<O extends { readonly kind: string }>(action: string, outcome: O): O;
   /** Wall ms. */
   wallNow(): number;
+  /** The scenery kits loaded, and a world as the landing reads it (the landing's own ports): what a species' home
+   *  scene is drawn from. */
+  kits(): SceneKits;
+  world(address: CanonicalCF1WorldAddress): SceneWorld | null;
 }
 
 /** What the Compendium screen takes from the creature pictures and the save. */
-export function compendiumPictures(join: CompendiumJoin): Pick<CompendiumPorts, 'picture' | 'seen' | 'sample'> {
+/** The world a page was first catalogued on, as an address: its stored place read strictly; null where it names no world. */
+function addressOf(where: Readonly<Record<string, unknown>> | null): CanonicalCF1WorldAddress | null {
+  const part = (value: unknown): { seed: number; x: number; y: number } | null => {
+    const one = value as { seed?: unknown; x?: unknown; y?: unknown } | null;
+    return typeof one === 'object' && one !== null && typeof one.seed === 'number' && typeof one.x === 'number' && typeof one.y === 'number' ? { seed: one.seed, x: one.x, y: one.y } : null;
+  };
+  if (where === null || where['type'] !== 'planet' || typeof where['pseed'] !== 'number') return null;
+  const [galaxy, star] = [part(where['gal']), part(where['star'])];
+  if (galaxy === null || star === null) return null;
+  const found = resolveCF1WorldAddress({ galaxy, star, planet: { seed: where['pseed'] } });
+  return found.ok ? found.address : null;
+}
+
+export function compendiumPictures(join: CompendiumJoin): Pick<CompendiumPorts, 'picture' | 'scene' | 'seen' | 'sample'> {
   /** The species at rest: the first frame of its resting loop, painted one screen pixel to the art pixel. */
   const picture = (genome: Readonly<Record<string, unknown>>): HTMLCanvasElement => {
     const frame = restingPreview(genome, [], join.catalogue(), join.reducedMotion()).frames[0]!;
@@ -92,6 +111,11 @@ export function compendiumPictures(join: CompendiumJoin): Pick<CompendiumPorts, 
   };
   return {
     picture,
+    scene(page, size, foot) {
+      const address = page.hybrid ? null : addressOf(page.where);
+      const world = address === null ? null : join.world(address);
+      return world === null ? null : specimenScene({ kits: join.kits }, world, size, foot);
+    },
     seen(id) {
       // A page that cannot store shows every card and marks none: looking changes nothing the player asked for.
       if (join.readOnly()) return;

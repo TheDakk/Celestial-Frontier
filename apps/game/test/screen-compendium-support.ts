@@ -52,6 +52,8 @@ export interface CompendiumOptions {
   /** The parts packs the page loads; the placeholder pack when left out. */
   readonly parts?: Promise<readonly string[]>;
   readonly partsNames?: readonly string[] | Promise<readonly string[]>;
+  /** The scenery kits the page loads: none when left out. */
+  readonly scenes?: readonly string[] | Promise<readonly string[]>;
   /** Left in the gallery, the view the Compendium opens in: without this the list is opened, where one can be. */
   readonly gallery?: boolean;
 }
@@ -69,7 +71,7 @@ export async function withCompendium(options: CompendiumOptions = {}) {
   const extensions = options.sessionSeed === undefined ? {} : prepareF4AuthorityUpdate({}, { activePlayMs: 0 }, createSessionRNG(options.sessionSeed).state()).extensions;
   expect((await initializeFreshV5(backend, { state, extensions }, REGISTRY, NOW)).kind).toBe('initialized');
   if (options.second === true) await bootPage({ backend });
-  const page = await bootPage({ backend, search: options.search ?? '', parts: options.parts ?? [testPartsText()], ...(options.partsNames === undefined ? {} : { partsNames: options.partsNames }), width: options.width ?? 390 });
+  const page = await bootPage({ backend, search: options.search ?? '', parts: options.parts ?? [testPartsText()], ...(options.scenes === undefined ? {} : { scenes: options.scenes }), ...(options.partsNames === undefined ? {} : { partsNames: options.partsNames }), width: options.width ?? 390 });
   const heard = { opened: [] as Array<GameEvents['compendium:open']>, specimens: [] as Array<GameEvents['compendium:specimen']>, committed: [] as Array<GameEvents['outcome:committed']>, refused: [] as Array<GameEvents['outcome:refused']> };
   page.env.bus.on('compendium:open', (event) => { heard.opened.push(event); });
   page.env.bus.on('compendium:specimen', (event) => { heard.specimens.push(event); });

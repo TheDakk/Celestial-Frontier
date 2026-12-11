@@ -142,7 +142,7 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
   });
   // Scenery kits: none until the packs have loaded; a landing before then says so.
   let kits = readSceneKits([]);
-  void env.sceneTexts.then((texts) => { kits = readSceneKits(texts); }, () => undefined);
+  void env.sceneTexts.then((texts) => { kits = readSceneKits(texts); bus.emit('scene:kits', { kits: texts.length }); }, () => undefined);
   let started = false;
   let routeSaveWanted = false;
 
@@ -248,11 +248,12 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
   const atlasChange = (change: AtlasChange) =>
     settleAtlasChangeV1({ door: loop, bus, live: () => live, codecNow: clocks.wallNow }, change).then((outcome) => settled('atlas', outcome));
   // The landing screen. No battle can open yet: when one can, it tells this clock to hold as it opens and to release as it closes.
-  const landing = landingScreen(landingPorts({
+  const landingJoin = landingPorts({
     live: () => live, epoch: () => loop.publishedEpoch(), pictures: () => creatures.pictures, catalogue: () => creatures.catalogue, kits: () => kits,
     clock: createWeatherClock(() => runtime.activePlayMs()),
     now: clocks.monotonicNow, frames: env.frames, dpr: env.dpr, reducedMotion: () => motionReduced(live.motionMode, env.reducedMotion.matches()), bus, locale,
-  }));
+  });
+  const landing = landingScreen(landingJoin);
   registry.registerScreen(mapScreen({
     nav, sound, toast, panels,
     card: surveyCardPorts({
@@ -283,9 +284,11 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
   const compendium = compendiumPictures({
     pictures: () => creatures.pictures, catalogue: () => creatures.catalogue, reducedMotion: () => motionReduced(live.motionMode, env.reducedMotion.matches()),
     readOnly, live: () => live, door: loop, settled, wallNow: clocks.wallNow,
+    // The scene of a species' home world is the landing's own, read by the landing's own ports.
+    kits: () => kits, world: landingJoin.world,
   });
   registry.registerScreen(compendiumScreen({
-    live: () => live, readOnly, toast, locale, picture: compendium.picture, seen: compendium.seen, sample: compendium.sample,
+    live: () => live, readOnly, toast, locale, picture: compendium.picture, scene: compendium.scene, seen: compendium.seen, sample: compendium.sample,
     refuseReadOnly() { toast.show(READ_ONLY_WORDS.title, READ_ONLY_WORDS.text, true); },
     foldsChanged() { bus.emit('settings:changed', { field: 'cardExpand' }); void loop.request('settings'); },
     travel(place) { nav.travelToPlace(place); },

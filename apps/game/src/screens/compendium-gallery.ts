@@ -12,7 +12,7 @@ import { drawText, fontDraws } from '@cf/art-interface';
 import { creatureCondition } from '../care';
 import {
   CODEX_KINGDOM_CHIPS_V1, CODEX_RARITY_CHIPS_V1, COMPENDIUM_WORDS, CompendiumTileGrid, codexChipsShownV1, codexEmptyNoteV1, codexEntryMatchesV1, codexHeadingV1,
-  columnsFor, compareCodexEntriesV1, rowOrigin, shelveCodexRowsV1, specimenArt, woundOf, type CodexKingdomV1, type CodexListViewV1, type CodexRarityFloorV1, type CompendiumPage,
+  columnsFor, compareCodexEntriesV1, rarestPage, rowOrigin, shelveCodexRowsV1, specimenArt, woundOf, type CodexKingdomV1, type CodexListViewV1, type CodexRarityFloorV1, type CompendiumPage,
 } from '../compendium';
 import {
   LABEL_TRACKING, button, capturePanelRefillFocus, currentSheet, hideVisually, icon, kitScale, label, localizeElement, mountScrollCue, onSheetChange, scrollArea, tab, tabs, tile, translate, wornPiece,
@@ -59,8 +59,10 @@ export interface GalleryOn {
   openCard(id: string): void;
   travel(id: string): void;
 }
-/** Who fills the place above the grid: the chosen specimen's window, for a model with a specimen chosen. */
-export type GalleryWindow = (model: GalleryModel, on: GalleryOn) => HTMLElement | null;
+/** Who fills the window's place: the chosen specimen's window, for a model with a specimen chosen, in a room of at
+ *  most `room` art pixels. Its buttons are the gallery's to hear: `data-gallery="card"` and `data-gallery="travel"`.
+ *  Its stage (`.codex-window-stage`) gives up rows of its head where the gallery asks (`--codex-window-give`). */
+export type GalleryWindow = (model: GalleryModel, on: GalleryOn, room: { readonly w: number; readonly h: number }) => HTMLElement | null;
 export interface GalleryView {
   readonly el: HTMLElement;
   /** Draws the gallery for a model (the one it was made with, when none is given), keeping the focus and the scroll. */
@@ -122,9 +124,22 @@ export function galleryView(first: GalleryModel, ports: GalleryPorts, on: Galler
   const none = el('div', { class: 'codex-gallery-none' });
   const gridBody = el('div', { class: 'codex-grid' });
   const area = scrollArea();
-  area.body.append(windowPlace, keys, none, gridBody);
+  area.body.append(keys, none, gridBody);
+  // The window's place: above the keys in the one scrolling area of a narrow sheet (it scrolls away with the grid);
+  // beside the grid, in a column of its own, on any other.
+  const side = el('div', { class: 'codex-gallery-side' });
   const empty = el('div', { class: 'codex-gallery-empty' });
-  const root = el('div', { class: 'codex-gallery' }, head, area.el, empty);
+  const root = el('div', { class: 'codex-gallery' }, head, el('div', { class: 'codex-gallery-main' }, area.el, side), empty);
+  const narrowSheet = (): boolean => root.closest('[data-panel-w="narrow"]') !== null;
+  const pixel = (): number => { const ratio = root.ownerDocument.defaultView?.devicePixelRatio || 1; return kitScale(ratio) / ratio; };
+  /** On a narrow sheet the window's stage gives up rows of its head, down to its least, until a whole row of tiles
+   *  is in view under it as the gallery opens. */
+  const fitWindow = (rowHeight: number): void => {
+    windowPlace.style.setProperty('--codex-window-give', '0');
+    if (windowPlace.parentElement !== area.body || windowPlace.childElementCount === 0) return;
+    const over = gridBody.offsetTop + rowHeight - area.body.clientHeight;
+    if (over > 0) windowPlace.style.setProperty('--codex-window-give', String(Math.ceil(over / pixel())));
+  };
   const stopCue = mountScrollCue(empty);
 
   /** The art pixels a tile's name has and the scale its letters are shown at, as last measured; and the width, in
@@ -136,13 +151,13 @@ export function galleryView(first: GalleryModel, ports: GalleryPorts, on: Galler
   let madeWide: number | null = null;
   let again = false;
   const measure = (): { columns: number; rowHeight: number; gap: number; top: number; tileWidth?: number } => {
-    const ratio = root.ownerDocument.defaultView?.devicePixelRatio || 1;
-    const px = kitScale(ratio) / ratio;
+    const px = pixel();
     const pad = wornPiece('tile-rest').piece.inset;
     nameScale = Number(root.ownerDocument.documentElement.style.getPropertyValue('--label-scale')) || 1;
     const high = pad.top + TILE_ART.h + wornPiece('row-rule').piece.h + NAME_PAD.block + currentSheet().font.line * nameScale + pad.bottom;
     const room = Math.floor(gridBody.clientWidth / px);
-    const narrow = root.closest('[data-panel-w="narrow"]') !== null;
+    const narrow = narrowSheet();
+    fitWindow(high * px);
     const columns = columnsFor(room, narrow ? pad.left + TILE_ART.w + pad.right : TILE_WIDE, TILE_GAP, 2);
     wideNow = Math.floor((room - (columns - 1) * TILE_GAP) / columns);
     artRoom = Math.max(1, wideNow - pad.left - pad.right);
@@ -203,6 +218,8 @@ export function galleryView(first: GalleryModel, ports: GalleryPorts, on: Galler
     else if (gr !== undefined) on.rarity(Number(gr) as CodexRarityFloorV1);
     else if (gt !== undefined) on.choose(gt);
     else if (pressed.dataset['gallery'] === 'list') on.openList();
+    else if (pressed.dataset['gallery'] === 'card' && model.chosenId !== null) on.openCard(model.chosenId);
+    else if (pressed.dataset['gallery'] === 'travel' && model.chosenId !== null) on.travel(model.chosenId);
   };
   root.addEventListener('click', onClick);
 
@@ -229,10 +246,21 @@ export function galleryView(first: GalleryModel, ports: GalleryPorts, on: Galler
       heading,
     ]));
     const chosen = model.chosenId !== null && shown.some((page) => page.id === model.chosenId);
-    const shownWindow = chosen ? windowOf?.(model, on) ?? null : null;
+    const narrow = narrowSheet();
+    if (narrow && windowPlace.parentElement !== area.body) area.body.prepend(windowPlace);
+    else if (!narrow && windowPlace.parentElement !== side) side.replaceChildren(windowPlace);
+    root.dataset['window'] = chosen && windowOf !== undefined ? (narrow ? 'above' : 'beside') : 'none';
+    // The window's room: as wide as its place; its height the scene's own shape beside the grid, lower above it.
+    const wide = Math.floor((narrow ? gridBody : side).clientWidth / pixel());
+    const shownWindow = chosen ? windowOf?.(model, on, { w: wide, h: narrow ? Math.round(wide * 0.44) : Math.round(wide * 9 / 16) }) ?? null : null;
     windowPlace.replaceChildren(...(shownWindow === null ? [] : [shownWindow]));
     const listKey = keyed(keyed(button(words(COMPENDIUM_WORDS.title), { icon: 'list' }), 'data-gallery', 'list'), 'aria-label', words(GALLERY_WORDS.list));
-    keys.replaceChildren(...(filled ? [listKey] : []));
+    // Beside the list key, the rarest find, as the list's note names it (LEGACY 15234-15236).
+    const rarest = rarestPage(model.pages);
+    const rarestLine = rarest === null || rarest.rarity === null ? null : label(`${words(COMPENDIUM_WORDS.rarest)} ${words(rarest.rarity.name)} ${rarest.name}`, { tone: 'gold' });
+    rarestLine?.classList.add('codex-gallery-rarest');
+    rarestLine?.setAttribute('data-sel', 'codex-gallery-rarest');
+    keys.replaceChildren(...(filled ? [listKey, ...(rarestLine === null ? [] : [rarestLine])] : []));
     const note = filled ? codexEmptyNoteV1(model.view, shown.length) : null;
     none.replaceChildren(...(note === null ? [] : [el('p', { class: 'codex-empty kit-words', 'data-sel': 'codex-none', 'data-l10n-skip': true }, note)]));
     // The focus is a species', not a place's: where the order moved under it, it goes with its species.

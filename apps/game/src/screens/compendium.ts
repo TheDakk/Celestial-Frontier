@@ -30,7 +30,9 @@ import {
 } from '../compendium';
 import { TEXT_SIZE_PX, capturePanelRefillFocus, icon, localizeElement, mountScrollCue, skin, titlePlate, translate, type LocaleId, type Toast } from '../ui';
 import { FIELD_NOTES_FOLD, specimenCard } from './compendium-detail';
-import { GALLERY_WORDS, chosenIn, emptyWords, galleryShown, galleryView, type GalleryView, type GalleryWindow } from './compendium-gallery';
+import { GALLERY_WORDS, chosenIn, emptyWords, galleryShown, galleryView, type GalleryView } from './compendium-gallery';
+import type { SpecimenFoot, SpecimenScene } from './compendium-scene';
+import { compendiumWindow } from './compendium-window';
 import { el } from './dom';
 import { badgesAlone } from './missions-fixtures';
 import type { ScreenDef } from './registry';
@@ -41,6 +43,9 @@ export interface CompendiumPorts {
   live(): CompendiumState;
   /** A canvas with the species painted on it at rest: the first frame of its resting loop. */
   picture(genome: Readonly<Record<string, unknown>>): HTMLCanvasElement;
+  /** The day scene of the world a species was first catalogued on, at most `size` art pixels, with the shadow of a
+   *  specimen this wide; null for a hybrid, a species with no world, a world that is not found, and with no kit loaded. */
+  scene(page: CompendiumPage, size: { readonly w: number; readonly h: number }, foot?: SpecimenFoot): SpecimenScene | null;
   /** True while this page cannot store a change to the expedition. */
   readOnly(): boolean;
   refuseReadOnly(): void;
@@ -99,8 +104,8 @@ export function chipAlone(tops: readonly number[]): string | null {
   return lines.size > 1 && [...lines.values()].includes(1) ? `a chip stands alone on a line of its row: its ${tops.length} chips stand ${[...lines.values()].join(' and ')} to a line` : null;
 }
 
-/** `windowOf` fills the place above the gallery's grid with the chosen specimen's window; without it the place is empty. */
-export function compendiumScreen(ports: CompendiumPorts, windowOf?: GalleryWindow): ScreenDef {
+export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
+  const windowOf = compendiumWindow(ports);
   // The sifting, the shelves opened and the card shown are the session's (LEGACY 15308, 15323); so are the view
   // shown, gallery or list, and the specimen chosen in the gallery.
   let view: CodexListViewV1 = DEFAULT_CODEX_LIST_VIEW_V1;
@@ -196,6 +201,8 @@ export function compendiumScreen(ports: CompendiumPorts, windowOf?: GalleryWindo
       const win = root.ownerDocument.defaultView!;
       const resized = new win.MutationObserver(() => {
         list?.refreshWindow();
+        // The window stands above the grid on a narrow sheet and beside it on any other.
+        if (pane === 'gallery') gallery?.refresh();
         for (const pane of panes) pane.dispatchEvent(new win.Event('scroll'));
       });
       const sheet = root.closest('.panel');
@@ -369,7 +376,11 @@ export function compendiumScreen(ports: CompendiumPorts, windowOf?: GalleryWindo
         returnTo = null;
         drawCard();
         drawPane(keep);
-        if (pane === 'gallery') gallery?.restore(galleryReturn);
+        if (pane === 'gallery') {
+          gallery?.restore(galleryReturn);
+          // From a card the window's button opened, the focus goes back to that button.
+          if (!frame.contains(root.ownerDocument.activeElement)) root.querySelector<HTMLElement>('[data-gallery="card"]')?.focus();
+        }
         else if (keep === null || keep.focusedLogicalId === null) list?.focusFirst();
       };
       const onClick = (event: Event): void => {
@@ -413,7 +424,7 @@ export function compendiumScreen(ports: CompendiumPorts, windowOf?: GalleryWindo
       drawPane(null);
       drawCard();
       // The Compendium shows what is stored: a species caught while it is open joins its shelf.
-      const stops = [ctx.bus.on('save:committed', redraw), ctx.bus.on('creature:catalogue', redraw)];
+      const stops = [ctx.bus.on('save:committed', redraw), ctx.bus.on('creature:catalogue', redraw), ctx.bus.on('scene:kits', redraw)];
       return () => {
         live = false;
         sample = null;
