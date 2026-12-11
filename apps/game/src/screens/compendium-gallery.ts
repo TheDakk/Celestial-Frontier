@@ -60,7 +60,8 @@ export interface GalleryOn {
 }
 /** Who fills the window's place: the chosen specimen's window, for a model with a specimen chosen, in a room of at
  *  most `room` art pixels. Its buttons are the gallery's to hear: `data-gallery="card"` and `data-gallery="travel"`.
- *  Its stage (`.codex-window-stage`) gives up rows of its head where the gallery asks (`--codex-window-give`). */
+ *  Its stage (`.codex-window-stage`) gives up rows of its head where the gallery asks (`--codex-window-give`). The
+ *  gallery's `settle` is called with the window's place once the window is in the document. */
 export type GalleryWindow = (model: GalleryModel, on: GalleryOn, room: { readonly w: number; readonly h: number }) => HTMLElement | null;
 export interface GalleryView {
   readonly el: HTMLElement;
@@ -130,7 +131,7 @@ export function oneLine(name: string, room: number, scale: number): string {
 
 let hints = 0;
 
-export function galleryView(first: GalleryModel, ports: GalleryPorts, on: GalleryOn, windowOf?: GalleryWindow): GalleryView {
+export function galleryView(first: GalleryModel, ports: GalleryPorts, on: GalleryOn, windowOf?: GalleryWindow, settle?: (place: HTMLElement) => void): GalleryView {
   let model = first;
   let shown: CompendiumPage[] = [];
   const words = (source: string): string => translate(COMPENDIUM_CATALOG, ports.locale, source);
@@ -163,7 +164,8 @@ export function galleryView(first: GalleryModel, ports: GalleryPorts, on: Galler
     const over = gridBody.offsetTop + rowHeight - area.body.clientHeight;
     if (over > 0) windowPlace.style.setProperty('--codex-window-give', String(Math.ceil(over / pixel())));
   };
-  const stopCue = mountScrollCue(empty);
+  // The window's column beside the grid scrolls where the window and its words are taller than it, and shows it.
+  const stopCue = [mountScrollCue(empty), mountScrollCue(side)];
   /** The rarest find stands beside the list key while it is whole there on one line or two; where it would be cut,
    *  squeezed or longer, it goes under the key, on a row of its own. */
   const seatRarest = (): void => {
@@ -285,6 +287,8 @@ export function galleryView(first: GalleryModel, ports: GalleryPorts, on: Galler
     // Measured where the grid is drawn, to the part of a pixel: at a pixel ratio that is not whole a kit pixel is not a whole CSS pixel.
     const before = gridBody.getBoundingClientRect().top;
     windowPlace.replaceChildren(...(shownWindow === null ? [] : [shownWindow]));
+    // In the document now, it can be measured: whoever made it makes room there for a plate that would cover its specimen.
+    settle?.(windowPlace);
     roomMade = shownWindow === null ? null : wide;
     if (!keep || !narrow) return;
     fitWindow(rowHigh);
@@ -348,7 +352,7 @@ export function galleryView(first: GalleryModel, ports: GalleryPorts, on: Galler
       if (disposed) return;
       disposed = true;
       stopSheet();
-      stopCue();
+      for (const stop of stopCue) stop();
       keysSized?.disconnect();
       tabRows.dispose();
       root.removeEventListener('click', onClick);

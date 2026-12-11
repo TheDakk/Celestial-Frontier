@@ -31,8 +31,8 @@ import { button, capturePanelRefillFocus, kitScale, localizeElement, mountScroll
 import { FIELD_NOTES_FOLD, specimenCard } from './compendium-detail';
 import { chosenIn, emptyWords, galleryShown, galleryView, type GalleryView } from './compendium-gallery';
 import type { SpecimenFoot, SpecimenScene } from './compendium-scene';
-import { compendiumWindow, specimenFrame } from './compendium-window';
-import { SAMPLE_AWAY, SAMPLE_WAY, compendiumArranged, manyRows } from './compendium-fixtures';
+import { compendiumWindow, settleWindows, specimenFrame } from './compendium-window';
+import { SAMPLE_AWAY, SAMPLE_WAY, compendiumArranged, longestName, manyRows } from './compendium-fixtures';
 import { compendiumHead, compendiumTitle } from './compendium-head';
 import { listHead, pageRow, shelfRow } from './compendium-list';
 import { filterTabsView } from './compendium-tabs';
@@ -91,19 +91,22 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
   /** What a fixture's card shows of the missions. */
   let sampleWay: MissionPageWay | null = null;
   const wayOf = (pageId: string): MissionPageWay | null => (sample !== null ? sampleWay : ports.missions(pageId));
-  const fixture = (id: string, rows: () => readonly [string, CodexEntry][], pick: string | null, way: MissionPageWay | null = null, shows: Pane = 'list'): ScreenDef['fixtures'][number] => ({
+  /** A state of the layout check: these rows, with the card of the species named `pick` open (`longest`: of the one
+   *  with the longest name), in the list or the gallery; in the gallery `choice` says which specimen is chosen. */
+  const fixture = (id: string, rows: () => readonly [string, CodexEntry][], pick: string | 'longest' | null, way: MissionPageWay | null = null, shows: Pane = 'list', choice: 'first' | 'longest' = 'first'): ScreenDef['fixtures'][number] => ({
     id,
     setup() {
       sampleWay = way;
       const codex = rows();
+      const idOf = (name: string | null): string | null => (name === null ? null : codex.find(([, entry]) => entry.name === name)?.[0] ?? null);
       sample = { codex: [...codex], seenSp: codex.slice(3).map(([key]) => key), scoutId: codex[1]?.[0] ?? null, tutDone: true, cardExpand: FIELD_NOTES_FOLD };
       view = DEFAULT_CODEX_LIST_VIEW_V1;
       pane = shows;
-      chosen = null;
+      chosen = choice === 'longest' ? idOf(longestName(codex)) : null;
       openShelves.clear();
       // A filled Compendium is drawn with every shelf open.
       for (const [, entry] of codex) openShelves.add(codexShelfOfV1(entry));
-      selected = pick === null ? null : codex.find(([, entry]) => entry.name === pick)?.[0] ?? null;
+      selected = idOf(pick === 'longest' ? longestName(codex) : pick);
     },
     arranged: (root) => {
       const shown = selected === null ? undefined : state().codex.find(([id]) => id === selected)?.[1];
@@ -114,9 +117,13 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
   return {
     id: 'compendium',
     dock: { icon: 'compendium', label: COMPENDIUM_WORDS.title, count: () => state().codex.length, pressed(open, ctx) { ctx.bus.emit('compendium:open', { open }); } },
+    // (The longest names leave a window's plate least room: the sample's own, in the gallery's window and the card's;
+    // and among the 240, whose gallery opens with its longest chosen.)
     fixtures: [fixture('compendium-empty', () => [], null, null, 'gallery'), fixture('compendium-gallery', ports.sample, null, null, 'gallery'),
-      fixture('compendium-many', () => manyRows(ports.sample()), null, null, 'gallery'), fixture('compendium-nineteen', ports.sample, null),
-      fixture('compendium-detail-civet', ports.sample, 'Civet', SAMPLE_WAY), fixture('compendium-detail-away', ports.sample, 'Civet', { ...SAMPLE_WAY, away: SAMPLE_AWAY })],
+      fixture('compendium-many', () => manyRows(ports.sample()), null, null, 'gallery', 'longest'), fixture('compendium-nineteen', ports.sample, null),
+      fixture('compendium-detail-civet', ports.sample, 'Civet', SAMPLE_WAY), fixture('compendium-detail-away', ports.sample, 'Civet', { ...SAMPLE_WAY, away: SAMPLE_AWAY }),
+      fixture('compendium-named', ports.sample, null, null, 'gallery', 'longest'), fixture('compendium-named-card', ports.sample, 'longest'),
+      fixture('compendium-long-card', () => manyRows(ports.sample()), 'longest')],
     // The title on its plate, and beside it the place of the list's way back to the gallery.
     title: () => compendiumTitle(ports.locale),
     mount(root, ctx) {
@@ -228,6 +235,7 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
           portrait: () => specimenFrame(page, ports, { w: wide, h: Math.round(narrow ? wide * 0.44 : wide * 9 / 16) }, 'rarity'),
         }));
         localizeElement(cardPane, COMPENDIUM_CATALOG, ports.locale);
+        settleWindows(cardPane);
       }
       /** The gallery drawn for what is stored now; the choice moves to the first shown when what was chosen is not. */
       function drawGallery(): void {
@@ -251,7 +259,7 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
             openList() { showPane('list'); },
             openCard: show,
             travel(id) { travelTo(pages().find((one) => one.id === id)); },
-          }, windowOf);
+          }, windowOf, settleWindows);
           galleryPane.replaceChildren(gallery.el);
         }
         gallery.refresh(model);

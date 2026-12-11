@@ -342,10 +342,10 @@ describe('the list', () => {
     expect(pseudo.panels.openId()).toBeNull();
   });
 
-  it('the page offers six states to the layout check: empty, the gallery of nineteen species and of 240, their list with every shelf open, the Civet\'s card, and its card while it is away on a mission', async () => {
+  it('the page offers nine states to the layout check: empty, the gallery of nineteen species and of 240, their list with every shelf open, the Civet\'s card, its card while it is away on a mission, and the longest names in the gallery\'s window and the card\'s', async () => {
     const page = await withCompendium({ closed: true });
     const screen = page.registry.screens().find((one) => one.id === 'compendium')!;
-    expect(screen.fixtures.map((fixture) => fixture.id)).toEqual(['compendium-empty', 'compendium-gallery', 'compendium-many', 'compendium-nineteen', 'compendium-detail-civet', 'compendium-detail-away']);
+    expect(screen.fixtures.map((fixture) => fixture.id)).toEqual(['compendium-empty', 'compendium-gallery', 'compendium-many', 'compendium-nineteen', 'compendium-detail-civet', 'compendium-detail-away', 'compendium-named', 'compendium-named-card', 'compendium-long-card']);
     const ctx = { bus: page.env.bus, sizeClass: () => 'compact' as const, inputMode: () => 'touch' as const };
     const show = (index: number): void => { if (page.panels.openId() !== null) page.button.click(); screen.fixtures[index]!.setup(ctx); page.button.click(); };
     show(0);
@@ -366,6 +366,18 @@ describe('the list', () => {
     expect(missions()).toEqual(['Missions', null]);
     show(5);
     expect([page.card()!.querySelector('[data-sel="codex-name"]')!.textContent, ...missions()]).toEqual(['Civet', 'Missions', 'Civet · Prospect (Standard) · Kepler-442 b Meridian — Away — 25 min of play left']);
+    // The longest names, which leave a window's plate least room: the sample's own in the gallery's window and on a
+    // card, and the longest of the 240 on a card; the gallery of the 240 opens with its longest chosen.
+    const longest = (names: string[]): string => names.reduce((a, b) => (b.length > a.length ? b : a));
+    show(3);
+    const named = longest(page.rows());
+    show(6);
+    expect([page.q<HTMLElement>('.codex').dataset.pane, page.q('[data-sel="codex-window"] .kit-window-title').textContent, page.card()]).toEqual(['gallery', named, null]);
+    const onCard = (index: number): string => { show(index); return page.card()!.querySelector('[data-sel="codex-name"]')!.textContent!; };
+    const [sampleOne, longOne] = [onCard(7), onCard(8)];
+    expect([sampleOne, longOne.length > named.length + 20, page.button.textContent]).toEqual([named, true, 'Compendium240']);
+    show(2);
+    expect(page.q('[data-sel="codex-window"] .kit-window-title').textContent).toBe(longOne);
     // Closed, the Compendium shows the expedition's own pages again.
     page.button.click();
     page.button.click();

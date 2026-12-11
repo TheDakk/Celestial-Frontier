@@ -85,7 +85,7 @@ const outside = (inner: { left: number; right: number; top: number; bottom: numb
 
 /**
  * The specimens and what stands about them, in the gallery and on the card: the window's specimen whole inside its
- * window, under the window's nameplate; a tile's specimen whole inside its tile's room for it; each at a whole scale,
+ * window, under the window's nameplate and clear of it; a tile's specimen whole inside its tile's room for it; each at a whole scale,
  * hard-edged; the dot of a page not yet opened clear of the tile's name; and the list key drawn.
  */
 export function specimenArrangement(root: HTMLElement): string | null {
@@ -101,6 +101,11 @@ export function specimenArrangement(root: HTMLElement): string | null {
     const drawn = specimenDrawn(art, view);
     if (drawn.wrong !== null) return `the window's specimen is not at a whole scale: ${drawn.wrong} (${named})`;
     if (drawn.box !== null && outside(drawn.box, frame.getBoundingClientRect())) return `the window's specimen stands outside its window: ${named}`;
+    // The plate has room of its own: it never lies over what is drawn of the specimen.
+    const over = plate.getBoundingClientRect();
+    if (drawn.box !== null && Math.min(over.right, drawn.box.right) - Math.max(over.left, drawn.box.left) > 0.6 && Math.min(over.bottom, drawn.box.bottom) - Math.max(over.top, drawn.box.top) > 0.6) {
+      return `the window's nameplate stands over its specimen: ${named} (a plate of ${Math.round(over.width)} by ${Math.round(over.height)} px over a specimen of ${Math.round(drawn.box.right - drawn.box.left)} by ${Math.round(drawn.box.bottom - drawn.box.top)})`;
+    }
   }
   for (const tile of root.querySelectorAll<HTMLElement>('.codex-tile')) {
     if (!seen(tile)) continue;
@@ -126,7 +131,8 @@ export const TILES_AT_MOST = 40;
 /**
  * The gallery: only the tiles in view exist; every tile is of one size and inside its column; no name stands outside
  * its tile; no row of tabs hides its chosen tab; as it opens, a tile is in sight at the default text on a view of 640
- * or more in height, and anywhere else the grid is one scroll (the view's height) away with the scroll mark drawn; scrolled, a tile
+ * or more in height, and anywhere else the grid is one scroll (the view's height) away with the scroll mark drawn (in a long
+ * language, the rows its window stands taller for its plate are not counted); scrolled, a tile
  * pressed stays where it is; and a tab, a tile, each button and the way back show the keyboard's hold.
  */
 export function galleryArrangement(root: HTMLElement, sheet: Element | null, locale: string = 'en'): string | null {
@@ -157,17 +163,22 @@ export function galleryArrangement(root: HTMLElement, sheet: Element | null, loc
   if (rarest !== null) return rarest;
   if (area.scrollTop === 0) {
     const first = Math.min(...boxes.map((box) => box.top));
+    // A window that stands taller so its plate does not cover its specimen says by how many rows (`data-plate-room`,
+    // in art pixels: at its least): in a long language that much more may lie above the grid. In English the rules
+    // are held as they are.
+    const stood = area.querySelector<HTMLElement>('.codex-window-stage[data-plate-room]');
+    const plateRoom = locale === 'en' || stood === null ? 0 : (Number(stood.dataset['plateRoom']!.split(' ')[0]) || 0) * (parseFloat(view.getComputedStyle(root.ownerDocument.documentElement).getPropertyValue('--kit-px')) || 1);
     const rem = parseFloat(view.getComputedStyle(root.ownerDocument.documentElement).fontSize);
     if (first >= areaBox.bottom - 1) {
       // (In the pseudo-locale, whose every label is half as long again and, with a sheet that lacks its letters, set
       // in the device face: only where an art pixel is no larger than a CSS pixel. A known limit of a long language
       // on a small phone whose art pixel is the larger: the grid is then one scroll away, with its mark.)
       const kitPx = parseFloat(view.getComputedStyle(root.ownerDocument.documentElement).getPropertyValue('--kit-px')) || 1;
-      if (rem <= TEXT_SIZE_PX[''] && view.innerHeight >= 640 && (locale === 'en' || kitPx <= 1)) return `no tile is in sight as the gallery opens: the first row begins at ${Math.round(first)}, the area ends at ${Math.round(areaBox.bottom)}`;
+      if (rem <= TEXT_SIZE_PX[''] && view.innerHeight >= 640 && (locale === 'en' || kitPx <= 1) && first - plateRoom >= areaBox.bottom - 1) return `no tile is in sight as the gallery opens: the first row begins at ${Math.round(first)}, the area ends at ${Math.round(areaBox.bottom)}`;
       const mark = gallery.querySelector<HTMLElement>('.kit-scroll-mark');
       if (mark === null || !mark.checkVisibility()) return 'the grid lies under the foot of its area and no scroll mark is drawn';
       // One scroll: a drag of the view's own height at most (the area itself may be a few rows high on a phone on its side).
-      if (first - areaBox.bottom > view.innerHeight) return `the grid is more than one scroll away: its first row begins ${Math.round(first - areaBox.bottom)} px under its area, in a view ${view.innerHeight} high`;
+      if (first - areaBox.bottom - plateRoom > view.innerHeight) return `the grid is more than one scroll away: its first row begins ${Math.round(first - areaBox.bottom)} px under its area, in a view ${view.innerHeight} high`;
     }
   } else {
     // Scrolled: a tile in sight, not the chosen one, is pressed, and must stand where it stood.

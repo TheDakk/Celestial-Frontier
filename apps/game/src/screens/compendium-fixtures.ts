@@ -25,6 +25,10 @@ export function manyRows(sample: readonly [string, CodexEntry][], count = 240): 
   });
 }
 
+/** The longest name among rows (the first of equals): the name that leaves a window's plate and a tile least room. */
+export const longestName = (rows: readonly [string, CodexEntry][]): string | null =>
+  rows.reduce<string | null>((longest, [, entry]) => (longest === null || entry.name.length > longest.length ? entry.name : longest), null);
+
 /** What is wrong with a state of the Compendium as it is laid out, in words, or null: the gallery's rules, the
  *  card's, the rows of tabs', the mission's row on the card of a companion away, and the list's. */
 export function compendiumArranged(root: HTMLElement, way: MissionPageWay | null, locale: LocaleId, travels = false): string | null {

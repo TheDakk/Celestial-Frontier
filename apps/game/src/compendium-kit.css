@@ -50,7 +50,9 @@
    the frame over both. The stage shows its foot; where the gallery asks, it gives up rows of its head. */
 .codex-window { display: flex; flex-direction: column; gap: calc(4 * var(--kit-px)); margin-bottom: calc(6 * var(--kit-px)); }
 /* The window is never lower than the plate of its name: a name too long for one line of the plate (large letters, a
-   narrow column) makes the plate taller, and the stage under it grows with it. */
+   narrow column) makes the plate taller, and the stage under it grows with it. And the plate never covers the
+   specimen: where it would stand over it, the window is made taller by what the plate needs (compendium-window.ts,
+   `settleWindows`), and the stage gives up none of that room (its --codex-window-min). */
 .codex-window-frame { max-width: 100%; display: grid; }
 .codex-window-frame > .kit-window-art, .codex-window-frame > .kit-window-title { grid-area: 1 / 1; }
 .codex-window-frame > .kit-window-art { display: flex; }
