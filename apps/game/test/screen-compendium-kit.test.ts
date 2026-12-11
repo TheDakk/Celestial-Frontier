@@ -4,7 +4,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { testSceneKitText } from '@cf/art-testparts';
-import { EARTH_PLACE, held, nativeHash, withCompendium } from './screen-compendium-support';
+import { battleStats } from '@cf/domain-combatcore';
+import { barBlocks } from '../src/screens/compendium-detail';
+import { EARTH_PLACE, held, labelInks, nativeHash, withCompendium } from './screen-compendium-support';
 import { pretendLayout, pretendSize, settled } from './shell-support';
 import { recordCanvasPainting } from './support/fake-canvas';
 
@@ -87,6 +89,59 @@ describe('the card in the kit', () => {
     expect([inWindow, onCard, inRow]).toEqual([inTile, inTile, inTile]);
     // The instrument tells two creatures apart.
     expect(frogTile).not.toBe(inTile);
+  });
+});
+
+describe('the rarity\'s colour in the pixel face', () => {
+  const inks = labelInks;
+  // The game's own rarity colours (LEGACY 4190-4193): Notable, Rare, Legendary, Mythic.
+  const [NOTABLE, RARE, LEGENDARY, MYTHIC] = [0x35c9b5, 0x3d8bff, 0xf4a62a, 0xe54b8d];
+
+  it('the three rarity tabs wear their rarities\' colours in both views, and All is in ink', async () => {
+    const page = await withCompendium({ codex: [civet(), held('Frog')], gallery: true });
+    for (const view of ['gallery', 'list']) {
+      expect([view, inks(page.q('[data-cr="3"]')), inks(page.q('[data-cr="5"]')), inks(page.q('[data-cr="6"]'))]).toEqual([view, [RARE], [LEGENDARY], [MYTHIC]]);
+      expect([RARE, LEGENDARY, MYTHIC, NOTABLE].some((colour) => inks(page.q('[data-cr="0"]')).includes(colour) || inks(page.q('[data-ck="Fauna"]')).includes(colour))).toBe(false);
+      // Chosen, a rarity tab keeps its colour: the kit's piece says it is chosen.
+      page.q('[data-cr="3"]').click();
+      expect([inks(page.q('[data-cr="3"]')), page.q('[data-cr="3"]').querySelector('canvas.kit-skin')!.getAttribute('data-piece')]).toEqual([[RARE], 'tab-chosen']);
+      page.q('[data-cr="0"]').click();
+      page.toList();
+    }
+  });
+
+  it('a row\'s rarity word, the window\'s, the card\'s name on its nameplate, its rarity word and Power\'s word are lettered in the rarity\'s colour; a tile\'s name stays in ink', async () => {
+    const page = await withCompendium({ codex: [civet(), held('Frog')], gallery: true, scenes: KITS });
+    page.tile('Civet').click();
+    const shown = page.q<HTMLElement>('[data-sel="codex-window"]');
+    expect([inks(shown.querySelector('[data-sel="codex-window-origin"] .kit-label')), shown.querySelector('[data-sel="codex-window-origin"] .kit-label')!.textContent]).toEqual([[NOTABLE], 'Notable']);
+    expect(inks(page.tile('Civet').querySelector('.kit-tile-name')).includes(NOTABLE)).toBe(false);
+    page.q('[data-gallery="card"]').click();
+    await settled();
+    const card = page.card()!;
+    const name = card.querySelector<HTMLElement>('[data-sel="codex-name"]')!;
+    expect([name.textContent, name.closest('.kit-window-title') !== null, inks(name), card.getAttribute('aria-labelledby') === name.id, card.querySelectorAll('h3').length]).toEqual(['Civet', true, [NOTABLE], true, 0]);
+    expect([inks(card.querySelector('[data-sel="codex-origin"] .codex-rarity')), card.querySelector('[data-sel="codex-origin"]')!.textContent]).toEqual([[NOTABLE], 'Notable · Subterranean Life · Earth']);
+    expect([inks(card.querySelector('[data-stat="Power"] .codex-stat-name')), inks(card.querySelector('[data-stat="Vitality"] .codex-stat-name')).includes(NOTABLE)]).toEqual([[NOTABLE], false]);
+    page.q('[data-codex="back"]').click();
+    page.toList();
+    page.q('[data-ck="Fauna"]').click();
+    const rarity = page.row('Civet').querySelector('.codex-row-origin .codex-rarity')!;
+    expect([inks(rarity), rarity.classList.contains('kit-label'), page.row('Civet').querySelector('.codex-row-origin')!.textContent]).toEqual([[NOTABLE], true, 'Notable · Fauna · Earth']);
+  });
+
+  it('a stat\'s bar is filled a whole number of kit pixels of its track of 100: the nearest to its share, at least 1 for any value, full only at the most', async () => {
+    const page = await withCompendium({ codex: [civet()] });
+    page.q('[data-ck="Fauna"]').click();
+    page.row('Civet').click();
+    await settled();
+    const stats = battleStats({ ...civet()[1].g });
+    const fills = [...page.card()!.querySelectorAll<HTMLElement>('.codex-stat .codex-bar i')].map((fill) => fill.style.width);
+    const px = (value: number, full: number): string => `calc(${value >= full ? 100 : Math.max(value > 0 ? 1 : 0, Math.min(99, Math.round(value / full * 100)))} * var(--kit-px))`;
+    expect(fills).toEqual([...[stats.vit, stats.fer, stats.res, stats.agi, stats.ins].map((value) => px(value, 110)), px(stats.total, 420)]);
+    expect(fills.every((width) => /^calc\(\d+ \* var\(--kit-px\)\)$/.test(width))).toBe(true);
+    expect(barBlocks({ value: 0, full: 110 })).toBe(0);
+    expect([barBlocks({ value: 0.4, full: 110 }), barBlocks({ value: 109.9, full: 110 }), barBlocks({ value: 110, full: 110 }), barBlocks({ value: 400, full: 110 }), barBlocks({ value: 55, full: 110 })]).toEqual([1, 99, 100, 100, 50]);
   });
 });
 

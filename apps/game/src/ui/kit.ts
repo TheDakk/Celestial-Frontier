@@ -33,10 +33,10 @@ export function viewFrame(): HTMLElement {
 }
 
 /** A window onto art: the art, cut to the frame's outline, the frame over its edge, and the art's name on a plate in
- *  its top corner. */
-export function viewingWindow(art: Node, title?: string): HTMLElement {
+ *  its top corner; with `rarity` (a raw grade), in that rarity's colour. */
+export function viewingWindow(art: Node, title?: string, rarity?: number): HTMLElement {
   return make('div', { class: 'kit kit-window' }, make('span', { class: 'kit-window-art' }, art), skin('viewing-window-frame'),
-    title === undefined ? null : make('span', { class: 'kit kit-window-title' }, skin('nameplate'), label(title)));
+    title === undefined ? null : make('span', { class: 'kit kit-window-title' }, skin('nameplate'), label(title, rarity === undefined ? {} : { rarity })));
 }
 
 /** The title of a screen on its plate: a heading of the given level, lettered a multiple larger than a label. */
@@ -80,9 +80,9 @@ export function button(text: string, opts: ButtonOptions = {}): HTMLButtonElemen
 }
 
 /** One choice of a row of tabs: a button that is chosen or not. */
-export function tab(text: string, opts: { chosen: boolean; icon?: IconName }): HTMLButtonElement {
+export function tab(text: string, opts: { chosen: boolean; icon?: IconName; /** A raw rarity grade: the word is in that rarity's colour, chosen or not. */ rarity?: number }): HTMLButtonElement {
   return make('button', { type: 'button', class: 'kit kit-press kit-tab', 'aria-pressed': String(opts.chosen) },
-    skin(opts.chosen ? 'tab-chosen' : 'tab-rest'), mark(opts.icon), label(text, { tone: opts.chosen ? 'gold' : 'ink' }));
+    skin(opts.chosen ? 'tab-chosen' : 'tab-rest'), mark(opts.icon), label(text, { tone: opts.chosen ? 'gold' : 'ink', ...(opts.rarity === undefined ? {} : { rarity: opts.rarity }) }));
 }
 
 /** A row of tabs under one name: it scrolls sideways when its tabs are wider than it. */

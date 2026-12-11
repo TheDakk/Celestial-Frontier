@@ -32,6 +32,7 @@ import { FIELD_NOTES_FOLD, specimenCard } from './compendium-detail';
 import { GALLERY_WORDS, chosenIn, emptyWords, filterTabsView, galleryShown, galleryView, type GalleryView } from './compendium-gallery';
 import type { SpecimenFoot, SpecimenScene } from './compendium-scene';
 import { compendiumWindow, specimenFrame } from './compendium-window';
+import { cardArrangement, galleryArrangement } from './compendium-checks';
 import { chipAlone, listArrangement, listHead, pageRow, shelfRow } from './compendium-list';
 import { el } from './dom';
 import { badgesAlone } from './missions-fixtures';
@@ -80,6 +81,17 @@ const SAMPLE_AWAY: NonNullable<MissionPageWay['away']> = {
   status: 'away', remainingMinutes: 25, claimRefusal: 'mission-not-ready',
 };
 
+/** For the layout check: 240 species made by rule from the sample's own, each a species of its own id and name, some
+ *  names long. */
+export function manyRows(sample: readonly [string, CodexEntry][], count = 240): [string, CodexEntry][] {
+  const SUFFIX = ['', ' Minor', ' of the Outermost Meridian Reaches', ' Major', ' Variegata', ' the Lesser Night-Wandering Kind'];
+  return sample.length === 0 ? [] : Array.from({ length: count }, (_, i): [string, CodexEntry] => {
+    const [id, entry] = sample[i % sample.length]!;
+    const round = Math.floor(i / sample.length);
+    return [`${id}-${round}`, { ...entry, id: `${id}-${round}`, name: `${entry.name}${round === 0 ? '' : ` ${round + 1}`}${SUFFIX[i % SUFFIX.length]}` }];
+  });
+}
+
 export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
   const windowOf = compendiumWindow(ports);
   // The sifting, the shelves opened and the card shown are the session's (LEGACY 15308, 15323); so are the view
@@ -110,6 +122,9 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
       selected = pick === null ? null : codex.find(([, entry]) => entry.name === pick)?.[0] ?? null;
     },
     arranged(root) {
+      // The gallery's own rules, and the card's.
+      const wrong = galleryArrangement(root, root.closest('.panel')) ?? cardArrangement(root);
+      if (wrong !== null) return wrong;
       // The card of a companion away: its mission's row is drawn, and its badge keeps the row's last name with it.
       if (way?.away != null) {
         if (root.querySelector('[data-sel="codex-mission"]') === null) return 'the card of a companion away shows no row of its mission';
@@ -139,7 +154,8 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
   return {
     id: 'compendium',
     dock: { icon: 'compendium', label: COMPENDIUM_WORDS.title, count: () => state().codex.length, pressed(open, ctx) { ctx.bus.emit('compendium:open', { open }); } },
-    fixtures: [fixture('compendium-empty', () => [], null, null, 'gallery'), fixture('compendium-gallery', ports.sample, null, null, 'gallery'), fixture('compendium-nineteen', ports.sample, null),
+    fixtures: [fixture('compendium-empty', () => [], null, null, 'gallery'), fixture('compendium-gallery', ports.sample, null, null, 'gallery'),
+      fixture('compendium-many', () => manyRows(ports.sample()), null, null, 'gallery'), fixture('compendium-nineteen', ports.sample, null),
       fixture('compendium-detail-civet', ports.sample, 'Civet', SAMPLE_WAY), fixture('compendium-detail-away', ports.sample, 'Civet', { ...SAMPLE_WAY, away: SAMPLE_AWAY })],
     // The title on its plate, and beside it the place of the list's way back to the gallery.
     title: () => el('div', { class: 'codex-title-row' }, titlePlate(translate(COMPENDIUM_CATALOG, ports.locale, COMPENDIUM_WORDS.title), 2), el('span', { class: 'codex-title-keys' })),
@@ -221,7 +237,7 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
             : { logicalId: item.row.logicalId, sourceIndex, value: item.row.value })),
           mountRow(row) {
             const item = items[row.sourceIndex]!;
-            const element = item.type === 'shelf' ? shelfRow(item.header, words) : pageRow(item.row.value, { picture: ports.picture, selected: selected === item.row.value.id, seen: now.seenSp.includes(item.row.value.id), scout: now.scoutId === item.row.value.id });
+            const element = item.type === 'shelf' ? shelfRow(item.header, words) : pageRow(item.row.value, words, { picture: ports.picture, selected: selected === item.row.value.id, seen: now.seenSp.includes(item.row.value.id), scout: now.scoutId === item.row.value.id });
             localizeElement(element, COMPENDIUM_CATALOG, ports.locale);
             return { element };
           },
@@ -256,7 +272,7 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
         cardPane.replaceChildren(back, specimenCard({
           page, progression: creatureProgression(page.genome), condition: { label: wound.label, hurt: wound.h },
           cardExpand: state().cardExpand, words, missions: wayOf(page.id),
-          portrait: () => specimenFrame(page, ports, { w: wide, h: Math.round(narrow ? wide * 0.44 : wide * 9 / 16) }, false),
+          portrait: () => specimenFrame(page, ports, { w: wide, h: Math.round(narrow ? wide * 0.44 : wide * 9 / 16) }, 'rarity'),
         }));
         localizeElement(cardPane, COMPENDIUM_CATALOG, ports.locale);
       }

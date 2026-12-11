@@ -4,7 +4,7 @@
    parts packs fetched from this page's own server in place of the placeholder ones, for a still of real art)
    &sheet=<address> (an interface sheet fetched the same way and used in place of the placeholder one; without it the
    proof of the interface kit reads the placeholder pieces of the test parts) &pieces=placeholder (any state drawn with
-   those placeholder pieces, for a still; the check's own cases do not ask for it)
+   those placeholder pieces, for a still; the Compendium's states are drawn with them always)
    &motion=full (what moves is drawn moving, for a still of it; every check runs without it). Never part of the game's own page. */
 import { V5_SCHEMA_KEY, createMemoryBackend, importSaveV2, initializeFreshV5, type StorageBackend } from '@cf/persistence';
 import { createBus } from './bus';
@@ -115,7 +115,7 @@ async function show(): Promise<readonly string[]> {
   const [sheetText] = await textsOf('sheet', []);
   const fixtureAsked = params.get('fixture');
   if (sheetText !== undefined) useSheet(parseInterfaceSheet(sheetText));
-  else if (fixtureAsked === KIT_PROOF_FIXTURE || params.get('pieces') === 'placeholder') useSheet(parseInterfaceSheet(`${placeholderSheetText}\n${placeholderPieces}`));
+  else if (fixtureAsked === KIT_PROOF_FIXTURE || fixtureAsked?.startsWith('compendium-') === true || params.get('pieces') === 'placeholder') useSheet(parseInterfaceSheet(`${placeholderSheetText}\n${placeholderPieces}`));
   await frames(3);
   const docked = shell.registry.screens().filter((screen) => screen.dock !== undefined);
   const dockButton = (id: string): HTMLElement => host.querySelector<HTMLElement>(`.dock [data-screen="${id}"]`)!;
@@ -144,6 +144,8 @@ async function show(): Promise<readonly string[]> {
     const state = screen.fixtures.find((one) => one.id === fixture)!;
     state.setup(ctx);
     dockButton(screen.id).click();
+    // The Compendium is built from the kit: its states are drawn with the placeholder pieces and held to the kit's rules.
+    kitChecked = screen.id === 'compendium';
     arrangement = () => {
       const wrong = state.arranged?.(host.querySelector<HTMLElement>(`#panel-${screen.id} .panel-body`)!, ctx) ?? null;
       return wrong === null ? [] : [{ kind: 'arrangement', ids: [fixture], detail: wrong }];
@@ -209,6 +211,8 @@ async function show(): Promise<readonly string[]> {
 
 /** Whether the state drawn is the proof of the interface kit: then the kit's own faults are looked for too. */
 let kitDrawn = false;
+/** Whether the state drawn is a screen built from the kit, held to the kit's rules as the proof is. */
+let kitChecked = false;
 window.__cfKitFocus = () => kitFocus(document);
 window.__cfKitSamples = () => kitSamples(host);
 /** What the state drawn says of its own arrangement, when its screen has authored one for each view. */
@@ -217,7 +221,8 @@ let arrangement: () => LayoutProblem[] = () => [];
 let namedBefore: readonly string[] = [];
 const chrome = (): LayoutProblem[] => chromeArrangement(host, document.documentElement.dataset['sizeClass'] ?? '', namedBefore)
   .map(([part, wrong]) => ({ kind: 'arrangement' as const, ids: [part], detail: wrong }));
-const measured = (): LayoutProblem[] => [...arrangement(), ...chrome(), ...checkLayout(collectBoxes(host), { w: innerWidth, h: innerHeight }, input), ...checkScrollCues(collectScrollAreas(host)), ...(kitDrawn ? checkKit(host) : [])];
+// A state's own rules are asked last: one of them presses a control, and what that draws is judged at the next pass.
+const measured = (): LayoutProblem[] => [...chrome(), ...checkLayout(collectBoxes(host), { w: innerWidth, h: innerHeight }, input), ...checkScrollCues(collectScrollAreas(host)), ...(kitDrawn || kitChecked ? checkKit(host) : []), ...arrangement()];
 window.__cfLayoutProblems = async () => {
   const problems = measured();
   const known = new Set(problems.map((problem) => `${problem.kind} ${problem.ids.join(' + ')}`));

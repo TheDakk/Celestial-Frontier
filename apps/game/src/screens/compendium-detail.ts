@@ -18,8 +18,8 @@
    the Lineage fold of a bred creature (15079-15094), the voice (15030), and the frame, glow and aura of its rarity
    (15031-15038, 15095-15101).
 
-   Built from the kit: the specimen stands in the window of its home scene (the gallery's own window, without the
-   plate: the card's name is its heading, in its rarity's colour); the way back to its world and the way to the
+   Built from the kit: the specimen stands in the window of its home scene (the gallery's own window), its name on
+   the window's plate in its rarity's colour; the way back to its world and the way to the
    missions are the kit's buttons; each stat is a row with its value and a bar of whole art pixels in the stat's own
    colour; the Field notes fold is a row that is pressed.
 
@@ -55,13 +55,21 @@ export interface DetailFacts {
 const data = (text: string, cls: string | null = null): HTMLElement => el('span', { class: cls, 'data-l10n-skip': true }, text);
 const classed = <E extends HTMLElement>(made: E, ...names: string[]): E => { made.classList.add(...names); return made; };
 const keyed = <E extends HTMLElement>(made: E, attrs: Readonly<Record<string, string>>): E => { for (const [name, value] of Object.entries(attrs)) made.setAttribute(name, value); return made; };
-/** A stat's row: its name, its bar and its value. `name` is in the page's language. */
-const bar = (stat: StatBar, name: string): HTMLElement => {
+/** The art pixels a stat's track is long, and how many of them its bar fills: the nearest whole number to its share,
+ *  at least 1 for any value above nothing, and every one only at the value the bar is full at. */
+export const BAR_TRACK = 100;
+export function barBlocks(stat: Pick<StatBar, 'value' | 'full'>): number {
+  if (stat.value >= stat.full) return BAR_TRACK;
+  return Math.max(stat.value > 0 ? 1 : 0, Math.min(BAR_TRACK - 1, Math.round((stat.value / stat.full) * BAR_TRACK)));
+}
+/** A stat's row: its name, its bar and its value. `name` is in the page's language; with `rarity` (a raw grade) the
+ *  name is lettered in that rarity's colour. */
+const bar = (stat: StatBar, name: string, rarity: number | null = null): HTMLElement => {
   const fill = el('i', {});
-  fill.style.width = `${stat.percent}%`;
+  fill.style.width = `calc(${barBlocks(stat)} * var(--kit-px))`;
   fill.style.backgroundColor = stat.hue;
   return el('div', { class: 'kit kit-row codex-stat', 'data-stat': stat.name }, skin('list-row'),
-    classed(label(name), 'kit-row-words', 'codex-stat-name'),
+    classed(label(name, rarity === null ? {} : { rarity }), 'kit-row-words', 'codex-stat-name'),
     el('span', { class: 'kit-row-end' }, el('span', { class: 'codex-bar', role: 'presentation' }, fill), classed(rowValue(String(stat.value)), 'codex-stat-value')));
 };
 
@@ -71,18 +79,17 @@ export function specimenCard(facts: DetailFacts): HTMLElement {
   const stats = statBars(page);
   const open = (facts.cardExpand & FIELD_NOTES_FOLD) !== 0;
   const notes = fieldNotes(page.genome);
-  const name = el('h3', { class: 'codex-name', 'data-sel': 'codex-name', 'data-l10n-skip': true }, page.name);
-  if (page.rarity !== null) name.style.color = page.rarity.hex;
-  const rarity = page.rarity === null ? [] : [el('span', { class: 'codex-rarity' }, page.rarity.name), ' · '];
-  if (page.rarity !== null) (rarity[0] as HTMLElement).style.color = page.rarity.hex;
+  // The name stands on the window's plate, in its rarity's colour (LEGACY 15028): it is the card's name for a reader.
+  const portrait = facts.portrait();
+  const name = portrait.querySelector<HTMLElement>('.kit-window-title .kit-label');
+  if (name !== null) { name.id = 'codex-card-name'; name.setAttribute('data-sel', 'codex-name'); name.setAttribute('role', 'heading'); name.setAttribute('aria-level', '3'); }
+  const rarity = page.rarity === null || page.tier === null ? [] : [classed(label(facts.words(page.rarity.name), { rarity: page.tier }), 'codex-rarity'), ' · '];
 
   const tip = `${facts.words(COMPENDIUM_WORDS.travel.tip)} ${page.from}`;
   const travel = page.where === null || page.hybrid ? [] : [keyed(classed(button(page.from, { icon: 'world' }), 'codex-travel'), { 'data-codex': 'travel', 'data-l10n-skip': '', 'aria-label': tip, title: tip })];
 
-  // Power's own word wears the rarity's colour, as its bar does (LEGACY 15114). The kit's letters have no colour of
-  // a rarity: the word is so coloured only where it is set in the device face; the bar wears it always.
-  const power = bar(stats.power, facts.words(stats.power.name));
-  if (page.rarity !== null) power.querySelector<HTMLElement>('.codex-stat-name')!.style.color = page.rarity.hex;
+  // Power's own word wears the rarity's colour, as its bar does (LEGACY 15114).
+  const power = bar(stats.power, facts.words(stats.power.name), page.rarity === null ? null : page.tier);
   const wounded = condition.hurt > 0;
   const conditionWord = el('b', { 'data-condition': condition.label }, condition.label);
   conditionWord.style.color = CONDITION_HUES[condition.label] ?? '';
@@ -118,8 +125,7 @@ export function specimenCard(facts: DetailFacts): HTMLElement {
 
   return el('article', { class: 'codex-card', 'data-sel': 'codex-card', 'data-id': page.id, 'aria-labelledby': 'codex-card-name' },
     el('p', { class: 'codex-title', 'data-sel': 'codex-title', 'data-l10n-skip': true }, label(facts.words(page.hybrid ? COMPENDIUM_WORDS.hybridSpecimen : COMPENDIUM_WORDS.specimen), { tone: 'gold' })),
-    el('div', { class: 'codex-portrait' }, facts.portrait()),
-    Object.assign(name, { id: 'codex-card-name' }),
+    el('div', { class: 'codex-portrait' }, portrait),
     el('p', { class: 'codex-origin', 'data-sel': 'codex-origin' }, ...rarity, data(cardOrigin(page))),
     ...travel,
     el('div', { class: 'codex-stats', 'data-sel': 'codex-stats' }, ...stats.stats.map((stat) => bar(stat, facts.words(stat.name))), power),

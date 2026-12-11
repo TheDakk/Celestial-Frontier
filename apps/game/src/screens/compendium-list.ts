@@ -70,13 +70,14 @@ const woundWord = (word: string): HTMLElement => {
 };
 
 /** A species' row: a kit row, one button that opens its card, carrying what the legacy row carries. */
-export function pageRow(page: CompendiumPage, facts: { picture(genome: Readonly<Record<string, unknown>>): HTMLCanvasElement; selected: boolean; seen: boolean; scout: boolean }): HTMLButtonElement {
+export function pageRow(page: CompendiumPage, words: (source: string) => string, facts: { picture(genome: Readonly<Record<string, unknown>>): HTMLCanvasElement; selected: boolean; seen: boolean; scout: boolean }): HTMLButtonElement {
   const wound = creatureCondition(woundOf(page.genome));
   const sub = [page.biome, page.role].filter(Boolean).join(' · ');
   const origin = el('span', { class: 'codex-row-origin' });
-  if (page.rarity !== null) {
-    const rarity = el('span', { class: 'codex-rarity' }, page.rarity.name);
-    rarity.style.color = page.rarity.hex;
+  if (page.rarity !== null && page.tier !== null) {
+    // The rarity's word, lettered in its own colour (LEGACY 15268); `words` puts it in the page's language.
+    const rarity = label(words(page.rarity.name), { rarity: page.tier });
+    rarity.classList.add('codex-rarity');
     origin.append(rarity, ' · ');
   }
   // A species' kind is one of four fixed words; the world it came from is the game's own text.

@@ -344,7 +344,8 @@ describe('the gallery by itself', () => {
     document.body.append(sheet);
     sheet.append(page.view.el);
     // The grid starts where the window above it ends: 500 down, and 536 once the next species' window is drawn.
-    Object.defineProperty(page.view.el.querySelector('.codex-grid')!, 'offsetTop', { configurable: true, get: () => top });
+    // (Where it is drawn: that far down its area, less what the area is scrolled.)
+    page.view.el.querySelector<HTMLElement>('.codex-grid')!.getBoundingClientRect = () => ({ top: top - page.scroller().scrollTop }) as DOMRect;
     page.view.refresh();
     page.scroller().scrollTop = 900;
     const order = galleryShown(pages, DEFAULT_CODEX_LIST_VIEW_V1);

@@ -93,7 +93,7 @@ const keyed = <E extends HTMLElement>(made: E, name: string, value: string): E =
 export function filterTabs(view: CodexListViewV1, words: (source: string) => string): HTMLElement[] {
   return [
     tabs(words(GALLERY_WORDS.kinds), ...CODEX_KINGDOM_CHIPS_V1.map(([kind, text, mark]) => keyed(tab(words(text), { chosen: view.kingdom === kind, ...(mark === null ? {} : { icon: mark }) }), 'data-ck', kind))),
-    tabs(words(GALLERY_WORDS.rarities), ...CODEX_RARITY_CHIPS_V1.map(([floor, text]) => keyed(tab(words(text), { chosen: view.rarityFloor === floor }), 'data-cr', String(floor)))),
+    tabs(words(GALLERY_WORDS.rarities), ...CODEX_RARITY_CHIPS_V1.map(([floor, text]) => keyed(tab(words(text), { chosen: view.rarityFloor === floor, ...(floor > 0 ? { rarity: floor } : {}) }), 'data-cr', String(floor)))),
   ];
 }
 /** The sifting's two rows of tabs, kept: shown for another sifting, a row stays the element it was (and scrolled
@@ -298,12 +298,13 @@ export function galleryView(first: GalleryModel, ports: GalleryPorts, on: Galler
     // The window's room: as wide as its place; its height the scene's own shape beside the grid, lower above it.
     const wide = roomNow(narrow);
     const shownWindow = chosen ? windowOf?.(model, on, { w: wide, h: narrow ? Math.round(wide * 0.44) : Math.round(wide * 9 / 16) }) ?? null : null;
-    const before = gridBody.offsetTop;
+    // Measured where the grid is drawn, to the part of a pixel: at a pixel ratio that is not whole a kit pixel is not a whole CSS pixel.
+    const before = gridBody.getBoundingClientRect().top;
     windowPlace.replaceChildren(...(shownWindow === null ? [] : [shownWindow]));
     roomMade = shownWindow === null ? null : wide;
     if (!keep || !narrow) return;
     fitWindow(rowHigh);
-    const moved = gridBody.offsetTop - before;
+    const moved = gridBody.getBoundingClientRect().top - before;
     if (moved !== 0) area.body.scrollTop += moved;
   }
   /** A tile's state as chosen or not: what it says, the piece it wears, and what a reader is told a press does. */

@@ -44,9 +44,9 @@ const SIZES = [[360, 640], [390, 844], [844, 390], [768, 1024], [1280, 800], [19
 const NARROWEST = [340, 640];
 const narrowestState = (fixture) => fixture === 'map' || fixture.startsWith('hud-') || fixture === 'atlas-three' || fixture === 'compendium-nineteen';
 /** Each planted fault and the kind of problem it must be reported as (FAULT_KINDS in layoutcheck/faults.ts). */
-const FAULTS = { clipped: 'clipped-text', overlap: 'overlap', small: 'small-target', 'see-through': 'see-through', 'wide-caption': 'wide-caption', 'no-scroll-cue': 'scroll-cue', 'faint-scroll-cue': 'scroll-cue', 'covered-row': 'overlap', 'dock-beside': 'arrangement', 'sheet-over-map': 'arrangement', 'world-lost': 'arrangement', 'kit-unworn': 'kit', 'kit-miswear': 'kit', 'kit-smear': 'kit', 'kit-prompt': 'kit', 'kit-soft-label': 'kit' };
+const FAULTS = { clipped: 'clipped-text', overlap: 'overlap', small: 'small-target', 'see-through': 'see-through', 'wide-caption': 'wide-caption', 'no-scroll-cue': 'scroll-cue', 'faint-scroll-cue': 'scroll-cue', 'covered-row': 'overlap', 'dock-beside': 'arrangement', 'sheet-over-map': 'arrangement', 'world-lost': 'arrangement', 'kit-unworn': 'kit', 'kit-miswear': 'kit', 'kit-smear': 'kit', 'kit-prompt': 'kit', 'kit-soft-label': 'kit', 'codex-tile-size': 'arrangement', 'codex-name-out': 'arrangement', 'codex-many-tiles': 'arrangement', 'codex-tile-moves': 'arrangement', 'codex-tab-hidden': 'arrangement', 'codex-grid-far': 'arrangement', 'codex-no-mark': 'arrangement', 'codex-no-focus': 'arrangement', 'codex-no-back': 'arrangement', 'codex-bar-part': 'arrangement' };
 /** The state and the view a fault is proved on, where it is not the map of a phone (FAULT_STATES of the same file). */
-const FAULT_STATES = { 'sheet-over-map': ['compendium-nineteen', 1280, 800], 'world-lost': ['settings', 768, 1024], 'kit-unworn': ['interface-kit', 390, 844], 'kit-miswear': ['interface-kit', 390, 844], 'kit-smear': ['interface-kit', 390, 844], 'kit-prompt': ['interface-kit', 390, 844], 'kit-soft-label': ['interface-kit', 390, 844] };
+const FAULT_STATES = { 'sheet-over-map': ['compendium-nineteen', 1280, 800], 'world-lost': ['settings', 768, 1024], 'kit-unworn': ['interface-kit', 390, 844], 'kit-miswear': ['interface-kit', 390, 844], 'kit-smear': ['interface-kit', 390, 844], 'kit-prompt': ['interface-kit', 390, 844], 'kit-soft-label': ['interface-kit', 390, 844], 'codex-tile-size': ['compendium-gallery', 390, 844], 'codex-name-out': ['compendium-gallery', 390, 844], 'codex-many-tiles': ['compendium-many', 390, 844], 'codex-tile-moves': ['compendium-many', 390, 844], 'codex-tab-hidden': ['compendium-gallery', 390, 844], 'codex-grid-far': ['compendium-gallery', 390, 844], 'codex-no-mark': ['compendium-gallery', 844, 390], 'codex-no-focus': ['compendium-gallery', 390, 844], 'codex-no-back': ['compendium-detail-civet', 1280, 800], 'codex-bar-part': ['compendium-detail-civet', 390, 844] };
 const KIT = FAULT_STATES['kit-unworn'];
 /** The proofs of the interface kit that the tool itself makes (KIT_STILL_FAULTS, KIT_CONTROLS and the two fixtures of
  *  apps/game/src/layoutcheck): the fault each must catch, the pixel ratios, and the kinds of control the focus must reach. */
@@ -61,7 +61,12 @@ const KIT_CONTROLS = ['kit-button', 'kit-tab', 'kit-tile', 'kit-dock', 'kit-name
 const KIT_PIECES = 24;
 const KIT_STILL_RATIO = 2.625;
 /** The part of the chrome each fault of its arrangement is reported about, and words of the report. */
-const FAULT_PARTS = { 'dock-beside': ['dock', 'the dock'], 'sheet-over-map': ['map', 'lies over the middle of the map'], 'world-lost': ['map', 'the map has lost'] };
+const FAULT_PARTS = { 'dock-beside': ['dock', 'the dock'], 'sheet-over-map': ['map', 'lies over the middle of the map'], 'world-lost': ['map', 'the map has lost'],
+  // The Compendium's own rules: each is reported about the state it was planted on.
+  'codex-tile-size': ['compendium-gallery', 'not of one size'], 'codex-name-out': ['compendium-gallery', 'a name stands outside its tile'], 'codex-many-tiles': ['compendium-many', 'tiles at once'],
+  'codex-tile-moves': ['compendium-many', 'did not stay under the finger'], 'codex-tab-hidden': ['compendium-gallery', 'hides its chosen tab'], 'codex-grid-far': ['compendium-gallery', 'no tile is in sight'],
+  'codex-no-mark': ['compendium-gallery', 'no scroll mark is drawn'], 'codex-no-focus': ['compendium-gallery', 'no hold of the keyboard'], 'codex-no-back': ['compendium-detail-civet', 'no way back in sight'],
+  'codex-bar-part': ['compendium-detail-civet', 'a part of a kit pixel'] };
 const HELD_SAVES = ['newer', 'unavailable'];
 const CASE_TIMEOUT_MS = 20_000;
 const WORKERS = 6;
@@ -338,6 +343,12 @@ try {
       results.push(...await layOut(at, [await kitPage(ratio)]));
       cases.push(...at);
     }
+    // The Compendium, built from the kit, at each of the kit's pixel ratios on a phone: every state of it.
+    for (const ratio of KIT_RATIOS) {
+      const at = fixtures.filter((fixture) => fixture.startsWith('compendium-')).map((fixture) => ({ ...caseOf(fixture, KIT.slice(1), 'touch', plant === null ? {} : { fault: plant }), ratio }));
+      results.push(...await layOut(at, [await kitPage(ratio)]));
+      cases.push(...at);
+    }
     let problems = 0;
     results.forEach((result, i) => {
       if (result.problems.length === 0) return;
@@ -345,7 +356,7 @@ try {
       console.error(`${nameOf(cases[i])}`);
       for (const problem of result.problems) console.error(`  ${lineOf(problem)}`);
     });
-    const summary = `${cases.length} cases: ${fixtures.length} screen states and ${HELD_SAVES.length} held-save notices at ${SIZES.length} sizes, the top bar's and the dock's states at ${NARROWEST[0]} px wide, and the interface kit's two proofs at ${KIT_RATIOS.length} pixel ratios (${KIT_TIGHT_RATIOS.length} of them at ${KIT_TIGHT_VIEWS.length} more views)`;
+    const summary = `${cases.length} cases: ${fixtures.length} screen states and ${HELD_SAVES.length} held-save notices at ${SIZES.length} sizes, the top bar's and the dock's states at ${NARROWEST[0]} px wide, the Compendium's states and the interface kit's two proofs at ${KIT_RATIOS.length} pixel ratios (${KIT_TIGHT_RATIOS.length} of them at ${KIT_TIGHT_VIEWS.length} more views)`;
     if (problems > 0) {
       console.error(`layout check: ${problems} problems in ${results.filter((result) => result.problems.length > 0).length} of ${summary} (${elapsed()})`);
       exitCode = 1;

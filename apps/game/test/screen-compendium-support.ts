@@ -132,6 +132,11 @@ export function nativeHash(canvas: HTMLCanvasElement): string {
   return hashBuffer({ w, h, pixels: Array.from({ length: w * h }, (_, i) => pixels[(y0 + Math.floor(i / w) * scale) * canvas.width + x0 + (i % w) * scale] ?? 0x1000000) });
 }
 
+/** The colours a kit label's letters are painted in: of the label given, or of every label inside what is given. */
+export function labelInks(said: Element | null): number[] {
+  return [...new Set([...said!.querySelectorAll<HTMLCanvasElement>(said!.matches('.kit-label') ? 'canvas' : '.kit-label canvas')].flatMap((canvas) => paintedBy(canvas).filter((colour): colour is number => colour !== null)))];
+}
+
 /** Every string a reader or the eye meets in an element, leaving out the parts marked as data. */
 export function shownStrings(root: Element): Set<string> {
   const out = new Set<string>();

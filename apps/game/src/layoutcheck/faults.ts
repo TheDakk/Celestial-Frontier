@@ -2,11 +2,14 @@
 import { mountScrollCue } from '../ui';
 
 export const FAULTS = ['clipped', 'overlap', 'small', 'see-through', 'wide-caption', 'no-scroll-cue', 'faint-scroll-cue', 'covered-row', 'dock-beside', 'sheet-over-map', 'world-lost',
-  'kit-unworn', 'kit-miswear', 'kit-smear', 'kit-prompt', 'kit-soft-label'] as const;
+  'kit-unworn', 'kit-miswear', 'kit-smear', 'kit-prompt', 'kit-soft-label',
+  'codex-tile-size', 'codex-name-out', 'codex-many-tiles', 'codex-tile-moves', 'codex-tab-hidden', 'codex-grid-far', 'codex-no-mark', 'codex-no-focus', 'codex-no-back', 'codex-bar-part'] as const;
 export type Fault = typeof FAULTS[number];
 /** The kind of problem each planted fault must be reported as. */
 export const FAULT_KINDS = Object.freeze({ clipped: 'clipped-text', overlap: 'overlap', small: 'small-target', 'see-through': 'see-through', 'wide-caption': 'wide-caption', 'no-scroll-cue': 'scroll-cue', 'faint-scroll-cue': 'scroll-cue', 'covered-row': 'overlap', 'dock-beside': 'arrangement', 'sheet-over-map': 'arrangement', 'world-lost': 'arrangement',
-  'kit-unworn': 'kit', 'kit-miswear': 'kit', 'kit-smear': 'kit', 'kit-prompt': 'kit', 'kit-soft-label': 'kit' } as const);
+  'kit-unworn': 'kit', 'kit-miswear': 'kit', 'kit-smear': 'kit', 'kit-prompt': 'kit', 'kit-soft-label': 'kit',
+  'codex-tile-size': 'arrangement', 'codex-name-out': 'arrangement', 'codex-many-tiles': 'arrangement', 'codex-tile-moves': 'arrangement', 'codex-tab-hidden': 'arrangement', 'codex-grid-far': 'arrangement',
+  'codex-no-mark': 'arrangement', 'codex-no-focus': 'arrangement', 'codex-no-back': 'arrangement', 'codex-bar-part': 'arrangement' } as const);
 /** The faults of the interface kit that only the tool's own proofs can see, on the kit's proof: a control that shows
  *  no hold of the keyboard (found by walking the focus), and a piece drawn between device pixels (found on a still). */
 export const KIT_STILL_FAULTS = Object.freeze(['kit-no-focus', 'kit-blend'] as const);
@@ -15,7 +18,11 @@ export type KitStillFault = typeof KIT_STILL_FAULTS[number];
  *  needs the sheet, and a view on which the sheet stands beside the map. */
 export const FAULT_STATES = Object.freeze({ 'sheet-over-map': ['compendium-nineteen', 1280, 800], 'world-lost': ['settings', 768, 1024],
   'kit-unworn': ['interface-kit', 390, 844], 'kit-miswear': ['interface-kit', 390, 844], 'kit-smear': ['interface-kit', 390, 844],
-  'kit-prompt': ['interface-kit', 390, 844], 'kit-soft-label': ['interface-kit', 390, 844] } as const);
+  'kit-prompt': ['interface-kit', 390, 844], 'kit-soft-label': ['interface-kit', 390, 844],
+  // The Compendium's own rules, each on a state and a view that asks it.
+  'codex-tile-size': ['compendium-gallery', 390, 844], 'codex-name-out': ['compendium-gallery', 390, 844], 'codex-many-tiles': ['compendium-many', 390, 844], 'codex-tile-moves': ['compendium-many', 390, 844],
+  'codex-tab-hidden': ['compendium-gallery', 390, 844], 'codex-grid-far': ['compendium-gallery', 390, 844], 'codex-no-mark': ['compendium-gallery', 844, 390], 'codex-no-focus': ['compendium-gallery', 390, 844],
+  'codex-no-back': ['compendium-detail-civet', 1280, 800], 'codex-bar-part': ['compendium-detail-civet', 390, 844] } as const);
 
 /** Plants one fault in the app drawn in `host`: a label cut off by its box, two buttons sharing 10 pixels, a 30 pixel
  *  button, a sheet the map shows through, words of the map wider than the view, a list that scrolls and does not
@@ -46,6 +53,24 @@ export function plantFault(fault: Fault | KitStillFault, host: HTMLElement): voi
   if (fault === 'world-lost') {
     // Home's own name: Sol's opening view names it at every size.
     host.querySelector('.stage .map-captions canvas[data-caption="Earth"]')!.remove();
+    return;
+  }
+  if (fault.startsWith('codex-')) {
+    // On the Compendium: a tile of another size, a name pushed out of its tile, 45 tiles more than the view holds, a
+    // press that moves the grid, a row of tabs scrolled off its chosen tab, the grid pushed a long way down, the
+    // scroll mark taken away, the outline of a held tab and tile taken away, the card's way back hidden, a bar filled a third of a pixel more.
+    const first = host.querySelector<HTMLElement>('.codex-tile');
+    const grid = host.querySelector<HTMLElement>('.codex-grid');
+    if (fault === 'codex-tile-size') first!.style.height = `${first!.getBoundingClientRect().height - 30}px`;
+    if (fault === 'codex-name-out') first!.querySelector<HTMLElement>('.kit-tile-name')!.style.transform = 'translateY(14px)';
+    if (fault === 'codex-many-tiles') for (let i = 0; i < 45; i++) grid!.append(Object.assign(first!.cloneNode(false) as HTMLElement, { hidden: true }));
+    if (fault === 'codex-tile-moves') grid!.addEventListener('click', () => { host.querySelector<HTMLElement>('.codex-gallery .kit-scroll-body')!.scrollTop += 17; });
+    if (fault === 'codex-tab-hidden') { const row = host.querySelector<HTMLElement>('.codex-gallery .kit-tabs')!; row.style.maxWidth = '60px'; row.scrollLeft = row.scrollWidth; }
+    if (fault === 'codex-grid-far') grid!.before(make('div', '', { height: '900px' }));
+    if (fault === 'codex-no-mark') host.append(make('style', '.codex-gallery .kit-scroll-mark { display: none !important; }', {}));
+    if (fault === 'codex-no-focus') host.append(make('style', '#panel-compendium .kit-tab, #panel-compendium .kit-tile { outline: none !important; }', {}));
+    if (fault === 'codex-no-back') host.querySelector<HTMLElement>('[data-codex="back"]')!.style.display = 'none';
+    if (fault === 'codex-bar-part') { const fill = host.querySelector<HTMLElement>('.codex-stat .codex-bar i')!; fill.style.width = `${fill.getBoundingClientRect().width + 0.4}px`; }
     return;
   }
   if (fault.startsWith('kit-')) {

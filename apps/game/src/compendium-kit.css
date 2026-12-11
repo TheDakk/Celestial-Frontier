@@ -95,7 +95,7 @@
 .codex-title { margin: 0; }
 .codex-title > .kit-label { justify-content: flex-start; }
 .codex-portrait { display: flex; justify-content: center; }
-.codex-name { margin: 0; font: 600 var(--cf-type-title)/1.3 var(--ui); overflow-wrap: anywhere; }
+.codex-origin > .codex-rarity, .codex-row-origin > .codex-rarity { vertical-align: middle; }
 .codex-origin { margin: 0; color: var(--cf-color-muted); font: var(--cf-type-body)/1.4 var(--ui); overflow-wrap: anywhere; }
 .codex-travel { align-self: flex-start; }
 .codex-stats { display: grid; gap: calc(2 * var(--kit-px)); }
@@ -103,10 +103,12 @@
    bar and the value go to a line of their own. */
 .kit.codex-stat { --min-h: var(--kp-list-row-h); flex-wrap: wrap; row-gap: calc(3 * var(--kit-px)); }
 .kit.codex-stat > .codex-stat-name { flex: none; max-width: 100%; justify-content: flex-start; }
-.kit.codex-stat > .kit-row-end { flex: 1 1 calc(96 * var(--kit-px)); max-width: 100%; }
-/* A bar: a track of whole art pixels, filled in the stat's own colour. */
-.codex-bar { display: block; flex: 1 1 auto; min-width: calc(32 * var(--kit-px)); height: calc(6 * var(--kit-px)); background: var(--cf-color-elevated); outline: var(--kit-px) solid var(--cf-color-border); outline-offset: calc(-1 * var(--kit-px)); }
+.kit.codex-stat > .kit-row-end { flex: 1 1 calc(130 * var(--kit-px)); max-width: 100%; justify-content: flex-end; }
+/* A bar: a track 100 art pixels long, filled a whole number of them in the stat's own colour. The experience bar
+   is as wide as the card and filled by its share. */
+.codex-bar { display: block; flex: none; width: calc(100 * var(--kit-px)); max-width: 100%; overflow: hidden; height: calc(6 * var(--kit-px)); background: var(--cf-color-elevated); outline: var(--kit-px) solid var(--cf-color-border); outline-offset: calc(-1 * var(--kit-px)); }
 .codex-bar i { display: block; height: 100%; }
+.codex-bar.codex-xp { width: auto; }
 .codex-xp i { background: var(--cf-color-accent-gold); }
 .codex-stat-value { min-width: calc(24 * var(--kit-px)); justify-content: flex-end; }
 .codex-line { margin: 0; color: var(--cf-color-text); font: var(--cf-type-small)/1.5 var(--ui); overflow-wrap: anywhere; }

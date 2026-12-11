@@ -179,7 +179,8 @@ input[type="range"] { min-height: var(--target-min, 44px); flex: 1 1 120px; max-
 }
 .search {
   position: absolute; z-index: 2; top: calc(var(--safe-top) + var(--cf-space-2)); right: calc(var(--safe-right) + var(--cf-space-3));
-  width: min(180px, 36%); min-height: var(--target-min, 44px); padding: 0 var(--cf-space-3);
+  /* Never a part of a device pixel under the finger's size, at a pixel ratio that is not whole (the kit's own rule). */
+  width: min(180px, 36%); min-height: round(up, var(--target-min, 44px), var(--kit-dpx, 1px)); padding: 0 var(--cf-space-3);
   background: var(--cf-color-surface); border: 1px solid var(--cf-color-border); border-radius: var(--cf-radius-pill);
 }
 .card {

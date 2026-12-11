@@ -105,8 +105,12 @@ describe('the layout check', () => {
     // A fault of the map beside a sheet is proved where a sheet stands beside the map: a wide view and a medium one.
     expect(new Function(`return ${/const FAULT_STATES = (\{.*\});/.exec(job)?.[1]}`)()).toEqual(FAULT_STATES);
     // And a fault of the interface kit on the kit's proof, on a phone.
-    expect(Object.entries(FAULT_STATES).map(([fault, [state, w, h]]) => [fault.startsWith('kit-'), state.startsWith('interface-kit'), sizeClass(w, h)]))
+    const proved = Object.entries(FAULT_STATES).map(([fault, [state, w, h]]) => [fault, state, sizeClass(w, h)] as const);
+    expect(proved.filter(([fault]) => !fault.startsWith('codex-')).map(([fault, state, size]) => [fault.startsWith('kit-'), state.startsWith('interface-kit'), size]))
       .toEqual([[false, false, 'wide'], [false, false, 'medium'], ...new Array(5).fill([true, true, 'compact'])]);
+    // And a fault of the Compendium's own rules on a state of the Compendium: ten of them, the card's way back on a wide view.
+    const codex = proved.filter(([fault]) => fault.startsWith('codex-'));
+    expect([codex.length, codex.every(([, state]) => state.startsWith('compendium-')), codex.filter(([, , size]) => size === 'wide').map(([fault]) => fault)]).toEqual([10, true, ['codex-no-back']]);
     // The tool's own proofs of the kit name the same faults, proofs, kinds of control and count of pieces as this folder.
     const constant = (name: string): unknown => new Function(`return ${new RegExp(`const ${name} = (.*);`).exec(job)?.[1]}`)();
     expect(Object.keys(constant('KIT_STILL_FAULTS') as object)).toEqual([...KIT_STILL_FAULTS]);

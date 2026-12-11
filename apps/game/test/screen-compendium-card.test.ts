@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { battleStats } from '@cf/domain-combatcore';
 import { COMPENDIUM_CATALOG } from '../src/screens/strings';
 import { pseudoLocalize } from '../src/ui';
-import { EARTH_PLACE, READ_ONLY, farBeast, held, nativeHash, shownStrings, withCompendium } from './screen-compendium-support';
+import { EARTH_PLACE, READ_ONLY, farBeast, held, labelInks, nativeHash, shownStrings, withCompendium } from './screen-compendium-support';
 import { answerAnotherWitness, pretendLayout, pretendSize, settled } from './shell-support';
 import { paintedBy, recordCanvasPainting } from './support/fake-canvas';
 
@@ -55,12 +55,14 @@ describe('the specimen card', () => {
     const page = await withCard('Civet', { codex: [civet()] });
     const card = page.card()!;
     const stats = battleStats({ ...civet()[1].g });
-    expect([text(card, '[data-sel="codex-origin"]'), card.querySelector<HTMLElement>('[data-sel="codex-name"]')!.style.color]).toEqual(['Notable · Subterranean Life · Earth', 'rgb(53, 201, 181)']);
+    // The name, on the window's plate, is lettered in its rarity's colour: Notable teal, rgb(53, 201, 181).
+    expect([text(card, '[data-sel="codex-origin"]'), labelInks(card.querySelector('[data-sel="codex-name"]'))]).toEqual(['Notable · Subterranean Life · Earth', [0x35c9b5]]);
     expect([...card.querySelectorAll<HTMLElement>('.codex-stat')].map((row) => [row.querySelector('.codex-stat-name')!.textContent, row.querySelector('.codex-stat-value')!.textContent]))
       .toEqual([['Vitality', String(stats.vit)], ['Ferocity', String(stats.fer)], ['Resilience', String(stats.res)], ['Agility', String(stats.agi)], ['Instinct', String(stats.ins)], ['Power', String(stats.total)]]);
     // A bar is the stat against 110, Power the total against 420 (LEGACY 15110-15115).
+    // Its track is 100 art pixels: the bar fills a whole number of them (none of these is full or empty).
     expect([...card.querySelectorAll<HTMLElement>('.codex-stat .codex-bar i')].map((fill) => fill.style.width))
-      .toEqual([...[stats.vit, stats.fer, stats.res, stats.agi, stats.ins].map((value) => `${Math.min(100, Math.round(value / 110 * 100))}%`), `${Math.min(100, Math.round(stats.total / 420 * 100))}%`]);
+      .toEqual([...[stats.vit, stats.fer, stats.res, stats.agi, stats.ins].map((value) => `calc(${Math.round(value / 110 * 100)} * var(--kit-px))`), `calc(${Math.round(stats.total / 420 * 100)} * var(--kit-px))`]);
     expect(text(card, '[data-sel="codex-condition"]')).toBe(`${stats.vit * 3} HP in battle · Condition: Healthy — friendly duels are sport, but conquest leaves scars — a fallen wild champion is lost forever; a bred one crawls home Critical.`);
     // A beast of no experience is of level 0, with one innate art awake and the least of a bar (LEGACY 15126-15137).
     expect(text(card, '[data-sel="codex-level"] p')).toBe(`${stats.cls} · Level 0 — innate arts, always on (1 of 3 awake)`);
@@ -73,7 +75,7 @@ describe('the specimen card', () => {
     const page = await withCard('Civet', { codex: [civet(), hybrid] });
     expect([text(page.card(), '[data-sel="codex-title"]'), page.card()!.firstElementChild!.getAttribute('data-sel')]).toEqual(['Compendium specimen', 'codex-title']);
     // Power's word in the rarity's colour (LEGACY 15114); Healthy green, Injured orange (18888-18890).
-    expect([page.card()!.querySelector<HTMLElement>('[data-stat="Power"] .codex-stat-name')!.style.color, page.card()!.querySelector<HTMLElement>('[data-condition]')!.style.color]).toEqual(['rgb(53, 201, 181)', 'rgb(127, 230, 160)']);
+    expect([labelInks(page.card()!.querySelector('[data-stat="Power"] .codex-stat-name')), page.card()!.querySelector<HTMLElement>('[data-condition]')!.style.color]).toEqual([[0x35c9b5], 'rgb(127, 230, 160)']);
     page.q('[data-codex="back"]').click();
     page.row('Platypus').click();
     expect([text(page.card(), '[data-sel="codex-title"]'), text(page.card(), '[data-sel="codex-origin"]'), page.card()!.querySelector<HTMLElement>('[data-condition]')!.style.color]).toEqual(['Hybrid specimen', 'Uncommon · Hybrid · generation 2', 'rgb(255, 138, 114)']);

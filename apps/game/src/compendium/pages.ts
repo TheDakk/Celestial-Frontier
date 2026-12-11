@@ -105,7 +105,7 @@ export function fieldNotesDigest(page: CompendiumPage): string {
 /** The colour of each condition's word (LEGACY 18888-18891). */
 export const CONDITION_HUES: Readonly<Record<string, string>> = Object.freeze({ Healthy: '#7fe6a0', Bruised: '#ffd96a', Injured: '#ff8a72', Critical: '#ff5a4a' });
 
-export interface StatBar { readonly name: string; readonly value: number; /** The width of its bar. */ readonly percent: number; readonly hue: string }
+export interface StatBar { readonly name: string; readonly value: number; /** The value its bar is full at. */ readonly full: number; /** The width of its bar. */ readonly percent: number; readonly hue: string }
 const STAT_FULL = 110;
 const POWER_FULL = 420;
 const POWER_HUE = '#9fb6d6';
@@ -113,7 +113,7 @@ const POWER_HUE = '#9fb6d6';
 export function statBars(page: CompendiumPage): { readonly stats: readonly StatBar[]; readonly power: StatBar; readonly hp: number } {
   const rolled = battleStats({ ...page.genome });
   const values = [rolled.vit, rolled.fer, rolled.res, rolled.agi, rolled.ins];
-  const bar = (name: string, value: number, full: number, hue: string): StatBar => Object.freeze({ name, value, percent: Math.min(100, Math.round((value / full) * 100)), hue });
+  const bar = (name: string, value: number, full: number, hue: string): StatBar => Object.freeze({ name, value, full, percent: Math.min(100, Math.round((value / full) * 100)), hue });
   return Object.freeze({
     stats: Object.freeze(STAT_NAMES.map((name, i) => bar(name, values[i]!, STAT_FULL, STAT_HUES[i]!))),
     power: bar('Power', rolled.total, POWER_FULL, page.rarity?.hex ?? POWER_HUE),

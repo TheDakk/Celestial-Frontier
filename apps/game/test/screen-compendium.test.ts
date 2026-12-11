@@ -9,7 +9,7 @@ import rosters from '../../../fixtures/current/rosters.json' with { type: 'json'
 import { CODEX_SHELF_ORDER_V1 } from '../src/compendium';
 import type { GameEvents } from '../src/events';
 import { stageStarterCharterEventV1 } from '../src/guidance';
-import { SHORT_SHEET_REM, chipAlone, listArrangement } from '../src/screens/compendium';
+import { SHORT_SHEET_REM, chipAlone, listArrangement, manyRows } from '../src/screens/compendium';
 import { DOCK_FLASH_MS, flashOnCatch } from '../src/screens/compendium-ports';
 import { describeSpecies, ecologyRole, realmBiome, realmModifiers, type Genome } from '@cf/domain-genome';
 import { testPartsText, testSpeciesPackText } from '@cf/art-testparts';
@@ -342,10 +342,10 @@ describe('the list', () => {
     expect(pseudo.panels.openId()).toBeNull();
   });
 
-  it('the page offers five states to the layout check: empty, the gallery of nineteen species, their list with every shelf open, the Civet\'s card, and its card while it is away on a mission', async () => {
+  it('the page offers six states to the layout check: empty, the gallery of nineteen species and of 240, their list with every shelf open, the Civet\'s card, and its card while it is away on a mission', async () => {
     const page = await withCompendium({ closed: true });
     const screen = page.registry.screens().find((one) => one.id === 'compendium')!;
-    expect(screen.fixtures.map((fixture) => fixture.id)).toEqual(['compendium-empty', 'compendium-gallery', 'compendium-nineteen', 'compendium-detail-civet', 'compendium-detail-away']);
+    expect(screen.fixtures.map((fixture) => fixture.id)).toEqual(['compendium-empty', 'compendium-gallery', 'compendium-many', 'compendium-nineteen', 'compendium-detail-civet', 'compendium-detail-away']);
     const ctx = { bus: page.env.bus, sizeClass: () => 'compact' as const, inputMode: () => 'touch' as const };
     const show = (index: number): void => { if (page.panels.openId() !== null) page.button.click(); screen.fixtures[index]!.setup(ctx); page.button.click(); };
     show(0);
@@ -353,14 +353,18 @@ describe('the list', () => {
     show(1);
     // The gallery: the nineteen as tiles (as many as its window holds), no row and no card.
     expect([page.button.textContent, page.q<HTMLElement>('.codex').dataset.pane, page.tiles().length > 0, page.rows(), page.card()]).toEqual(['Compendium19', 'gallery', true, [], null]);
+    // 240 species by rule, each of its own id and name, some names long: still only the tiles its window holds.
     show(2);
-    expect([page.button.textContent, page.rows().length, page.rows().includes('Civet'), page.shelves().every((shelf) => shelf.includes('+')), page.card(), page.tiles()]).toEqual(['Compendium19', 19, true, true, null, []]);
+    // (This page pretends a view 4,000 high: the windowing itself is proved in the gallery's own tests and in the browser.)
+    expect([page.button.textContent, page.tiles().length > 0 && page.tiles().length < 240, new Set(manyRows(page.registry.screens().length > 0 ? [held('Civet'), held('Frog')] : []).map(([id]) => id)).size, page.rows()]).toEqual(['Compendium240', true, 240, []]);
     show(3);
+    expect([page.button.textContent, page.rows().length, page.rows().includes('Civet'), page.shelves().every((shelf) => shelf.includes('+')), page.card(), page.tiles()]).toEqual(['Compendium19', 19, true, true, null, []]);
+    show(4);
     expect([page.rows().length, page.card()!.querySelector('[data-sel="codex-name"]')!.textContent]).toEqual([19, 'Civet']);
     // The card of a companion at home has the way to the missions and no mission; the card of one away, its mission's row.
     const missions = (): Array<string | null> => [page.card()!.querySelector('[data-codex="missions"]')?.textContent ?? null, page.card()!.querySelector('[data-sel="codex-mission"]')?.textContent ?? null];
     expect(missions()).toEqual(['Missions', null]);
-    show(4);
+    show(5);
     expect([page.card()!.querySelector('[data-sel="codex-name"]')!.textContent, ...missions()]).toEqual(['Civet', 'Missions', 'Civet · Prospect (Standard) · Kepler-442 b Meridian — Away — 25 min of play left']);
     // Closed, the Compendium shows the expedition's own pages again.
     page.button.click();
