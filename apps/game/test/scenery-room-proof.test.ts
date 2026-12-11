@@ -64,10 +64,13 @@ const scene = (route: (typeof ROUTES)[number], stage: 'wide' | 'tall', seed: num
 };
 
 /** The room rule, written again here: on one row (grounds within 6 rows) more than 2 columns into each other, or at any
- *  depth the nearer over more than a third of the farther's box. */
-function clash(a: Rect & { ground: number }, b: Rect & { ground: number }): boolean {
+ *  depth the nearer over more than a third of the farther's box; off a bank in the water, and in the air, more than
+ *  2 columns and 2 rows shared at any rows. */
+function clash(a: Rect & { ground: number; flat: boolean }, b: Rect & { ground: number; flat: boolean }): boolean {
   const [cols, rows] = [Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) + 1), Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) + 1)];
   if (rows === 0 || cols === 0) return false;
+  // In the air, and in the water off a bank, a row is a height: more than 2 columns and 2 rows shared is a tangle.
+  if (a.flat || b.flat) return cols > 2 && rows > 2;
   if (Math.abs(a.ground - b.ground) <= 6 && cols > 2) return true;
   const area = (r: Rect): number => (r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1);
   return cols * rows * 3 > (a.ground === b.ground ? Math.min(area(a), area(b)) : area(a.ground < b.ground ? a : b));
@@ -110,7 +113,7 @@ describe(`room, over a long run of worlds: ${WORLDS} by consecutive seeds on eve
           /** Whether the scene shows the band's water under the place's column down to a box's last row. */
           const held = (rect: Rect, place: { x: number; ground: number }): boolean => rect.y1 - place.ground <= under(place);
           const wrong = (plan: typeof plain): number => {
-            const rects = plan.residents.flatMap((one) => { const rect = rectOf(one); return rect === null ? [] : [{ ...rect, ground: one.place.ground }]; });
+            const rects = plan.residents.flatMap((one) => { const rect = rectOf(one); return rect === null ? [] : [{ ...rect, ground: one.place.ground, flat: one.setting === 'air' || (!banked && one.setting === 'water') }]; });
             let bad = 0;
             rects.forEach((a, i) => {
               if (a.x0 < 0 || a.y0 < 0 || a.x1 >= size.w || a.y1 >= size.h) bad += 1;

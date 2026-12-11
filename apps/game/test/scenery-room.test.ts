@@ -131,6 +131,45 @@ describe('a drawn box and where it stands', () => {
     expect(fits(box, { x: 100, ground: 80 }, [first], SCENE)).toBe(true);
   });
 
+  it('off a bank a row is height, not distance: in the water of the deep and in the air two boxes are in each other\'s way when they share more than 2 columns and more than 2 rows, whatever their rows', () => {
+    const box: Box = { w: 40, h: 20, left: 19 };
+    const first = placedAt(box, { x: 100, ground: 100 }, { flat: true });
+    // 30 rows lower and half across: by depth there would be room (a far thing behind a near one); here they would tangle.
+    expect(fits(box, { x: 120, ground: 110 }, [placedAt(box, { x: 100, ground: 100 })], SCENE)).toBe(true);
+    expect(fits(box, { x: 120, ground: 110 }, [first], SCENE, { flat: true })).toBe(false);
+    // Either one of the water or the air makes the pair so.
+    expect(fits(box, { x: 120, ground: 110 }, [first], SCENE)).toBe(false);
+    expect(fits(box, { x: 120, ground: 110 }, [placedAt(box, { x: 100, ground: 100 })], SCENE, { flat: true })).toBe(false);
+    // 2 columns or 2 rows shared is a touch, and room; 3 of both is not.
+    expect(fits(box, { x: 138, ground: 100 }, [first], SCENE, { flat: true })).toBe(true);
+    expect(fits(box, { x: 137, ground: 100 }, [first], SCENE, { flat: true })).toBe(false);
+    expect(fits(box, { x: 100, ground: 118 }, [first], SCENE, { flat: true })).toBe(true);
+    expect(fits(box, { x: 100, ground: 117 }, [first], SCENE, { flat: true })).toBe(false);
+    expect(fits(box, { x: 137, ground: 118 }, [first], SCENE, { flat: true })).toBe(true);
+    expect(fits(box, { x: 100, ground: 82 }, [first], SCENE, { flat: true })).toBe(true);
+    expect(fits(box, { x: 100, ground: 83 }, [first], SCENE, { flat: true })).toBe(false);
+  });
+
+  it('the planner reads the water places of the reef and the deep, and the air places, so: two swimmers that would cross take places apart', () => {
+    const reef = composeScene(parseSceneKit(testSceneKitText('reef')), { worldSeed: 133, regionKey: 'temperate', route: 'reef', stage: 'wide', light: 'day', vegetation: true, water: 'liquid' }).slots;
+    expect(reef.water.map((slot: SceneSlot) => `${slot.x},${slot.ground}`)).toEqual(['320,110', '200,150', '150,70']);
+    // Two fish (movement 4, the open ocean, a body drawn as a fish) 150 by 60: on the first two places their boxes share 30 columns and 20 rows.
+    const fish = [0, 1].map((i): Genome => ({ kingdom: 'fauna', seed: 7300 + i, loco: 4, habitat: 10, body: 0 }));
+    const stood = planResidents({ roster: fish, planetSeed: 133, salt: 1, route: 'reef', regionKey: 'temperate', sizeClass: 'wide', places: reef, vegetation: true, scene: SCENE, boxOf: () => ({ w: 150, h: 60, left: 74 }) });
+    expect(stood.residents.map((one) => `${one.place.x},${one.place.ground}`).sort()).toEqual(['150,70', '320,110']);
+    expect(stood.gaps).toEqual([]);
+    // Small ones do not cross: the first two places, as before.
+    const small = planResidents({ roster: fish, planetSeed: 133, salt: 1, route: 'reef', regionKey: 'temperate', sizeClass: 'wide', places: reef, vegetation: true, scene: SCENE, boxOf: () => ({ w: 30, h: 20, left: 14 }) });
+    expect(small.residents.map((one) => `${one.place.x},${one.place.ground}`).sort()).toEqual(['200,150', '320,110']);
+    // On a deck, flyers likewise (movement 3 gliders, the plains): air places 250,80 160,50 350,40.
+    const deck = composeScene(parseSceneKit(testSceneKitText('deck')), { worldSeed: 133, regionKey: 'temperate', route: 'deck', stage: 'wide', light: 'day', vegetation: true, water: 'liquid' }).slots;
+    expect(deck.air.map((slot: SceneSlot) => `${slot.x},${slot.ground}`)).toEqual(['250,80', '160,50', '350,40']);
+    const gliders = [0, 1].map((i): Genome => ({ kingdom: 'fauna', seed: 7400 + i, loco: 3, habitat: 1, body: 0 }));
+    const flown = planResidents({ roster: gliders, planetSeed: 133, salt: 1, route: 'deck', regionKey: 'temperate', sizeClass: 'wide', places: deck, vegetation: true, scene: SCENE, boxOf: () => ({ w: 120, h: 40, left: 59 }) });
+    // 250,80 and 160,50 share 30 columns and 10 rows; 250,80 and 350,40 share 20 columns and no row.
+    expect(flown.residents.map((one) => `${one.place.x},${one.place.ground}`).sort()).toEqual(['250,80', '350,40']);
+  });
+
   it('a box any part of which is outside the scene does not fit', () => {
     const box: Box = { w: 40, h: 20, left: 19 };
     expect(fits(box, { x: 19, ground: 19 }, [], SCENE)).toBe(true);

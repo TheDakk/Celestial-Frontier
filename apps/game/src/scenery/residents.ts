@@ -206,7 +206,8 @@ export function planResidents(input: Readonly<{
   const standing = (box: Box, slot: SceneSlot, setting: ResidentSetting, mirrored: boolean): { how: Standing; swims: boolean } => {
     const band = input.band ?? null;
     const wet = banked && liquid && (setting === 'water' || setting === 'shore') && band !== null && slot.ground >= band.first && slot.ground <= band.last;
-    if (!wet) return { how: { mirrored }, swims: true };
+    // In the air, and in the water off a bank, a place's row is a height: there is no far and near between two.
+    if (!wet) return { how: { mirrored, ...(setting === 'air' || (!banked && setting === 'water') ? { flat: true } : {}) }, swims: true };
     if (setting !== 'water') return { how: { mirrored, sunk: wadeRows(box.h, 'shore') }, swims: true };
     const sunk = swimRows(box.h, waterUnder(band, slot, box.h));
     return { how: { mirrored, sunk, below: true }, swims: inTheWater(box.h, sunk) };

@@ -51,6 +51,8 @@ export interface Standing {
   readonly sunk?: number;
   /** Those rows are drawn too (a swimmer, seen through the water): left out, they are not, and take no room (a wader). */
   readonly below?: boolean;
+  /** Its place's row is a height, not a distance (the water of the deep and the reef, the air): see `inTheWay`. */
+  readonly flat?: boolean;
 }
 
 /** Where a box is drawn when it stands on a place: the same arithmetic as `standPicture`. */
@@ -61,10 +63,10 @@ export function rectAt(box: Box, at: { readonly x: number; readonly ground: numb
 }
 
 /** A box stood on a place: where it is drawn, and the row of the place (its depth: a greater row is nearer). */
-export interface Placed extends Rect { readonly ground: number }
+export interface Placed extends Rect { readonly ground: number; readonly flat?: boolean }
 /** A box as it stands on a place. */
 export function placedAt(box: Box, at: { readonly x: number; readonly ground: number }, standing: Standing = {}): Placed {
-  return { ...rectAt(box, at, standing), ground: at.ground };
+  return { ...rectAt(box, at, standing), ground: at.ground, ...(standing.flat === true ? { flat: true } : {}) };
 }
 
 /** The columns and the rows two boxes share: 0 and 0 when they share no pixel. */
@@ -78,11 +80,14 @@ const area = (rect: Rect): number => (rect.x1 - rect.x0 + 1) * (rect.y1 - rect.y
  * Whether two stood boxes are in each other's way. Things at different depths may overlap: that is how depth reads,
  * and the painter draws them far to near. What is not allowed: two on one row (their places within `ROOM_ROWS` rows)
  * more than `ROOM_OVERLAP` columns into each other; and, at any depth, the nearer hiding more than one part in
- * `ROOM_COVER` of the farther's box (on one row exactly, of the smaller's).
+ * `ROOM_COVER` of the farther's box (on one row exactly, of the smaller's). Where either stands on a place whose row
+ * is a height and not a distance (`flat`: in the water of the deep or the reef, in the air) there is no nearer and
+ * farther: they are in each other's way when they share more than `ROOM_OVERLAP` columns and as many rows.
  */
 export function inTheWay(a: Placed, b: Placed): boolean {
   const [cols, rows] = shared(a, b);
   if (cols === 0) return false;
+  if (a.flat === true || b.flat === true) return cols > ROOM_OVERLAP && rows > ROOM_OVERLAP;
   if (Math.abs(a.ground - b.ground) <= ROOM_ROWS && cols > ROOM_OVERLAP) return true;
   const farther = a.ground === b.ground ? Math.min(area(a), area(b)) : area(a.ground < b.ground ? a : b);
   return cols * rows * ROOM_COVER > farther;
