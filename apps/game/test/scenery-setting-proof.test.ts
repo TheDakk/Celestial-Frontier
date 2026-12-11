@@ -6,6 +6,10 @@ import { locoOf, habOf } from '@cf/domain-speciestraits';
 import { earthFaunaMedia } from '@cf/species-data';
 import { mediaOf, mediaSetting, residentMedia, type Genome } from '../src/scenery';
 import { CHANGED_LINES, changeLine } from './scenery-setting-support';
+import { worldSweepBudget } from '../../../tests/support/budget';
+
+// These tests sweep worlds, seeds and landings: all work and no waiting (tests/support/budget.ts).
+worldSweepBudget();
 
 // The long proof of the setting rule (the plan's rule 1 and rule 2), and the Earth table read as a check on it.
 const SEEDS = 20000;

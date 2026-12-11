@@ -6,6 +6,10 @@ import { EX_HABITAT_STATE, EX_LOCO_STATE, HABITAT_STATE, LOCO_STATE, resolveBody
 import { FA_BODY } from '@cf/domain-speciestraits';
 import { PLACEMENT_RULE, hasFlightPicture, mediaOf, planResidents, residentClass, residentMedia, residentSetting, type Genome } from '../src/scenery';
 import { BODIES, CHANGED_LINES, EX_HOMES, EX_MOVES, HOMES, MOVES, ROWS, changeLine, genomeOf, rowKey } from './scenery-setting-support';
+import { worldSweepBudget } from '../../../tests/support/budget';
+
+// These tests sweep worlds, seeds and landings: all work and no waiting (tests/support/budget.ts).
+worldSweepBudget();
 
 // Placement by setting over whole worlds: the rules read a species' media alone, whatever its origin, and a kit that
 // lacks a kind of place says so.

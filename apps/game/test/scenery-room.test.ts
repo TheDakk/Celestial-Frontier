@@ -4,6 +4,10 @@ import { composeScene, parseSceneKit, standPicture, waterSteps, type ScenePlaces
 import { testSceneKitText } from '@cf/art-testparts';
 import rosters from '../../../fixtures/current/rosters.json' with { type: 'json' };
 import { boxOf, fits, paintScene, placedAt, planResidents, rectAt, sceneLayers, sceneWater, type Box, type Genome, type Rect, type Stood } from '../src/scenery';
+import { worldSweepBudget } from '../../../tests/support/budget';
+
+// These tests sweep worlds, seeds and landings: all work and no waiting (tests/support/budget.ts).
+worldSweepBudget();
 
 // Room (the plan's rule 4): a resident takes a place only where its drawn box keeps clear of those already stood and
 // of the scene's edge.

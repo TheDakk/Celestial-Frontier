@@ -73,12 +73,13 @@ function clash(a: Rect & { ground: number }, b: Rect & { ground: number }): bool
   return cols * rows * 3 > (a.ground === b.ground ? Math.min(area(a), area(b)) : area(a.ground < b.ground ? a : b));
 }
 
-describe('room, over a long run of worlds', () => {
-  it(`${WORLDS} worlds by consecutive seeds on every test kit and both cuts: no stood box runs into another on its row or hides more than a third of one behind it, none leaves the scene`, () => {
-    const lines: string[] = [];
-    const tiers = new Set<string>();
-    for (const [source, boxFor] of SOURCES) {
-      for (const route of ROUTES) for (const [stage, sizeClass] of CUTS) {
+describe(`room, over a long run of worlds: ${WORLDS} by consecutive seeds on every test kit and both cuts`, () => {
+  const lines: string[] = [];
+  const tiers = new Set<string>();
+  // One test for each kind of box, kit and cut: each is a sweep of its own, with a guard of its own.
+  for (const [source, boxFor] of SOURCES) {
+    for (const route of ROUTES) for (const [stage, sizeClass] of CUTS) {
+      it(`${source}, ${route} ${stage}: no stood box runs into another on its row or hides more than a third of one behind it, none leaves the scene`, () => {
         const count = { before: 0, after: 0, some: { before: 0, after: 0 }, passed: new Map<string, number>(), crowded: 0, cut: 0, painted: 0 };
         const nothingFits: number[] = [];
         let [swimmers, shallow] = [0, 0];
@@ -184,10 +185,12 @@ describe('room, over a long run of worlds', () => {
         lines.push(`  ${source}, ${route} ${stage}: residents stood ${count.before} > ${count.after}; worlds with a resident ${count.some.before} > ${count.some.after} of ${WORLDS}; passed over: ${passed}; worlds that were crowded or cut before ${count.crowded}${route === 'land' || route === 'island' ? `; swimmers in the water ${swimmers}, ${shallow} of them shown above their back for want of depth` : ''}`
           + (count.painted > 0 ? `; painted ${count.painted}, cut by the frame before ${count.cut}, after 0` : '')
           + (nothingFits.length > 0 ? `; nothing fits on ${nothingFits.length} worlds (seeds ${nothingFits.slice(0, 12).join(' ')}${nothingFits.length > 12 ? ' ...' : ''})` : ''));
-      }
+      });
     }
+  }
+  it('every size was stood somewhere, the guardian\'s included; the counts are told', () => {
     console.log(['room proof:', ...lines].join('\n'));
-    // Every size was stood somewhere, the guardian's included.
+    expect(lines).toHaveLength(SOURCES.length * ROUTES.length * CUTS.length);
     expect(tiers).toEqual(new Set(['small', 'medium', 'large', 'guardian']));
   });
 });

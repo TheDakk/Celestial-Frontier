@@ -60,11 +60,17 @@ function profileMedia(genome: Genome): readonly FaunaMedium[] | undefined {
   return media !== undefined && media.length > 0 ? media : undefined;
 }
 
-/** The media of a generated creature, from the body it is drawn with (the rule at the head of this file). */
+/** The media of a generated creature, from the body it is drawn with (the rule at the head of this file). A genome is
+ *  never changed in place, so its answer is kept: a landing asks it of every animal of the roster. */
+const byGenes = new WeakMap<Genome, readonly FaunaMedium[]>();
 function mediaByGenes(genome: Genome): readonly FaunaMedium[] {
+  const held = byGenes.get(genome);
+  if (held !== undefined) return held;
   const body = resolveBody(genome, seedShape(genome));
-  if (!body.aquatic) return body.airborne ? ['air', 'ground'] : ['ground'];
-  return [...(standsOnSurface(body) ? ['ground', 'water'] as const : ['water'] as const), ...(body.airborne ? ['air'] as const : [])];
+  const media: readonly FaunaMedium[] = !body.aquatic ? (body.airborne ? ['air', 'ground'] : ['ground'])
+    : [...(standsOnSurface(body) ? ['ground', 'water'] as const : ['water'] as const), ...(body.airborne ? ['air'] as const : [])];
+  byGenes.set(genome, media);
+  return media;
 }
 
 /**
