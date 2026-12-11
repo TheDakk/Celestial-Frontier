@@ -7,7 +7,7 @@ import { makeGenome } from '@cf/domain-genome';
 import { hashInt } from '@cf/domain-rand';
 import { worldSweepBudget } from '../../../tests/support/budget';
 import { buildCatalogue, createCreaturePictures } from '../src/creature';
-import { boxOf, fits, meetResidents, paintScene, planResidents, rectAt, residentSetting, sceneLayers, sceneWater, stoodResident, type Box, type Genome, type Rect, type Resident } from '../src/scenery';
+import { boxOf, fits, meetResidents, paintScene, planResidents, rectAt, residentSetting, sceneCast, sceneLayers, sceneWater, stoodResident, type Box, type Genome, type Rect, type Resident } from '../src/scenery';
 
 worldSweepBudget();
 
@@ -171,12 +171,11 @@ describe('room, over a long run of worlds', () => {
           if (boxFor === pictured && seed % PAINT_EVERY === 0) {
             const picture = (genome: Genome, pose: string) => pictures.picture(genome, [], pose);
             const stood = [...roomy.residents, ...roomy.flora].map((one) => stoodResident(one, { pose: 'rest', mirrored: one.mirrored, gaps: [] }, picture));
-            const under = route === 'reef' || route === 'abyss';
-            const frame = paintScene(layers, kit, 'day', route, { swimmers: under ? stood.slice(0, roomy.residents.length) : [], stood: under ? stood.slice(roomy.residents.length) : stood, falling: null, seed, ms: 0 });
+            const frame = paintScene(layers, kit, 'day', route, { ...sceneCast(route, stood), falling: null, seed, ms: 0 });
             expect(frame.gaps, `${route} ${stage} seed ${seed}`).toEqual([]);
             count.painted += 1;
             const before = [...plain.residents, ...plain.flora].map((one) => stoodResident(one, { pose: 'rest', mirrored: one.mirrored, gaps: [] }, picture));
-            if (paintScene(layers, kit, 'day', route, { swimmers: under ? before.slice(0, plain.residents.length) : [], stood: under ? before.slice(plain.residents.length) : before, falling: null, seed, ms: 0 }).gaps.length > 0) count.cut += 1;
+            if (paintScene(layers, kit, 'day', route, { ...sceneCast(route, before), falling: null, seed, ms: 0 }).gaps.length > 0) count.cut += 1;
           }
         }
         // The share of worlds with a resident is not below today's by more than the worlds where nothing fits.

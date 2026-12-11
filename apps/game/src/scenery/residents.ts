@@ -20,8 +20,13 @@
    ground: a sea urchin stood on dry soil and no flyer was ever seen. Under the improvement such a landing draws its
    residents by the same seeded shuffle from ALL the world's animals, and each stands in its own setting: on the
    ground, in the water, at the shore (part in the water) or in the air. One with no free place of its setting is
-   passed over for the next in the shuffle; none ever stands in another setting. The deep, the reef and a deck are
-   as the legacy game has them under either rule.
+   passed over for the next in the shuffle; none ever stands in another setting.
+
+   THE SEA FLOOR is an IMPROVEMENT too (the legacy game drew its corals by code and stood no bottom animal). Under
+   placement by setting the deep and the reef stand the animals of the water in the roster's order, three at most as
+   before: one whose media hold the ground too (it stands on a surface: `setting.ts`) on the kit's ground places, the
+   sea floor; a swimmer on its water places; and the sea plants rooted on the bed on its flora places. A deck stands
+   the animals whose media hold the air. Under the legacy rule all three are as the legacy game has them.
 
    ROOM is an IMPROVEMENT on the legacy game (`room.ts`), for every resident under either placement rule: given each
    species' drawn box and the scene's size, a resident takes the first free place of its kind where its box is wholly
@@ -41,14 +46,14 @@
    a compact one; each plays the motion kit's `idle` and, every 6 to 14 seconds of its own, `alert`. Under reduced
    motion each stands at rest. */
 import type { Catalogue } from '@cf/art-format';
-import { recipeFor } from '@cf/art-recipe';
+import { GROWTH_FORMS, growthFormOf, recipeFor, resolveBody, seedShape } from '@cf/art-recipe';
 import { inTheWater, swimRows, wadeRows, type ScenePlaces, type SceneSlot, type SlotKind } from '@cf/art-scene';
 import type { SceneRoute } from '@cf/domain-landing';
 import { hashInt, mulberry32 } from '@cf/domain-rand';
 import { TEMPLATE_NAMES, buildTimeline, restingAction, type TemplateName } from '@cf/motion';
 import { regionHasFauna } from './profile';
 import { boxOf, fits, placedAt, rectAt, waterUnder, type Box, type Placed, type Standing } from './room';
-import { PLACEMENT_RULE, hasFlightPicture, residentClass, residentSetting, type Genome, type ResidentClass, type ResidentSetting } from './setting';
+import { PLACEMENT_RULE, hasFlightPicture, residentClass, residentMedia, residentSetting, type Genome, type ResidentClass, type ResidentSetting } from './setting';
 
 export { PLACEMENT_RULE, hasFlightPicture, mediaOf, mediaSetting, residentClass, residentMedia, residentSetting } from './setting';
 export type { Genome, ResidentClass, ResidentSetting } from './setting';
@@ -113,6 +118,17 @@ export function meetResidents(roster: readonly Genome[], planetSeed: number, sal
 export function pickFlora(roster: readonly Genome[], route: SceneRoute): Genome[] {
   if (route !== 'land' && route !== 'island') return [];
   return roster.filter((genome) => genome['kingdom'] === 'flora' && !genome['aq'] && !genome['af']).slice(0, FLORA_COUNT);
+}
+
+/** The plants the sea floor stands (the deep and the reef, under placement by setting): the first two sea plants of
+ *  the roster whose growth form holds the bed (`GROWTH_FORMS`: a kelp column, a sea meadow, a reef mound; a raft
+ *  floats and a bloom drifts, and neither is rooted there). An IMPROVEMENT: the legacy game drew its corals by code. */
+export function pickSeaFlora(roster: readonly Genome[]): Genome[] {
+  const rooted = (genome: Genome): boolean => {
+    const form = growthFormOf(resolveBody(genome, seedShape(genome)));
+    return form !== null && GROWTH_FORMS[form]?.hold === 'ground';
+  };
+  return roster.filter((genome) => genome['kingdom'] === 'flora' && Boolean(genome['aq']) && rooted(genome)).slice(0, FLORA_COUNT);
 }
 
 export interface Resident {
@@ -222,18 +238,21 @@ export function planResidents(input: Readonly<{
     }
     return farToNear(stood);
   };
-  /** Each animal the landing meets takes the next free place of its own setting, until the view holds its count. */
-  const bySetting = (count: number, draw: () => number): Resident[] => {
-    const free: Record<ResidentSetting, SceneSlot[]> = { land: [...of('ground')], water: liquid ? [...of('water')] : [], shore: liquid ? [...of('shore')] : [], air: [...of('air')] };
+  /** Each animal the landing meets takes a free place of its own setting, until the view holds its count. `met` are
+   *  the animals in the order it meets them; `settingOf` says where each lives, given whether a shore place is free. */
+  const bySetting = (count: number, draw: () => number, met: readonly Genome[], settingOf: (genome: Genome, shore: boolean) => ResidentSetting): Resident[] => {
+    // On a bank the water must be liquid for a place in it to be free; the deep and the reef are water whatever the world's is.
+    const wet = liquid || !banked;
+    const free: Record<ResidentSetting, SceneSlot[]> = { land: [...of('ground')], water: wet ? [...of('water')] : [], shore: wet ? [...of('shore')] : [], air: [...of('air')] };
     // Decided once for the landing, from the places free as it opens: when every shore place is taken a further
     // animal of the shore is passed over (none stands in another setting), and with no shore place free at all
     // (a kit that marks none, a frozen or dry river) each stands on the ground.
     const shore = free.shore.length > 0;
     const stood: Resident[] = [];
     const [lacking, taken, crowded] = [new Set<string>(), new Set<string>(), [] as string[]];
-    for (const genome of meetResidents(input.roster, input.planetSeed, input.salt)) {
+    for (const genome of met) {
       if (stood.length >= count) break;
-      const setting = residentSetting(genome, shore, (input.flight ?? hasFlightPicture)(genome));
+      const setting = settingOf(genome, shore);
       if (free[setting].length === 0) { (of(SETTING_PLACES[setting]).length === 0 ? lacking : taken).add(`places:${SETTING_PLACES[setting]}`); continue; }
       const resident = take(genome, free[setting], 'animal', setting, draw);
       if (resident === undefined) crowded.push(`room:${setting}`); else stood.push(resident);
@@ -246,10 +265,19 @@ export function planResidents(input: Readonly<{
   const draw = mulberry32(hashInt(input.planetSeed, 0x5e51, input.salt) >>> 0);
   const life = SCENE_LIFE[route];
   const count = Math.min(RESIDENT_COUNT[input.sizeClass], LEGACY_MOST[life.cls]);
+  const bySettingRule = (input.placement ?? PLACEMENT_RULE) === 'setting';
+  const fauna = input.roster.filter((genome) => genome['kingdom'] === 'fauna');
+  const holds = (genome: Genome, medium: 'ground' | 'water' | 'air'): boolean => residentMedia(genome, 'setting').includes(medium);
   const residents = empty ? []
-    : life.cls === 'land' && (input.placement ?? PLACEMENT_RULE) === 'setting' ? bySetting(count, draw)
-      : stand(pickResidents(input.roster, input.planetSeed, input.salt, route).slice(0, RESIDENT_COUNT[input.sizeClass]), life.places, 'animal', life.cls === 'aqua' ? 'water' : life.cls, draw);
-  const flora = stand(input.vegetation ? pickFlora(input.roster, route) : [], 'flora', 'plant', 'land', mulberry32(hashInt(input.planetSeed, 0xf10a, input.salt) >>> 0));
+    : !bySettingRule ? stand(pickResidents(input.roster, input.planetSeed, input.salt, route).slice(0, RESIDENT_COUNT[input.sizeClass]), life.places, 'animal', life.cls === 'aqua' ? 'water' : life.cls, draw)
+      : life.cls === 'land' ? bySetting(count, draw, meetResidents(input.roster, input.planetSeed, input.salt), (genome, shore) => residentSetting(genome, shore, (input.flight ?? hasFlightPicture)(genome)))
+        // The deep and the reef: the animals of the water in the roster's order (the legacy game does not shuffle
+        // the deep), one that stands on a surface on the sea floor's ground places, a swimmer on the water places.
+        : life.cls === 'aqua' ? bySetting(count, draw, fauna.filter((genome) => holds(genome, 'water')), (genome) => (holds(genome, 'ground') ? 'land' : 'water'))
+          // A deck: the animals of the air, in the roster's order, on the air places.
+          : bySetting(count, draw, fauna.filter((genome) => holds(genome, 'air')), () => 'air');
+  const plants = !input.vegetation ? [] : bySettingRule && life.cls === 'aqua' ? pickSeaFlora(input.roster) : pickFlora(input.roster, route);
+  const flora = stand(plants, 'flora', 'plant', 'land', mulberry32(hashInt(input.planetSeed, 0xf10a, input.salt) >>> 0));
   return Object.freeze({ residents: Object.freeze(residents), flora: Object.freeze(flora), gaps: Object.freeze(gaps) });
 }
 

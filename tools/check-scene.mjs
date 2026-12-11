@@ -47,13 +47,15 @@ export function isSceneKitText(text) {
  * The places a route needs in each cut, by kind: what the legacy game stands in such a scene. Three creatures and two
  * plants on land (13574, 13589) and one creature on a phone; up to two swimmers (12050, 12310), flyers (12571), two
  * more of the herd (12084), a settlement (11995) with its road (12384), a titan (12610; on a deck 12961); on a deck
- * two flyers (13580), the three plants of the floating garden (12907) and the storm spot (12784).
+ * two flyers (13580), the three plants of the floating garden (12907) and the storm spot (12784). The reef and the
+ * deep also hold the sea floor's own life, which this game stands (an improvement: the legacy game drew its corals by
+ * code): two creatures' places on the floor and one plant's, and one creature's on a phone.
  */
 export const SLOT_NEEDS = Object.freeze({
   land: { wide: { ground: 3, flora: 2, air: 1, herd: 2, settlement: 1, titan: 1, road: 1 }, tall: { ground: 1, flora: 1 } },
   island: { wide: { ground: 3, flora: 1, water: 2, air: 1, settlement: 1, titan: 1 }, tall: { ground: 1 } },
-  reef: { wide: { water: 2 }, tall: { water: 1 } },
-  abyss: { wide: { water: 2 }, tall: { water: 1 } },
+  reef: { wide: { water: 2, ground: 2, flora: 1 }, tall: { water: 1, ground: 1 } },
+  abyss: { wide: { water: 2, ground: 2, flora: 1 }, tall: { water: 1, ground: 1 } },
   deck: { wide: { air: 2, flora: 3, titan: 1, spot: 1 }, tall: { air: 1 } },
 });
 /** The layer that draws each of the legacy game's region effects. */

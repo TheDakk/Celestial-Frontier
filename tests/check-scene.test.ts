@@ -14,6 +14,7 @@ const PARTS_PATH = fileURLToPath(new URL('../packages/art-testparts/src/quadrupe
 const KIT = readFileSync(KIT_PATH, 'utf8');
 /** The placeholder kits of the other routes. */
 const [ISLAND, ABYSS, DECK] = ['island', 'abyss', 'deck'].map((route) => readFileSync(kitPath(route), 'utf8')) as [string, string, string];
+const REEF = readFileSync(kitPath('reef'), 'utf8');
 const LAND = KIT;
 const HOLE = 'no layer draws it in every alternate and at every drift';
 const planted = (from: string | RegExp, to: string, text = KIT): string => {
@@ -105,6 +106,11 @@ describe('checkSceneKit', () => {
     ['growth drawn in the rock\'s ramp', planted('repeat=1 ramps=leaf', 'repeat=1 ramps=hill'), ['ramp leaf: no layer and no water band draws in it', 'route land: layer far-growth draws in ramp hill, which layer far also draws in: growth has ramps of its own, so a world\'s leaf colour can be turned without touching the rest']],
     ['growth drawn in the water\'s ramp', planted('repeat=1 ramps=leaf', 'repeat=1 ramps=water'), ['ramp leaf: no layer and no water band draws in it', 'route land: layer far-growth draws in ramp water, which the water band also draws in: growth has ramps of its own, so a world\'s leaf colour can be turned without touching the rest']],
     ['the deep without its shafts', withoutLayer(ABYSS, 'layer shafts '), ['route abyss: no shafts layer: the deep always has its shafts of light']],
+    // The sea floor's own life stands on the floor: a reef and the deep hold two creatures' places and a plant's.
+    ['a deep with one place on its floor', planted('slot ground1 ground 380 345\n', '', ABYSS), ['route abyss: 1 ground slot is in the wide cut and the game stands 2 there: add 1']],
+    ['a deep with no plant\'s place', planted('slot flora0 flora 230 340\n', '', ABYSS), ['route abyss: 0 flora slots are in the wide cut and the game stands 1 there: add 1']],
+    ['a reef with one place on its floor', planted('slot ground1 ground 420 335\n', '', REEF), ['route reef: 1 ground slot is in the wide cut and the game stands 2 there: add 1']],
+    ['a reef with no place on its floor', planted('slot ground1 ground 420 335\n', '', planted('slot ground0 ground 250 335\n', '', REEF)), ['route reef: 0 ground slots are in the wide cut and the game stands 2 there: add 2', 'route reef: 0 ground slots are in the tall cut and the game stands 1 there: add 1']],
     ['no ice for a frozen world', withoutLayer(KIT, 'layer ice '), ['ramp ice: no layer and no water band draws in it', 'route land: no ice layer: the band is ice on a world whose water is frozen']],
     ['no dry bed for a world with no water', withoutLayer(KIT, 'layer dry '), ['route land: no dry layer: the band is a dry bed on a world with no water']],
     ['an alternate that draws nothing', alternatesOf(KIT, 'layer far-growth ', (rows, k) => (k === 0 ? rows.map((r) => '.'.repeat(r.length)) : rows)), ['route land: layer far-growth alternate 1 draws nothing']],

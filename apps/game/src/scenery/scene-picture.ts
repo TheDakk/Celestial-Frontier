@@ -20,7 +20,7 @@
    A picture's value is a place in its colour list. Whole-number arithmetic only. */
 import { showColours } from '@cf/art-compose';
 import {
-  FLORA_BASE, FLORA_SPAN, flattenScene, layShadow, layWaterline, shadowColour, shadowShade, shadowWidth, standPicture, submergedColour, swimRows, wadeRows, wakeCells, waterSteps,
+  FLORA_BASE, FLORA_SPAN, flattenScene, layShadow, layWaterline, sceneLighting, shadowColour, shadowShade, shadowWidth, standPicture, submergedColour, swimRows, wadeRows, wakeCells, waterSteps,
   type ComposedScene, type SceneKit, type SceneLight, type ScenePicture, type SceneRoute,
 } from '@cf/art-scene';
 import type { WeatherToken } from '@cf/domain-landing';
@@ -202,6 +202,15 @@ function drawFalling(pixels: Uint16Array, w: number, h: number, token: WeatherTo
   }
 }
 
+/** What the painter is given of a landing's stood pictures, by route: on the deep and the reef the animals of the
+ *  water go under the ground plane as `swimmers`, and the sea floor's own (animals and plants on the land's places)
+ *  over it; everywhere else all are `stood`, and the painter finds each one's point by its setting. */
+export function sceneCast(route: SceneRoute, all: readonly Stood[]): { readonly swimmers: readonly Stood[]; readonly stood: readonly Stood[] } {
+  if (route !== 'reef' && route !== 'abyss') return { swimmers: [], stood: all };
+  const swims = (one: Stood): boolean => one.kind === 'animal' && one.setting === 'water';
+  return { swimmers: all.filter(swims), stood: all.filter((one) => !swims(one)) };
+}
+
 /** A scene's water as the planner reads it (`planResidents`): the band's rows, and where the ground plane covers it. Null with no liquid band. */
 export function sceneWater(layers: SceneLayers): { readonly first: number; readonly last: number; readonly covered: (x: number, y: number) => boolean } | null {
   if (layers.water === null) return null;
@@ -236,7 +245,9 @@ export interface SceneFrame {
  * The points by setting and the waterline are of a bank: a landing by the land or the island route. On the deep, the
  * reef and a deck (`route`, whatever kit stands in for theirs) the pictures are drawn as the legacy game orders
  * them, `swimmers` under the ground plane and `stood` over it under the weather, and nothing wades: there the
- * swimmer is under the water, not at its surface.
+ * swimmer is under the water, not at its surface. On the deep and the reef what stands on the land's places is on
+ * the SEA FLOOR: it has no shadow, takes the scene's colour as what is in the water does, and is seen through the
+ * water as a swimmer under the surface is (`submergedColour`, with the mean of the route's water ramp).
  */
 export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: SceneLight, route: SceneRoute, input: Readonly<{
   swimmers: readonly Stood[]; stood: readonly Stood[]; falling: WeatherToken | null; seed: number; ms: number;
@@ -247,6 +258,9 @@ export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: Sce
   const places = new Map<number, number>();
   const clipped = new Set<string>();
   const banked = route === 'land' || route === 'island';
+  const deep = route === 'reef' || route === 'abyss';
+  // The water's own colour on the deep and the reef: the mean of the route's water ramp in this light; null where the kit names none.
+  const sea = deep && kit !== null ? sceneLighting(kit, light, route).means.water : null;
   const settingOf = (one: Stood): StoodSetting | null => one.setting ?? layers.settings.get(`${one.x},${one.ground}`) ?? null;
 
   // The water: the values of the band, and of the route's water ramp wherever the kit draws in it (a puddle on the bank).
@@ -278,13 +292,15 @@ export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: Sce
   const stand = (one: Stood): void => {
     const picture = one.picture.buffer;
     const setting = kit === null ? null : settingOf(one);
+    // On the sea floor (a ground or a flora place of the deep or the reef) a picture is seen against the water, and through it.
+    const seabed = deep && setting === 'land';
     // A picture on no place of the scene is coloured as on the land.
-    const shown = showColours(picture, stoodColours(kit, light, route, one.picture.table, one.kind, setting ?? 'land'), one.picture.rim);
+    const shown = showColours(picture, stoodColours(kit, light, route, one.picture.table, one.kind, seabed ? 'water' : setting ?? 'land'), one.picture.rim);
     const { x0, x1, y0, y1 } = drawnBox(picture);
     if (x1 < 0) return;
     const middle = (x0 + x1) >> 1;
     const column = (px: number): number => one.x + (one.mirrored ? middle - px : px - middle);
-    if (setting === 'land') {
+    if (setting === 'land' && !seabed) {
       const rest = drawnBox((one.rest ?? one.picture).buffer);
       if (rest.x1 >= 0) layShadow(pixels, w, h, one, shadowWidth(rest.x1 - rest.x0 + 1, one.kind), input.seed, shadowed);
     }
@@ -307,6 +323,7 @@ export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: Sce
         if ((picture.pixels[py * picture.w + px] ?? 0) === 0 || x < 0 || x >= w) continue;
         const i = y * w + x;
         let colour = shown[py * picture.w + px]!;
+        if (seabed && sea !== null) colour = submergedColour(colour, sea);
         if (wet !== null && y > one.ground) {
           if (y > wet.last || !wet.steps.isWater(pixels[i]!)) continue;
           if (!swims) {

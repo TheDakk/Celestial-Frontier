@@ -368,14 +368,17 @@ describe('placement by setting (the named improvement on the legacy game)', () =
     expect(picks.some((one) => plan({ roster: listed.get(one.roster)!, planetSeed: one.seed, salt: one.salt }).residents.some((r) => r.setting !== 'land'))).toBe(true);
   });
 
-  it('the deep, the reef and a deck are the legacy game\'s under either rule', () => {
+  it('under the legacy rule the deep, the reef and a deck are the legacy game\'s; under placement by setting they stand by media (scenery-floor.test.ts)', () => {
     for (const route of ['reef', 'abyss', 'deck'] as const) {
       const scene = composeScene(parseSceneKit(testSceneKitText(route)), { worldSeed: 7, regionKey: 'coral', route, stage: 'wide', light: 'day', vegetation: true, water: 'liquid' }).slots;
       const [now, then] = [plan({ roster: every, route, places: scene }), old({ roster: every, route, places: scene })];
-      expect(now).toEqual(then);
+      expect(then.residents.length).toBeGreaterThan(0);
+      expect(then.flora).toEqual([]);
+      expect(seeds(then.residents.map((r) => r.genome)).sort()).toEqual(seeds(pickResidents(every, 133, landingSalt(0, 1, 1), route).slice(0, then.residents.length)).sort());
+      expect(new Set(then.residents.map((r) => r.setting))).toEqual(new Set([route === 'deck' ? 'air' : 'water']));
+      // The rule in force is the other: who stands is read from the media, and on the sea floor plants stand too.
+      if (route !== 'deck') expect(now).not.toEqual(then);
       expect(now.residents.length).toBeGreaterThan(0);
-      expect(seeds(now.residents.map((r) => r.genome)).sort()).toEqual(seeds(pickResidents(every, 133, landingSalt(0, 1, 1), route).slice(0, now.residents.length)).sort());
-      expect(new Set(now.residents.map((r) => r.setting))).toEqual(new Set([route === 'deck' ? 'air' : 'water']));
     }
   });
 });
