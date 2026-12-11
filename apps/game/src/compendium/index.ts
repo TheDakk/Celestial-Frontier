@@ -21,6 +21,8 @@ export {
 export type { CodexEntryLikeV1, CodexKingdomV1, CodexListItemV1, CodexListViewV1, CodexRarityFloorV1, CodexShelfHeaderV1 } from './shelves';
 export { CompendiumVirtualList } from './virtual-list';
 export type { CompendiumMountedRow, CompendiumReturnState, CompendiumVirtualListOptions, CompendiumVirtualRow, CompendiumWindowSnapshot } from './virtual-list';
+export { CompendiumTileGrid, columnsFor, gridWindow } from './tile-grid';
+export type { GridWindow, GridWindowInput, TileGridMeasure, TileGridOptions, TileGridState } from './tile-grid';
 export { CompendiumRevealQueueV1, anotherModalOpen } from './reveal-queue';
 export type { CompendiumRevealOptionsV1, CompendiumRevealStateV1, RevealArtPortV1, RevealEntryV1, RevealPortraitRequestV1 } from './reveal-queue';
 export { COMPENDIUM_WORDS, CONDITION_HUES, cardOrigin, compendiumPage, fieldNotes, fieldNotesDigest, rarestPage, rowModifiers, rowOrigin, statBars } from './pages';
