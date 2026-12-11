@@ -297,12 +297,15 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
       const show = (id: string): void => {
         returnTo = list?.captureState() ?? null;
         galleryReturn = gallery?.capture() ?? null;
-        fromTile = root.ownerDocument.activeElement?.closest('[data-gt]') != null || (pane === 'gallery' && root.querySelector('[data-gallery="card"]') === null);
+        const from = root.ownerDocument.activeElement;
+        fromTile = from?.closest('[data-gt]') != null || (pane === 'gallery' && root.querySelector('[data-gallery="card"]') === null);
         selected = id;
         redraw();
         ctx.bus.emit('compendium:specimen', { id });
         ports.seen(id);
-        cardPane.querySelector<HTMLElement>('[data-codex="back"]')?.focus();
+        // The focus goes to the card where the card took the place of what was pressed: a narrow sheet's pane, or
+        // the window whose Field notes opened it. Beside a list or a gallery, a row or a tile pressed keeps it.
+        if (narrowNow() || from?.closest('[data-gallery="card"]') != null || !frame.contains(root.ownerDocument.activeElement)) cardPane.querySelector<HTMLElement>('[data-codex="back"]')?.focus();
       };
       const backToList = (): void => {
         const keep = returnTo;

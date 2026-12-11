@@ -95,4 +95,24 @@ describe('the focus is never lost to the page', () => {
     await settled();
     expect([page.card(), page.q<HTMLElement>('.codex').dataset['pane'], page.panels.openId(), inSight(head()), sheet().contains(document.activeElement), document.activeElement === document.body]).toEqual([null, 'list', 'compendium', true, true, false]);
   });
+
+  it('wide view: a row pressed keeps the focus while the card beside it changes; only Field notes moves the focus to the card', async () => {
+    try {
+      const page = await opened('list', true);
+      for (const shelf of page.body().querySelectorAll<HTMLElement>('.codex-shelf[aria-expanded="false"]')) { page.shelf(shelf.dataset['shelf']!).click(); }
+      const names = page.rows();
+      expect(names.length).toBe(2);
+      for (const name of names) {
+        page.row(name).focus();
+        key('Enter');
+        await settled();
+        expect([name, page.card()?.querySelector('[data-sel="codex-name"]')?.textContent, document.activeElement === page.row(name), page.row(name).getAttribute('aria-current')]).toEqual([name, name, true, 'true']);
+      }
+      // The card's way back closes it and the focus stays in the list, on the row that opened it.
+      page.q('[data-codex="back"]').focus();
+      key('Enter');
+      await settled();
+      expect([page.card(), document.activeElement === page.row(names[1]!)]).toEqual([null, true]);
+    } finally { pretendSize(390, 600); }
+  });
 });
