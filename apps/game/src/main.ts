@@ -30,8 +30,9 @@ const packs = loadPacks(parseManifest(manifest), {
   status: (status) => bus.emit('pack:status', status),
 });
 const partsTexts = packs.then((report) => report.partsTexts, () => []);
+const partsNames = packs.then((report) => report.partsNames, () => []);
 const sceneTexts = packs.then((report) => report.sceneTexts, () => []);
-startShell({ ...browserShellEnv(window, { bus, host, backend: openSaveBackend(), build: `${version} (${import.meta.env.MODE})`, partsTexts, sceneTexts }), update }).catch((error: unknown) => {
+startShell({ ...browserShellEnv(window, { bus, host, backend: openSaveBackend(), build: `${version} (${import.meta.env.MODE})`, partsTexts, partsNames, sceneTexts }), update }).catch((error: unknown) => {
   host.textContent = 'Celestial Frontier could not start.';
   throw error;
 });

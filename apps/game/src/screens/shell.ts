@@ -75,6 +75,9 @@ export interface ShellEnv {
   build: string;
   /** The verified text of each parts pack, once the packs have loaded: what creature pictures are drawn from. */
   partsTexts: Promise<readonly string[]>;
+  /** The manifest's name of each of those texts, in the same order: what a text the catalogue leaves out is called.
+   *  Left out by a page with no manifest: such a text is then called by its place, `pack <n> of <count>`. */
+  partsNames?: Promise<readonly string[]>;
   /** The verified text of each scenery kit, once the packs have loaded: what a landing's scene is drawn from. */
   sceneTexts: Promise<readonly string[]>;
   /** The offline and update control, given the reload it asks for; null where the page has no offline shell. */
@@ -113,19 +116,23 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
     const kind = gap.split(':', 1)[0]!;
     creatureGaps.set(kind, (creatureGaps.get(kind) ?? new Set()).add(gap));
   });
-  // The parts packs the catalogue refused and left out, in its own words: what Status lists.
+  // The parts packs the catalogue refused and left out, each by its name and the parser's words: what Status lists.
   let partsRefused: readonly string[] = [];
   bus.on('creature:catalogue', (event) => { partsRefused = event.refused; });
   // Creature pictures: stand-ins until the parts packs have loaded, then drawn from them.
   const picturesOf = (texts: readonly string[]) => {
-    const { catalogue, problems } = buildCatalogue(texts);
-    return { catalogue, problems, pictures: createCreaturePictures(catalogue, PICTURE_BUDGET_BYTES, (event) => { bus.emit('creature:gap', event); }) };
+    const { catalogue, problems, refused } = buildCatalogue(texts);
+    return { catalogue, problems, refused, pictures: createCreaturePictures(catalogue, PICTURE_BUDGET_BYTES, (event) => { bus.emit('creature:gap', event); }) };
   };
   let creatures = picturesOf([]);
-  void env.partsTexts.then((texts) => {
+  void Promise.all([env.partsTexts, (env.partsNames ?? Promise.resolve([])).catch((): readonly string[] => [])]).then(([texts, names]) => {
     if (texts.length === 0) return;
     creatures = picturesOf(texts);
-    bus.emit('creature:catalogue', { packs: texts.length, refused: creatures.problems });
+    const { problems, refused } = creatures;
+    bus.emit('creature:catalogue', {
+      packs: texts.length,
+      refused: refused.map((one, i) => (names[one.index] === undefined ? problems[i]! : `${names[one.index]}: ${one.words}`)),
+    });
   });
   // Scenery kits: none until the packs have loaded; a landing before then says so.
   let kits = readSceneKits([]);

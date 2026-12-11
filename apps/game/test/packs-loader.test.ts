@@ -288,6 +288,8 @@ describe('loading the manifest', () => {
     const files = { [sheet.file]: utf8(sheetText), [palette.file]: utf8(texts[0]!), [second.file]: utf8(texts[1]!), [third.file]: utf8(texts[2]!), [wrong.file]: utf8('other bytes!!!\n') };
     const report = await loadPacks(manifestOf(third, sheet, absent, palette, wrong, second), { cache: memoryCache(), sources: [fakeSource(files)], status: () => {} });
     expect(report.partsTexts).toEqual([texts[2], texts[0], texts[1]]);
+    // Each text's name in the manifest stands at the same place: what a text the catalogue leaves out is called.
+    expect(report.partsNames).toEqual(['pack2', 'pack0', 'pack1']);
     expect(report.standIns).toBe(2);
     expect((await loadPacks(manifestOf(sheet), { cache: memoryCache(), sources: [fakeSource(files)], status: () => {} })).partsTexts).toEqual([]);
   });

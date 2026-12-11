@@ -113,6 +113,8 @@ export interface PackReport {
   readonly standIns: number;
   /** The verified text of each `parts` pack that is ready, in the manifest's order: what the creature catalogue is built from. */
   readonly partsTexts: readonly string[];
+  /** The manifest's name of each of those packs, in the same order: what a text the catalogue leaves out is called. */
+  readonly partsNames: readonly string[];
   /** The verified text of each `scene` pack that is ready, in the manifest's order: the scenery kits a landing is drawn from. */
   readonly sceneTexts: readonly string[];
 }
@@ -146,7 +148,8 @@ export async function loadPacks(manifest: PackManifest, deps: PackLoadDeps): Pro
   }
   const standIns = results.filter(({ result }) => result.state !== 'ready').length;
   if (standIns === 0) await prunePackCache(deps.cache, manifest);
-  const partsTexts = results.flatMap(({ entry, result }) => (entry.kind === 'parts' && result.state === 'ready' ? [result.text] : []));
+  const parts = results.flatMap(({ entry, result }) => (entry.kind === 'parts' && result.state === 'ready' ? [{ name: entry.name, text: result.text }] : []));
+  const [partsTexts, partsNames] = [parts.map((one) => one.text), parts.map((one) => one.name)];
   const sceneTexts = results.flatMap(({ entry, result }) => (entry.kind === 'scene' && result.state === 'ready' ? [result.text] : []));
-  return { results, standIns, partsTexts, sceneTexts };
+  return { results, standIns, partsTexts, partsNames, sceneTexts };
 }

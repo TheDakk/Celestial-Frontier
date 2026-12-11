@@ -32,7 +32,8 @@ export interface StatusFacts {
   /** The number of the stored revision this page knows. */
   revision: number;
   packs: ReadonlyArray<{ name: string; state: 'ready' | 'standin' | 'refused' }>;
-  /** A line for each parts pack that was read and verified and that the catalogue then refused and left out. */
+  /** A line for each parts pack that was read and verified and that the catalogue then refused and left out: its
+   *  name and why. */
   partsRefused: readonly string[];
   sheet: 'pack' | 'standin';
   /** How many different glyphs, icons and space elements were asked for and not found. */
@@ -71,6 +72,8 @@ const buildWords = (build: string, id: string | null): string => (id === null ? 
 const PACK_WORDS = { ready: 'ready', standin: 'stand-in', refused: 'refused' } as const;
 const FOCUS_KEYS = ['data-set', 'data-value'] as const;
 /** Ten kinds of gap a creature picture can show: what the layout check fills Status with. */
+/** What the layout check's Status says of a parts pack left out: a pack's name and the parser's longest kind of line. */
+export const FIXTURE_REFUSED = 'species-quadruped-2: part quadruped/headFeature/hornlet-sturdy/medium/v0 frame walk-3 line 182440: layer accent has 3 rows, frame has 14';
 const GAP_KINDS = ['species', 'fallback', 'missing', 'attach', 'pose', 'scaffold', 'ramp', 'recipe', 'compose', 'frame'] as const;
 
 export function settingsScreen(ports: SettingsPorts): ScreenDef {
@@ -84,11 +87,11 @@ export function settingsScreen(ports: SettingsPorts): ScreenDef {
       { id: 'settings-reset-confirm', setup() { prepared = 'reset-confirm'; } },
       { id: 'settings-restore-confirm', setup() { prepared = 'restore-confirm'; } },
       // Status with missing creature art of ten kinds: its rows are laid out filled, not only empty.
-      // And with a parts pack the catalogue left out: a line as long as the parser's is laid out too.
+      // And with a parts pack the catalogue left out, in the parser's own words at the length they reach.
       { id: 'settings-gaps', setup(ctx) {
         prepared = null;
         for (const kind of GAP_KINDS) ctx.bus.emit('creature:gap', { key: kind, gap: `${kind}:placeholder` });
-        ctx.bus.emit('creature:catalogue', { packs: 2, refused: ['pack 2 of 2: line 40: duplicate part quadruped/medium/placeholder/torso'] });
+        ctx.bus.emit('creature:catalogue', { packs: 2, refused: [FIXTURE_REFUSED] });
       } },
       // The Nameplate rows unfolded with the name's editor open, six colours unlocked and four locked.
       { id: 'settings-nameplate', setup() { prepared = 'nameplate'; ports.live().stats = { ...ports.live().stats, bestRank: 5 }; } },

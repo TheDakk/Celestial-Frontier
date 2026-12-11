@@ -39,9 +39,9 @@ export interface GameEvents {
   'compendium:open': { open: boolean };
   /** A page's specimen card was opened: `id` is the page's. The legacy game's `specimen`. */
   'compendium:specimen': { id: string };
-  /** The creature pictures were made again from the parts packs that loaded: `packs` is how many. */
-  /** The parts packs were read into one catalogue: how many texts there were, and a line for each the catalogue
-   *  refused and left out (`pack <n> of <count>: <why>`), none when every one was taken. */
+  /** The creature pictures were made again from the parts packs that loaded: `packs` is how many, and `refused` a
+   *  line for each of them the catalogue left out, none when every one was taken: `<the pack's name>: <the parser's
+   *  words>`, or `pack <n> of <count>: <the parser's words>` on a page that has no names for its packs. */
   'creature:catalogue': { packs: number; refused: readonly string[] };
   /** The objective chip was pressed. `opens` is null while it shows an objective: the chip is then the quest log's
    *  handle. While it shows a suggestion, `opens` names where the suggestion leads. */

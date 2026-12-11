@@ -20,6 +20,9 @@ describe('the catalogue of the loaded parts packs', () => {
     // The third text defines the torso again: it is reported and left out whole; the packs before and after it stay.
     const twice = buildCatalogue([PALETTE, part(TORSO, '1'), `${part(TAIL, '4')}\n${part(TORSO, '3')}`, part(HEAD, '2')]);
     expect(twice.problems).toEqual([`pack 3 of 4: line 5: duplicate id ${TORSO}`]);
+    // Which text it was, from 0, and the parser's words alone: what a caller that knows the pack's name joins to it.
+    expect(twice.refused).toEqual([{ index: 2, words: `line 5: duplicate id ${TORSO}` }]);
+    expect(joined.refused).toEqual([]);
     expect([...twice.catalogue.parts.keys()]).toEqual([TORSO, HEAD]);
     expect(pixelOf(twice.catalogue, TORSO)).toBe(1);
   });
@@ -27,6 +30,9 @@ describe('the catalogue of the loaded parts packs', () => {
   it('a pack that does not parse is a problem and the other packs still form the catalogue', () => {
     const built = buildCatalogue([PALETTE, 'part nonsense\n', part(HEAD, '2')]);
     expect(built.problems).toEqual(['pack 2 of 3: part nonsense: bad id']);
+    expect(built.refused).toEqual([{ index: 1, words: 'part nonsense: bad id' }]);
+    // Two texts refused: each by its own place among the texts given, not among those taken.
+    expect(buildCatalogue([PALETTE, 'part nonsense\n', part(HEAD, '2'), part(HEAD, '3')]).refused.map((one) => one.index)).toEqual([1, 3]);
     expect([...built.catalogue.parts.keys()]).toEqual([HEAD]);
     expect(buildCatalogue([]).catalogue.parts.size).toBe(0);
   });

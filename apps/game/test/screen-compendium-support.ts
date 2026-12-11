@@ -51,6 +51,7 @@ export interface CompendiumOptions {
   readonly width?: number;
   /** The parts packs the page loads; the placeholder pack when left out. */
   readonly parts?: Promise<readonly string[]>;
+  readonly partsNames?: readonly string[];
 }
 
 /** A page on a stored expedition past its training, Earth's biosphere scanned, holding these pages, with the
@@ -66,7 +67,7 @@ export async function withCompendium(options: CompendiumOptions = {}) {
   const extensions = options.sessionSeed === undefined ? {} : prepareF4AuthorityUpdate({}, { activePlayMs: 0 }, createSessionRNG(options.sessionSeed).state()).extensions;
   expect((await initializeFreshV5(backend, { state, extensions }, REGISTRY, NOW)).kind).toBe('initialized');
   if (options.second === true) await bootPage({ backend });
-  const page = await bootPage({ backend, search: options.search ?? '', parts: options.parts ?? [testPartsText()], width: options.width ?? 390 });
+  const page = await bootPage({ backend, search: options.search ?? '', parts: options.parts ?? [testPartsText()], ...(options.partsNames === undefined ? {} : { partsNames: options.partsNames }), width: options.width ?? 390 });
   const heard = { opened: [] as Array<GameEvents['compendium:open']>, specimens: [] as Array<GameEvents['compendium:specimen']>, committed: [] as Array<GameEvents['outcome:committed']>, refused: [] as Array<GameEvents['outcome:refused']> };
   page.env.bus.on('compendium:open', (event) => { heard.opened.push(event); });
   page.env.bus.on('compendium:specimen', (event) => { heard.specimens.push(event); });

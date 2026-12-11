@@ -58,6 +58,8 @@ export async function bootPage(options: {
   update?: (reload: () => void) => UpdateControl;
   /** The parts packs the page loads its creature pictures from. */
   parts?: readonly string[] | Promise<readonly string[]>;
+  /** The manifest's names of those packs; a page with none calls a pack by its place. */
+  partsNames?: readonly string[];
   /** The scenery kits the page loads. */
   scenes?: readonly string[];
   reducedMotion?: boolean;
@@ -103,6 +105,7 @@ export async function bootPage(options: {
     search: options.search ?? '',
     build: 'test-build',
     partsTexts: Promise.resolve(options.parts ?? []),
+    ...(options.partsNames === undefined ? {} : { partsNames: Promise.resolve(options.partsNames) }),
     sceneTexts: Promise.resolve(options.scenes ?? []),
     update: options.update ?? null,
   };

@@ -7,7 +7,6 @@ import { captureCardModel, captureGateV1, captureSnapshotV1, settleCaptureV1 } f
 import { bioscanFenceV1, settleBioscanV1 } from '../src/care';
 import rosters from '../../../fixtures/current/rosters.json' with { type: 'json' };
 import { CODEX_SHELF_ORDER_V1 } from '../src/compendium';
-import { buildCatalogue } from '../src/creature';
 import type { GameEvents } from '../src/events';
 import { stageStarterCharterEventV1 } from '../src/guidance';
 import { SHORT_SHEET_REM, chipAlone, listArrangement } from '../src/screens/compendium';
@@ -242,9 +241,9 @@ describe('the list', () => {
     // The Civet as Earth's recorded roster has it: the small beast the test pack draws.
     const recorded = (rosters as unknown as { earth: Array<Array<Record<string, unknown>>> }).earth[0]!.find((g) => g.seed === 3212817920)!;
     /** A page holding the Civet whose packs arrive once it is listened to: what `creature:catalogue` carried, the gaps said, and the Civet's picture. */
-    const loaded = async (texts: readonly string[]) => {
+    const loaded = async (texts: readonly string[], partsNames?: readonly string[]) => {
       let arrive: (texts: readonly string[]) => void = () => {};
-      const page = await withCompendium({ codex: [held('Civet', recorded)], parts: new Promise((resolve) => { arrive = resolve; }) });
+      const page = await withCompendium({ codex: [held('Civet', recorded)], parts: new Promise((resolve) => { arrive = resolve; }), ...(partsNames === undefined ? {} : { partsNames }) });
       const told: Array<GameEvents['creature:catalogue']> = [];
       const gaps: string[] = [];
       page.env.bus.on('creature:catalogue', (event) => { told.push(event); });
@@ -260,15 +259,23 @@ describe('the list', () => {
     const first = `${testPartsText()}\n${CIVET_PACK}`;
     // The second text gives the Civet's head again, a part of the first: the catalogue leaves that text out whole.
     const again = 'part quadruped/head/civet/small/v0\nframe rest anchor=0,0 attach=eye0:1,1,eye1:2,1\n222222\n222222\n222222\n';
-    const alone = await loaded([first]);
-    const both = await loaded([first, again]);
-    expect(both.told.map((event) => [event.packs, event.refused.length])).toEqual([[2, 1]]);
-    expect(both.told[0]!.refused).toEqual(buildCatalogue([first, again]).problems);
-    expect(both.told[0]!.refused[0]).toMatch(/^pack 2 of 2: .*quadruped\/head\/civet\/small\/v0/);
+    const alone = await loaded([first], ['parts-all']);
+    const both = await loaded([first, again], ['parts-all', 'species-again']);
+    // The text left out is called by its name in the manifest, with the parser's words and the line in that text.
+    expect(both.told).toEqual([{ packs: 2, refused: ['species-again: line 1: duplicate id quadruped/head/civet/small/v0'] }]);
     // The Civet is drawn from the text that was taken, whole: no gap, more than the marked tile's three colours, and
     // the picture that text alone gives (its own head, not the refused one).
     expect([both.gaps, both.colours > 3, both.picture === alone.picture]).toEqual([[], true, true]);
     expect([alone.told, alone.gaps]).toEqual([[{ packs: 1, refused: [] }], []]);
+    // The name is of the text's own place, whatever was refused before it; a page with no names, or with none for
+    // that text, calls it by its place.
+    const junk = 'part nonsense\n';
+    expect((await loaded([first, junk, again], ['parts-all', 'species-junk', 'species-again'])).told[0]!.refused)
+      .toEqual(['species-junk: part nonsense: bad id', 'species-again: line 1: duplicate id quadruped/head/civet/small/v0']);
+    expect((await loaded([first, junk, again])).told[0]!.refused)
+      .toEqual(['pack 2 of 3: part nonsense: bad id', 'pack 3 of 3: line 1: duplicate id quadruped/head/civet/small/v0']);
+    expect((await loaded([first, junk, again], ['parts-all', 'species-junk'])).told[0]!.refused)
+      .toEqual(['species-junk: part nonsense: bad id', 'pack 3 of 3: line 1: duplicate id quadruped/head/civet/small/v0']);
   });
 
   it('refused is empty when every text is taken', async () => {
