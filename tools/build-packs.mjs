@@ -10,16 +10,19 @@
 //   parts-shared                    parts/palette.txt
 //   parts-<family>-<tier>           parts/<family>/<tier>.txt, each family's small, medium, large in that order, when
 //                                   the file is no larger than SPLIT_OVER_BYTES. A larger one is packed by what its
-//                                   blocks hold, each pack at most PIECE_MAX_BYTES:
+//                                   blocks hold, in packs of about PIECE_MAX_BYTES at most:
 //     parts-<family>-<tier>-base        every block that is not a part (scaffolds, the stand-in line) and the part a
 //                                       stand-in line of the file names: what every creature of the family and tier needs
 //     parts-<family>-<tier>-<slot>      the parts of one slot, in the file's order
-//     parts-<family>-<tier>-<slot>-<kind>   one kind of a slot whose parts together are over the size, every variant
+//     parts-<family>-<tier>-<slot>-<kind>   one kind of a slot whose parts together are over that size, every variant:
+//                                       a kind is one pack whatever its size, so one pack alone provides it
 //   parts-growth-<name>             parts/growth/<name>.txt, one pack a file (a growth form, or the stamps all share)
 //   species-<family>-<key>          parts/<family>/<key>-<tier>.txt, one pack a species file, whatever tier it names
 //   scene-<region>                  kits/<region>/kit.txt (only the regions of --kits when it is given)
 //   interface                       interface/interface.txt
-// A pack still over its size is split into <name>-1, <name>-2, ... at the start of a block (see splitAtBlocks).
+// No pack is larger than the manifest's PACK_MAX_BYTES: a growth or species file over it is split into <name>-1,
+// <name>-2, ... at the start of a block (see splitAtBlocks); a kind, a tier file's base, a kit or the sheet over it is
+// refused by name.
 // Each parts pack's entry says what it provides (PackProvides of the game's manifest.ts), read from the pack's own
 // text and never typed. The tool reads it twice, by the block lines (providesOfText) and by the game's parser on the
 // pack read after the shared packs alone (providesOfCatalogue), and refuses a build where the two differ.
@@ -65,7 +68,8 @@ const LINE_END = 10;
 const PALETTE = 'parts/palette.txt';
 /** A family's tier file larger than this is packed by what its blocks hold. */
 export const SPLIT_OVER_BYTES = 2 * 1024 * 1024;
-/** The most bytes of one pack of a tier file packed that way. */
+/** The size the packs of a tier file packed that way are kept to where they can be: past it a slot is packed a kind a
+ *  pack. A target, not a law: one kind is one pack, however large (up to the manifest's PACK_MAX_BYTES). */
 export const PIECE_MAX_BYTES = 1024 * 1024;
 /** What git reads from its environment in place of the folder it is run in: none of it may reach the artwork's git. */
 const GIT_REDIRECTS = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_COMMON_DIR', 'GIT_NAMESPACE', 'GIT_PREFIX', 'GIT_GRAFT_FILE', 'GIT_SHALLOW_FILE', 'GIT_CEILING_DIRECTORIES'];
@@ -274,31 +278,32 @@ export function providesFaults(packs, catalogueReader) {
 }
 
 /**
- * A family's tier file as packs by what its blocks hold, each [name, bytes], at most `cap` bytes a pack: `<name>-base`
- * (every block that is not a part, and each part a stand-in line of the file names, in the file's order), then for each
- * slot, by code unit, `<name>-<slot>` (its parts in the file's order) or, where those are over the cap,
- * `<name>-<slot>-<kind>` for each kind by code unit, every variant of the kind together. A group still over the cap is
- * numbered (splitAtBlocks). Each block of the file is in exactly one pack.
+ * A family's tier file as packs by what its blocks hold, each [name, bytes, what it is in words]: `<name>-base` (every
+ * block that is not a part, and each part a stand-in line of the file names, in the file's order), then for each slot,
+ * by code unit, `<name>-<slot>` (its parts in the file's order) or, where those are over `target` bytes together,
+ * `<name>-<slot>-<kind>` for each kind by code unit, every variant of the kind together. The target only chooses between
+ * a pack a slot and a pack a kind: a kind is always one pack, whole, whatever its size, so that one pack alone provides
+ * it. Each block of the file is in exactly one pack.
  */
-function packByHeld(name, file, cap) {
+function packByHeld(name, file, target) {
   const blocks = blocksOf(file.bytes);
   const targets = new Set(blocks.filter((block) => block.head.word === 'fallback').map((block) => block.head.target));
   const isBase = (block) => block.head.word !== 'part' || targets.has(block.head.id);
-  const groups = [[`${name}-base`, blocks.filter(isBase)]];
+  const groups = [[`${name}-base`, blocks.filter(isBase), 'the scaffolds and stand-in']];
   const parts = blocks.filter((block) => !isBase(block));
   for (const slot of sorted(parts.map((block) => block.head.slot))) {
     const ofSlot = parts.filter((block) => block.head.slot === slot);
-    if (ofSlot.reduce((sum, block) => sum + block.bytes.byteLength, 0) <= cap) groups.push([`${name}-${slot}`, ofSlot]);
-    else for (const kind of sorted(ofSlot.map((block) => block.head.kind))) groups.push([`${name}-${slot}-${kind}`, ofSlot.filter((block) => block.head.kind === kind)]);
+    if (ofSlot.reduce((sum, block) => sum + block.bytes.byteLength, 0) <= target) {
+      groups.push([`${name}-${slot}`, ofSlot, `the parts of the slot ${slot}`]);
+      continue;
+    }
+    for (const kind of sorted(ofSlot.map((block) => block.head.kind))) {
+      const ofKind = ofSlot.filter((block) => block.head.kind === kind);
+      const { family, tier, id } = ofKind[0].head;
+      groups.push([`${name}-${slot}-${kind}`, ofKind, ofKind.length === 1 ? `the part ${id}` : `the ${ofKind.length} parts ${family}/${slot}/${kind}/${tier}`]);
+    }
   }
-  const packs = [];
-  for (const [group, held] of groups) {
-    if (held.length === 0) continue;
-    const bytes = joinBlocks(held);
-    if (bytes.byteLength <= cap) packs.push([group, bytes]);
-    else splitAtBlocks(bytes, cap, () => file.path).forEach((piece, i) => packs.push([`${group}-${i + 1}`, piece]));
-  }
-  return packs;
+  return groups.filter(([, held]) => held.length > 0).map(([group, held, what]) => [group, joinBlocks(held), `${what} of ${file.path} ${held.length === 1 ? 'holds' : 'hold'}`, held.length]);
 }
 
 /** A plain file name, as the game's manifest takes one (FILE of manifest.ts). */
@@ -308,7 +313,8 @@ const PLAIN_NAME = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
  * The packs of a set of artwork files (`path` relative to the artwork root), in the manifest's order (the rule at the
  * head of this file). Pure. Each parts pack carries what it provides (providesOfText). `kits` names the regions whose
  * scenery kit is packed (every region without it); `limit` is the most bytes of one pack (PACK_MAX_BYTES without it);
- * `splitOver` and `pieceMax` are SPLIT_OVER_BYTES and PIECE_MAX_BYTES without them, and neither is ever over `limit`.
+ * `splitOver` and `pieceMax` (a target: see packByHeld) are SPLIT_OVER_BYTES and PIECE_MAX_BYTES without them, and
+ * neither is ever over `limit`.
  * A file whose name begins with a dot is no art and is passed over. Throws, naming the file, on a file under parts/
  * that fits no row of the rule, on a packed file that is not UTF-8 (the game refuses such a pack), on a pack over its
  * size that cannot be split, on a region of `kits` that has no kit, on a pack whose name is no plain file name, and
@@ -374,7 +380,11 @@ export function planPacks(files, { kits, limit = PACK_MAX_BYTES, splitOver = SPL
     const { bytes } = source;
     try {
       if (tierFile && bytes.byteLength > Math.min(splitOver, limit)) {
-        for (const [piece, held] of packByHeld(name, source, Math.min(pieceMax, limit))) push(piece, kind, held, source.path);
+        for (const [piece, held, what, count] of packByHeld(name, source, Math.min(pieceMax, limit))) {
+          // A kind is one pack and the base is one pack: past the most a pack may hold there is nothing to do but say which.
+          if (held.byteLength > limit) throw new Error(`pack ${piece}: ${what} more than ${limit} bytes${count === 1 ? '' : ' together'}, the most a pack may hold${what.startsWith('the scaffolds') || count === 1 ? '' : ', and a kind is one pack'}`);
+          push(piece, kind, held, source.path);
+        }
       } else if (bytes.byteLength <= limit) {
         push(name, kind, bytes, source.path);
       } else if (kind !== 'parts') {

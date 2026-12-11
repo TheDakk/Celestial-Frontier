@@ -195,15 +195,39 @@ describe('planPacks', () => {
     expect(packs.reduce((sum, p) => sum + p.bytes.byteLength, 0)).toBe(size(TIER));
   });
 
-  it('a kind over a pack\'s size is numbered at its blocks, and a block over it is refused by the name of its file', () => {
+  it('a pack\'s size is a target, not a law: a kind over it, or one part over it, is still one pack, whole, and the one pack that provides it', () => {
     const tier = [SCAFFOLD('zed/a/large'), rowsPart('zed/torso/a/large/v0', 2), rowsPart('zed/head/h0/large/v0', 20), rowsPart('zed/head/h0/large/v1', 20), rowsPart('zed/head/h1/large/v0', 2)].join('');
-    const cap = size(rowsPart('zed/head/h0/large/v0', 20)) + 5;
-    const packs = planPacks(files({ 'parts/zed/large.txt': tier }), { splitOver: 1, pieceMax: cap });
-    expect(packs.map((p) => p.name)).toEqual(['parts-zed-large-base', 'parts-zed-large-head-h0-1', 'parts-zed-large-head-h0-2', 'parts-zed-large-head-h1', 'parts-zed-large-torso']);
-    for (const pack of packs) expect(pack.bytes.byteLength, pack.name).toBeLessThanOrEqual(cap);
-    // Both pieces say they hold the kind: a creature that needs it needs both.
-    expect(packs.slice(1, 3).map((p) => p.provides)).toEqual([1, 2].map(() => ({ families: [{ family: 'zed', tier: 'large', slots: { head: ['h0'] } }] })));
-    expect(() => planPacks(files({ 'parts/zed/large.txt': tier }), { splitOver: 1, pieceMax: cap - 10 })).toThrow(/parts-zed-large.*parts\/zed\/large\.txt holds more than \d+ bytes with no start of a block/);
+    const one = size(rowsPart('zed/head/h0/large/v0', 20));
+    // A target one part fits and its kind's two variants do not; and a target the part alone is over.
+    for (const pieceMax of [one + 5, one - 10]) {
+      const packs = planPacks(files({ 'parts/zed/large.txt': tier }), { splitOver: 1, pieceMax });
+      expect(packs.map((p) => p.name), String(pieceMax)).toEqual(['parts-zed-large-base', 'parts-zed-large-head-h0', 'parts-zed-large-head-h1', 'parts-zed-large-torso']);
+      const h0 = named(packs, 'parts-zed-large-head-h0');
+      expect(text(h0.bytes)).toBe(rowsPart('zed/head/h0/large/v0', 20) + rowsPart('zed/head/h0/large/v1', 20));
+      expect(h0.bytes.byteLength).toBeGreaterThan(pieceMax);
+      expect(packs.filter((p) => (p.provides?.families ?? []).some((f) => (f.slots?.['head'] ?? []).includes('h0'))).map((p) => p.name)).toEqual(['parts-zed-large-head-h0']);
+      expect(providesFaults(packs.map((p) => ({ name: p.name, text: text(p.bytes), provides: p.provides })), catalogueReader)).toEqual([]);
+    }
+    // A kind drawn in one variant, a little under the target, gains a second: the same packs, the kind's the larger.
+    const before = planPacks(files({ 'parts/zed/large.txt': tier.replace(rowsPart('zed/head/h0/large/v1', 20), '') }), { splitOver: 1, pieceMax: one + 5 });
+    const after = planPacks(files({ 'parts/zed/large.txt': tier }), { splitOver: 1, pieceMax: one + 5 });
+    expect(after.map((p) => p.name)).toEqual(before.map((p) => p.name));
+    expect(named(after, 'parts-zed-large-head-h0').bytes.byteLength).toBe(2 * named(before, 'parts-zed-large-head-h0').bytes.byteLength);
+  });
+
+  it('only past the most a pack may hold is a tier file refused, by the name of the kind or of the part that is too large', () => {
+    const tier = [SCAFFOLD('zed/a/large'), rowsPart('zed/torso/a/large/v0', 2), rowsPart('zed/head/h0/large/v0', 20), rowsPart('zed/head/h0/large/v1', 20), rowsPart('zed/head/h1/large/v0', 2)].join('');
+    const one = size(rowsPart('zed/head/h0/large/v0', 20));
+    const plan = (set: string, limit: number): string[] => planPacks(files({ 'parts/zed/large.txt': set }), { splitOver: 1, pieceMax: one - 10, limit }).map((p) => p.name);
+    expect(plan(tier, 2 * one)).toEqual(['parts-zed-large-base', 'parts-zed-large-head-h0', 'parts-zed-large-head-h1', 'parts-zed-large-torso']);
+    expect(() => plan(tier, 2 * one - 1)).toThrow(`pack parts-zed-large-head-h0: the 2 parts zed/head/h0/large of parts/zed/large.txt hold more than ${2 * one - 1} bytes together, the most a pack may hold, and a kind is one pack`);
+    const single = tier.replace(rowsPart('zed/head/h0/large/v1', 20), '');
+    expect(plan(single, one)).toEqual(['parts-zed-large-base', 'parts-zed-large-head-h0', 'parts-zed-large-head-h1', 'parts-zed-large-torso']);
+    expect(() => plan(single, one - 1)).toThrow(`pack parts-zed-large-head-h0: the part zed/head/h0/large/v0 of parts/zed/large.txt holds more than ${one - 1} bytes, the most a pack may hold`);
+    // The base is one pack too: what every creature of the family and tier needs.
+    const scaffolds = Array.from({ length: 6 }, (_, i) => SCAFFOLD(`zed/s${i}/large`)).join('');
+    expect(() => planPacks(files({ 'parts/zed/large.txt': scaffolds + rowsPart('zed/torso/a/large/v0', 2) }), { splitOver: 1, limit: size(scaffolds) - 1 }))
+      .toThrow(`pack parts-zed-large-base: the scaffolds and stand-in of parts/zed/large.txt hold more than ${size(scaffolds) - 1} bytes together, the most a pack may hold`);
   });
 
   it('a note before the first block of a tier file goes with its base, and a file that ends without a line end is still whole', () => {
