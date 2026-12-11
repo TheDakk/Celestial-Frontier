@@ -4,7 +4,6 @@ import { testPartsText } from '@cf/art-testparts';
 import { createMemoryBackend } from '@cf/persistence';
 import { currentRegionOf } from '@cf/scene';
 import { descentCamera, mapPicture, type MapFrame } from '../src/space';
-import { buildCatalogue } from '../src/creature';
 import { REGISTRY, bootSave } from '../src/save/index';
 import { SETTINGS_CATALOG } from '../src/screens/strings';
 import { LOCALIZED_ATTRIBUTES, currentSheet, interfaceGaps, pseudoLocalize } from '../src/ui';
@@ -196,7 +195,7 @@ describe('Settings', () => {
         await settled();
       },
       async (page) => { page.env.bus.emit('pack:status', { name: 'interface', state: 'standin', detail: 'absent' }); page.env.bus.emit('pack:status', { name: 'b', state: 'ready', detail: null }); page.env.bus.emit('pack:status', { name: 'c', state: 'refused', detail: 'wrong-hash' }); },
-      async (page) => { page.env.bus.emit('creature:catalogue', { packs: 2, refused: ['pack 2 of 2: line 1: refused'] }); },
+      async (page) => { page.env.bus.emit('creature:catalogue', { packs: 2, refused: ['species-fish: line 1: bad name x'] }); },
     ];
     // What the browser answers about keeping the save changes one row's words and nothing else: every state is
     // reached once, and each of the other three answers is read on the panel as it opens.
@@ -259,37 +258,53 @@ describe('Settings', () => {
     expect(facts()['Save revision']).toBe(String(revision + 1));
   });
 
-  it('Status lists each parts pack the catalogue left out, under the art packs, in the catalogue\'s own words', async () => {
-    const leftOut = (page: Awaited<ReturnType<typeof bootPage>>): string[] => {
-      const rows = [...page.panel().querySelectorAll('[data-set="status"] .row')];
-      const first = rows.findIndex((row) => row.querySelector('.row-label')!.textContent === 'Art left out');
-      if (first < 0) return [];
-      // Under the art packs and above the interface art: the rows from the label to the next label.
-      expect([rows[first - 1]!.querySelector('.row-label')!.textContent, first < rows.findIndex((row) => row.querySelector('.row-label')!.textContent === 'Interface art')]).toEqual(['Art packs', true]);
-      const next = rows.findIndex((row, i) => i > first && row.querySelector('.row-label')!.textContent !== '');
-      return rows.slice(first, next).map((row) => row.querySelector('.row-value')!.textContent!);
-    };
-    // A page whose second parts text defines the first's parts again: the line is on Status as the panel opens.
-    const texts = [testPartsText(), testPartsText()];
-    const page = await bootPage({ parts: texts });
+  it('Status lists each parts pack the catalogue left out, under the art packs, by its name and in the parser\'s words', async () => {
+    type Booted = Awaited<ReturnType<typeof bootPage>>;
+    /** Every row of Status, top to bottom: its label and its values. */
+    const rows = (page: Booted): Array<[string, string[]]> => [...page.panel().querySelectorAll('[data-set="status"] .row')]
+      .map((row) => [row.querySelector('.row-label')!.textContent!, [...row.querySelectorAll('.row-value')].map((value) => value.textContent!)]);
+    const labels = (page: Booted): string[] => rows(page).map(([label]) => label);
+    const BEFORE = ['Build', 'Save', 'Save revision'];
+    const AFTER = ['Interface art', 'Missing letters', 'Missing icons', 'Missing map art', 'Missing creature art'];
+    // A page whose second parts text gives a part of the first again: the line is on Status as the panel opens,
+    // once, between the art packs and the interface art.
+    const texts = [testPartsText(), 'part quadruped/torso/sturdy/medium/v0\nframe rest anchor=0,0\n22\n'];
+    const page = await bootPage({ parts: texts, partsNames: ['parts-quadruped-medium', 'species-fish'] });
     await settled();
     page.openSettings();
-    const problems = buildCatalogue(texts).problems;
-    expect([problems.length, leftOut(page)]).toEqual([1, problems]);
-    // A page whose texts are all taken shows no such row; it is drawn as the word arrives, every line, and goes with a clean catalogue.
-    const clean = await bootPage({ parts: [testPartsText()] });
+    const line = 'species-fish: line 1: duplicate id quadruped/torso/sturdy/medium/v0';
+    expect(rows(page).slice(3, 5)).toEqual([['Art packs', ['None listed']], ['Art left out', [line]]]);
+    expect(labels(page)).toEqual([...BEFORE, 'Art packs', 'Art left out', ...AFTER]);
+    // What a pack came to, told later, leaves the line where it is.
+    page.env.bus.emit('pack:status', { name: 'species-fish', state: 'ready', detail: null });
+    expect(rows(page).slice(3, 5)).toEqual([['Art packs', ['species-fish', 'ready']], ['Art left out', [line]]]);
+    expect(labels(page)).toEqual([...BEFORE, 'Art packs', 'Art left out', ...AFTER]);
+
+    // A page whose texts are all taken shows no such row.
+    const clean = await bootPage({ parts: [testPartsText()], partsNames: ['parts-quadruped-medium'] });
     await settled();
     clean.openSettings();
-    expect(leftOut(clean)).toEqual([]);
-    clean.env.bus.emit('creature:catalogue', { packs: 3, refused: ['pack 2 of 3: line 4: one', 'pack 3 of 3: line 9: two'] });
-    expect(leftOut(clean)).toEqual(['pack 2 of 3: line 4: one', 'pack 3 of 3: line 9: two']);
-    clean.env.bus.emit('creature:catalogue', { packs: 3, refused: [] });
-    expect(leftOut(clean)).toEqual([]);
+    expect(labels(clean)).toEqual([...BEFORE, 'Art packs', ...AFTER]);
+    // Drawn as the word arrives: every line whole and once, the label on the first alone. A line of any length is
+    // shown to its end, and one with no words after its pack's name, or with none at all, still has its row.
+    const long = `species-quadruped-2: line 4: bad name ${'x'.repeat(240)}`;
+    const said = [long, 'species-fish: ', '', 'parts-growth: line 9: unknown directive \'leaf\''];
+    clean.env.bus.emit('creature:catalogue', { packs: 5, refused: said });
+    const shown = (): Array<[string, string[]]> => rows(clean).slice(4, -AFTER.length);
+    expect(long.length).toBeGreaterThan(200);
+    expect(shown()).toEqual([['Art left out', [long]], ['', ['species-fish: ']], ['', ['']], ['', [said[3]]]]);
+    expect(labels(clean)).toEqual([...BEFORE, 'Art packs', 'Art left out', '', '', '', ...AFTER]);
+    clean.env.bus.emit('pack:status', { name: 'parts-growth', state: 'refused', detail: 'wrong-hash' });
+    clean.env.bus.emit('creature:gap', { key: 'k', gap: 'species:civet' });
+    expect(shown()).toEqual([['Art left out', [long]], ['', ['species-fish: ']], ['', ['']], ['', [said[3]]]]);
+    // A clean catalogue takes the rows away.
+    clean.env.bus.emit('creature:catalogue', { packs: 5, refused: [] });
+    expect(labels(clean)).toEqual([...BEFORE, 'Art packs', ...AFTER]);
     // The lines are data: the page's language leaves them as they are, and gives the label its own words.
-    const other = await bootPage({ search: '?locale=qps-ploc', parts: texts });
+    const other = await bootPage({ search: '?locale=qps-ploc', parts: texts, partsNames: ['parts-quadruped-medium', 'species-fish'] });
     await settled();
     other.openSettings();
-    expect([...other.panel().querySelectorAll('[data-set="status"] .row')].map((row) => row.textContent).filter((text) => text!.includes('pack 2 of 2'))).toEqual([`${pseudoLocalize('Art left out')}${problems[0]}`]);
+    expect([...other.panel().querySelectorAll('[data-set="status"] .row')].map((row) => row.textContent).filter((text) => text!.includes('species-fish'))).toEqual([`${pseudoLocalize('Art left out')}${line}`]);
   });
 
   it('the page offers Status with ten kinds of missing creature art to the layout check', async () => {
@@ -299,6 +314,9 @@ describe('Settings', () => {
     page.openSettings();
     const kinds = [...page.panel().querySelectorAll<HTMLElement>('[data-gap-kind]')].map((row) => [row.dataset.gapKind, row.textContent]);
     expect([kinds.length, new Set(kinds.map(([kind]) => kind)).size, kinds.every(([, count]) => count === '1')]).toEqual([10, 10, true]);
+    // And one parts pack left out, in the parser's own words at the length they reach: the layout check lays the row out.
+    const leftOut = [...page.panel().querySelectorAll('[data-set="status"] .row')].filter((row) => row.querySelector('.row-label')!.textContent === 'Art left out').map((row) => row.querySelector('.row-value')!.textContent);
+    expect(leftOut).toEqual(['species-quadruped-2: part quadruped/headFeature/hornlet-sturdy/medium/v0 frame walk-3 line 182440: layer accent has 3 rows, frame has 14']);
   });
 
   it('Status lists the gaps in creature pictures by kind, each with the number of different gaps of that kind', async () => {
