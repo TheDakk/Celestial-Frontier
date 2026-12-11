@@ -6,9 +6,9 @@
    the habitat row of its genes, and the legs its body asks for). Aquatic gives the water, airborne the air, neither
    the ground. A creature drawn for the water that does not stand on a surface (a fish, a flippered swimmer, a
    tentacled, serpentine or gelatinous body) is never of the ground; one drawn for the water that DOES (`standsOnSurface`:
-   on legs, or a family whose own shape stands on legs or a foot) is of the ground and the water: the shore, and with no shore place free the water, never the dry ground. A flyer
-   is of the air and, at rest, of the ground (near birds stand: art trial 0756). One both
-   aquatic and airborne keeps the water and gains the air.
+   on legs, or a family whose own shape stands on legs or a foot) is of the ground and the water: the shore, and with
+   no shore place free the water, never the dry ground. A flyer is of the air and, at rest, of the ground (near birds
+   stand: art trial 0756). One both aquatic and airborne keeps the water and gains the air.
 
    A NAMED SPECIES KEEPS ITS OWN: where a name has a profile (the Earth animals do) the profile's media are that
    species' data, as its drawing is, and are read before the genes.

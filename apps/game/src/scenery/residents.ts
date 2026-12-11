@@ -26,8 +26,8 @@
    placement by setting the deep and the reef stand the animals of the water in the roster's order, three at most as
    before (`deepSetting`: a named species only when the water is its first medium): one whose media hold the ground
    too (it stands on a surface: `setting.ts`) on the kit's ground places, the sea floor; a swimmer on its water
-   places; and the sea plants rooted on the bed on its flora places. A deck stands
-   the animals whose media hold the air. Under the legacy rule all three are as the legacy game has them.
+   places; and the sea plants rooted on the bed on its flora places. A deck stands the animals whose media hold the
+   air. Under the legacy rule all three are as the legacy game has them.
 
    ROOM is an IMPROVEMENT on the legacy game (`room.ts`), of placement by setting and of animals only: given each
    species' drawn box and the scene's size, an animal takes a free place of its kind where its box is wholly in the
