@@ -138,6 +138,23 @@ describe('the nameplate', () => {
     expect(bar.style.maxWidth).toBe('195px');
   });
 
+  it('the bar is drawn again when a pack\'s sheet comes into use, once, and never for the outcome of any other pack', async () => {
+    const page = await withExpedition();
+    const mark = (): Element => page.plate().firstElementChild!;
+    const first = mark();
+    // Several hundred packs told, none of them a sheet: the plate's mark is the node it was.
+    for (let i = 0; i < 954; i++) page.env.bus.emit('pack:status', { name: `species-quadruped-${i}`, state: i % 7 === 0 ? 'standin' : 'ready', detail: null });
+    expect(mark()).toBe(first);
+    // The sheet in use changes: drawn again, at the change itself, and not again when that pack's outcome is told.
+    try {
+      useSheet({ ...currentSheet() });
+      const second = mark();
+      expect(second).not.toBe(first);
+      page.env.bus.emit('pack:status', { name: 'interface', state: 'ready', detail: null });
+      expect(mark()).toBe(second);
+    } finally { useSheet(null); }
+  });
+
   it('the plate is placed again whenever the bar changes: the view\'s size, the card or the pair, a board laid out, an art pack arriving', async () => {
     // A resize observer the test can fire: jsdom has none of its own.
     const observers: Array<{ fire(): void; targets: Element[] }> = [];
@@ -168,7 +185,11 @@ describe('the nameplate', () => {
       expect(await after(500, () => { document.dispatchEvent(new Event(PANEL_LAYOUT_EVENT)); })).toBe('476px');
       expect(await after(400, () => { stage.dataset['card'] = 'open'; })).toBe('376px');
       expect(await after(300, () => { stage.dataset['pair'] = 'atlas'; })).toBe('276px');
-      expect(await after(250, () => { page.env.bus.emit('pack:status', { name: 'interface', state: 'ready', detail: null }); })).toBe('226px');
+      // An art pack's sheet coming into use; the outcome of a pack that brings no sheet moves nothing.
+      expect(await after(250, () => { page.env.bus.emit('pack:status', { name: 'species-quadruped-civet', state: 'ready', detail: null }); })).toBe('276px');
+      try {
+        expect(await after(250, () => { useSheet({ ...currentSheet() }); })).toBe('226px');
+      } finally { useSheet(null); }
       const sized = observers.filter((observer) => observer.targets.includes(stage));
       expect(sized.length).toBeGreaterThan(0);
       expect(await after(350, () => { for (const observer of sized) observer.fire(); })).toBe('326px');
