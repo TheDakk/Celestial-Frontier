@@ -26,7 +26,7 @@ function key(name: string): void {
   (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keyup', { key: name, bubbles: true }));
 }
 /** Whether the stylesheet shows an element of the sheet (jsdom reads no stylesheet: these are shell.css's and
- *  compendium-kit.css's rules of which pane stands where). */
+ *  compendium-kit.css's rules of which pane stands where; compendium-pane-rules.test.ts holds this mirror to them). */
 function inSight(one: Element): boolean {
   const frame = one.closest<HTMLElement>('.codex');
   const narrow = sheet().dataset['panelW'] === 'narrow';
