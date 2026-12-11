@@ -125,7 +125,8 @@ export function galleryArrangement(root: HTMLElement, sheet: Element | null, loc
       pressed.click();
       const now = [...grid.querySelectorAll<HTMLElement>('.codex-tile')].find((tile) => tile.dataset['gt'] === id);
       const moved = now === undefined ? Number.NaN : now.getBoundingClientRect().top - top;
-      if (!(Math.abs(moved) <= 0.6)) return `a tile pressed did not stay under the finger: it moved ${Math.round(moved)} px`;
+      // To a quarter of a device pixel: at a pixel ratio that is not whole, a line of text a part of a device pixel high would move it by half of one.
+      if (!(Math.abs(moved) * view.devicePixelRatio <= 0.25)) return `a tile pressed did not stay under the finger: it moved ${Math.round(moved * 100) / 100} px`;
     }
   }
   const back = sheet?.querySelector<HTMLElement>('.sheet-head [data-codex="gallery"]') ?? null;

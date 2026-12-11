@@ -48,8 +48,8 @@ button.kit, button.kit[aria-pressed] { color: inherit; }
   display: inline-block; font: calc(var(--line, 12) * var(--scale) * var(--kit-px)) / calc((var(--line, 12) + var(--line-gap, 2)) * var(--scale) * var(--kit-px)) var(--ui);
   letter-spacing: calc(var(--scale) * var(--kit-px)); text-transform: uppercase; text-align: center; overflow-wrap: anywhere;
 }
-/* A running sentence beside the kit's parts: the device face, on lines a whole number of pixels high. */
-.kit-words { margin: calc(8 * var(--kit-px)) 0; color: var(--cf-color-text); font: var(--cf-type-body)/1.5 var(--ui); line-height: round(up, 1.5em, 1px); }
+/* A running sentence beside the kit's parts: the device face, on lines a whole number of device pixels high. */
+.kit-words { margin: calc(8 * var(--kit-px)) 0; color: var(--cf-color-text); font: var(--cf-type-body)/1.5 var(--ui); line-height: round(up, 1.5em, var(--kit-dpx, 1px)); }
 
 /* Frames. */
 .kit-panel { --pad: var(--kp-panel-frame-pad); --min-w: var(--kp-panel-frame-w); --min-h: var(--kp-panel-frame-h); display: block; }

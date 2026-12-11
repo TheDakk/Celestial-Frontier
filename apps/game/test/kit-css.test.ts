@@ -39,7 +39,7 @@ describe('the kit stylesheet and the pieces', () => {
       '--min-w: 0px',
       '--min-h: 0px',
       '--finger: round(up, var(--target-min, 44px), var(--kit-dpx, 1px))',
-      'line-height: round(up, 1.5em, 1px)',
+      'line-height: round(up, 1.5em, var(--kit-dpx, 1px))',
       'outline: 2px solid var(--cf-color-accent-teal)',
       'outline-offset: 2px',
       'width: max(12px, var(--kp-scroll-mark-nw))',
