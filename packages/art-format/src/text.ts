@@ -110,14 +110,31 @@ const isIris = (v: number): boolean => v >= PIXEL_IRIS && v < OWN_RAMP_FIRST;
  */
 const layerValueOk = (name: string, v: number): boolean => (GUIDE_LAYERS.includes(name) ? v <= 15 : v <= 12 || isOwnRamp(v));
 
-export function parseCatalogueText(text: string): Catalogue {
+/** The colour indices each catalogue read here defines: its `colours` cannot say, a gap below the highest index being a 0 like black. */
+const coloursDefined = new WeakMap<Catalogue, ReadonlySet<number>>();
+const INSIDE = ': the text begins inside a block, and a text read after a catalogue already taken must begin with palette, part, scaffold, fallback or species';
+
+/**
+ * Reads a text of the format. With `base`, a catalogue already taken (one this function returned), the text is read as
+ * the next after the texts of that catalogue: what it defines must not be held by `base` or by the text itself, what it
+ * needs (a stand-in's part, a colour) may be held by either, and the catalogue returned holds both. `base` is only
+ * read: a refused text leaves it as it was. The words and line numbers are those of the text alone, and it must begin
+ * its own blocks: unlike the same text joined after the others, it cannot go on with their last part, scaffold or palette.
+ */
+export function parseCatalogueText(text: string, base?: Catalogue): Catalogue {
+  // Without a record of its own, every colour of `base` counts as defined: a catalogue not read here has no gaps to tell.
+  const baseColours: ReadonlySet<number> | undefined = base && (coloursDefined.get(base) ?? new Set(base.palette.colours.keys()));
+  const colourDefined = (index: number): boolean => definedColours.has(index) || baseColours?.has(index) === true;
+  /** After a line that only a block of the text before could hold: said by name while the text has begun no block of its own. */
+  const inside = (): string => (base !== undefined && !begun ? INSIDE : '');
+  let begun = false;
   const parts = new Map<string, Part>();
   const scaffolds = new Map<string, Scaffold>();
   const fallbacks = new Map<string, string>();
   const species = new Map<string, Species>();
   const colours: number[] = [];
   const ramps = record<readonly [number, number, number, number]>();
-  const palette = { outline: 0, eye: 0, eyeHighlight: 0, glow: 0 };
+  const palette: { outline?: number; eye?: number; eyeHighlight?: number; glow?: number } = {};
   const definedColours = new Set<number>();
   const usedColours: number[] = [];
   const speciesColours: { key: string; line: number; index: number }[] = [];
@@ -166,7 +183,7 @@ export function parseCatalogueText(text: string): Catalogue {
     if (scaffold) scaffolds.set(scaffold.id, { ...scaffold });
     scaffold = undefined;
   };
-  const closeAll = (): void => { closePart(); closeScaffold(); inPalette = false; };
+  const closeAll = (): void => { closePart(); closeScaffold(); inPalette = false; begun = true; };
 
   const lines = text.split('\n');
   for (let i = 0; i < lines.length; i++) {
@@ -180,7 +197,7 @@ export function parseCatalogueText(text: string): Catalogue {
 
     if (!DIRECTIVES.has(word)) {
       if (!frame || !part) {
-        if ([...trimmed].every((c) => PIXEL_CHARS.includes(c))) throw new Error(`line ${n}: pixel row outside a frame`);
+        if ([...trimmed].every((c) => PIXEL_CHARS.includes(c))) throw new Error(`line ${n}: pixel row outside a frame${inside()}`);
         throw new Error(`line ${n}: unknown directive '${word}'`);
       }
       const where = `part ${part.id} frame ${frame.name} line ${n}`;
@@ -212,7 +229,7 @@ export function parseCatalogueText(text: string): Catalogue {
     }
 
     if (word === 'layer') {
-      if (!frame || !part || frame.h === 0) throw new Error(`line ${n}: layer outside a frame`);
+      if (!frame || !part || frame.h === 0) throw new Error(`line ${n}: layer outside a frame${inside()}`);
       const name = args[0];
       const where = `part ${part.id} frame ${frame.name} line ${n}`;
       if (args.length !== 1) throw new Error(`line ${n}: bad layer`);
@@ -234,21 +251,21 @@ export function parseCatalogueText(text: string): Catalogue {
         sawPalette = true;
         break;
       case 'colour': case 'ramp': case 'outline': case 'eye': case 'eyeHighlight': case 'glow':
-        if (!inPalette) throw new Error(`line ${n}: ${word} outside a palette`);
+        if (!inPalette) throw new Error(`line ${n}: ${word} outside a palette${inside()}`);
         if (word === 'colour') {
           need(2);
           const index = int(args[0], n);
           if (index >= MAX_PALETTE_COLOURS) throw new Error(`palette: more than ${MAX_PALETTE_COLOURS} colours`);
           if (index < 0) throw new Error(`line ${n}: bad colour index ${index}`);
           if (!/^[0-9a-fA-F]{6}$/.test(args[1] as string)) throw new Error(`line ${n}: bad colour`);
-          if (definedColours.has(index)) throw new Error(`line ${n}: duplicate colour ${index}`);
+          if (colourDefined(index)) throw new Error(`line ${n}: duplicate colour ${index}`);
           definedColours.add(index);
           while (colours.length <= index) colours.push(0);
           colours[index] = parseInt(args[1] as string, 16);
         } else if (word === 'ramp') {
           need(5);
           const name = checkName(args[0] as string, n);
-          if (name in ramps) throw new Error(`line ${n}: duplicate ramp ${name}`);
+          if (name in ramps || (base !== undefined && Object.hasOwn(base.palette.ramps, name))) throw new Error(`line ${n}: duplicate ramp ${name}`);
           const ramp: [number, number, number, number] = [colourIndex(args[1], n), colourIndex(args[2], n), colourIndex(args[3], n), colourIndex(args[4], n)];
           usedColours.push(...ramp);
           ramps[name] = ramp;
@@ -265,12 +282,12 @@ export function parseCatalogueText(text: string): Catalogue {
         const id = args[0] as string;
         const head = parsePartId(id);
         if (!head) throw new Error(`part ${id}: bad id`);
-        if (parts.has(id)) throw new Error(`line ${n}: duplicate id ${id}`);
+        if (parts.has(id) || base?.parts.has(id)) throw new Error(`line ${n}: duplicate id ${id}`);
         part = { id, head, frames: record<PartFrame>() };
         break;
       }
       case 'frame': {
-        if (!part) throw new Error(`line ${n}: frame outside a part`);
+        if (!part) throw new Error(`line ${n}: frame outside a part${inside()}`);
         if (args.length < 1) throw new Error(`line ${n}: bad frame`);
         const name = checkName(args[0] as string, n);
         const opts = options(args.slice(1), n, ['anchor', 'attach']);
@@ -289,12 +306,12 @@ export function parseCatalogueText(text: string): Catalogue {
         if (seg.length !== 3 || seg[0] === '' || seg[1] === '' || !TIERS.includes(seg[2] as string)) throw new Error(`scaffold ${id}: bad id`);
         const origin = options(args.slice(1), n, ['origin']).get('origin');
         if (origin === undefined) throw new Error(`scaffold ${id} line ${n}: missing origin`);
-        if (scaffolds.has(id)) throw new Error(`line ${n}: duplicate id ${id}`);
+        if (scaffolds.has(id) || base?.scaffolds.has(id)) throw new Error(`line ${n}: duplicate id ${id}`);
         scaffold = { id, family: seg[0] as string, tier: seg[2] as SizeTier, origin: pair(origin, n), poses: record<Pose>() };
         break;
       }
       case 'pose': {
-        if (!scaffold) throw new Error(`line ${n}: pose outside a scaffold`);
+        if (!scaffold) throw new Error(`line ${n}: pose outside a scaffold${inside()}`);
         closePose();
         if (args.length < 1) throw new Error(`line ${n}: bad pose`);
         const poseId = checkName(args[0] as string, n);
@@ -305,7 +322,7 @@ export function parseCatalogueText(text: string): Catalogue {
         break;
       }
       case 'entry': {
-        if (!pose || !scaffold) throw new Error(`line ${n}: entry outside a pose`);
+        if (!pose || !scaffold) throw new Error(`line ${n}: entry outside a pose${inside()}`);
         if (args.length < 5 || args.length > 6) throw new Error(`line ${n}: bad entry`);
         // The one optional field: `legs=<n>` (any slot) or `eyes=<n>` (an eyes entry only).
         let legs: number | undefined;
@@ -342,7 +359,7 @@ export function parseCatalogueText(text: string): Catalogue {
           const target = parsePartId(id);
           if (!target) throw new Error(`line ${n}: bad fallback part id ${id}`);
           const key = `${family}/${target.tier}`;
-          if (fallbacks.has(key)) throw new Error(`line ${n}: duplicate fallback ${family} ${target.tier}`);
+          if (fallbacks.has(key) || base?.fallbacks.has(key)) throw new Error(`line ${n}: duplicate fallback ${family} ${target.tier}`);
           fallbacks.set(key, id);
         }
         break;
@@ -374,7 +391,7 @@ export function parseCatalogueText(text: string): Catalogue {
           entry.eyeHighlight = colourIndex(opts.get('eyeHighlight'), n);
           speciesColours.push({ key, line: n, index: entry.eyeHighlight });
         }
-        if (species.has(key)) throw new Error(`line ${n}: duplicate species ${key}`);
+        if (species.has(key) || base?.species.has(key)) throw new Error(`line ${n}: duplicate species ${key}`);
         species.set(key, entry);
         break;
       }
@@ -383,18 +400,34 @@ export function parseCatalogueText(text: string): Catalogue {
   closeAll();
 
   for (const [key, id] of fallbacks) {
-    const target = parts.get(id);
+    const target = parts.get(id) ?? base?.parts.get(id);
     if (target === undefined || !Object.hasOwn(target.frames, 'rest')) throw new Error(`fallback ${key.replace('/', ' ')}: part ${id} missing or has no rest frame`);
   }
   if (sawPalette) {
-    for (const i of usedColours) if (!definedColours.has(i)) throw new Error(`palette: colour ${i} used but not defined`);
+    for (const i of usedColours) if (!colourDefined(i)) throw new Error(`palette: colour ${i} used but not defined`);
   }
   // A species' own colour is checked with or without a palette in the text: with none, no colour is defined.
   for (const { key, line, index } of speciesColours) {
-    if (!definedColours.has(index)) throw new Error(`species ${key} line ${line}: eyeHighlight colour ${index} is not defined`);
+    if (!colourDefined(index)) throw new Error(`species ${key} line ${line}: eyeHighlight colour ${index} is not defined`);
   }
-  const finished: Palette = { colours, ramps, ...palette };
-  return { parts, scaffolds, palette: finished, fallbacks, species };
+  // Nothing was refused: only now is what the text holds joined to what `base` holds, in a catalogue of its own.
+  const set = base?.palette ?? { outline: 0, eye: 0, eyeHighlight: 0, glow: 0 };
+  const settings = { outline: palette.outline ?? set.outline, eye: palette.eye ?? set.eye, eyeHighlight: palette.eyeHighlight ?? set.eyeHighlight, glow: palette.glow ?? set.glow };
+  if (base === undefined) {
+    const alone: Catalogue = { parts, scaffolds, palette: { colours, ramps, ...settings }, fallbacks, species };
+    coloursDefined.set(alone, definedColours);
+    return alone;
+  }
+  const allColours = [...base.palette.colours];
+  while (allColours.length < colours.length) allColours.push(0);
+  for (const index of definedColours) allColours[index] = colours[index] as number;
+  const finished: Palette = { colours: allColours, ramps: Object.assign(record<readonly [number, number, number, number]>(), base.palette.ramps, ramps), ...settings };
+  const both: Catalogue = {
+    parts: new Map([...base.parts, ...parts]), scaffolds: new Map([...base.scaffolds, ...scaffolds]), palette: finished,
+    fallbacks: new Map([...base.fallbacks, ...fallbacks]), species: new Map([...base.species, ...species]),
+  };
+  coloursDefined.set(both, new Set([...(baseColours as ReadonlySet<number>), ...definedColours]));
+  return both;
 }
 
 function pixelChar(v: number): string {
