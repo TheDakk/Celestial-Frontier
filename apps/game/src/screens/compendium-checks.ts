@@ -199,7 +199,7 @@ export function galleryArrangement(root: HTMLElement, sheet: Element | null, loc
 }
 
 /** The card: its way back is in sight on every sheet, the way to its world is there for a species that has one
- *  (`travels`), and each stat's bar is filled a whole number of kit pixels. */
+ *  (`travels`), every stat's bar begins on one line, and each is filled a whole number of kit pixels. */
 export function cardArrangement(root: HTMLElement, travels = false): string | null {
   const view = root.ownerDocument.defaultView!;
   const card = root.querySelector<HTMLElement>('.codex-card');
@@ -209,6 +209,9 @@ export function cardArrangement(root: HTMLElement, travels = false): string | nu
   if (!holdSeen(back, view)) return 'the card\'s way back shows no hold of the keyboard';
   const travel = card.querySelector<HTMLElement>('[data-codex="travel"]');
   if (travels && (travel === null || !travel.checkVisibility())) return 'the card of a species with a world shows no way back to that world';
+  // Every stat's bar begins on one line down the card, whatever its value's figures.
+  const starts = [...card.querySelectorAll<HTMLElement>('.codex-stat .codex-bar')].map((bar) => bar.getBoundingClientRect().left);
+  if (starts.some((left) => Math.abs(left - starts[0]!) > 0.6)) return `the stats' bars do not begin on one line: they begin at ${starts.map((left) => Math.round(left)).join(', ')} px`;
   const px = parseFloat(view.getComputedStyle(root.ownerDocument.documentElement).getPropertyValue('--kit-px'));
   for (const fill of card.querySelectorAll<HTMLElement>('.codex-stat .codex-bar i')) {
     const blocks = fill.getBoundingClientRect().width / px;

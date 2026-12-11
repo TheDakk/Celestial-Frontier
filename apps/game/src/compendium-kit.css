@@ -140,8 +140,8 @@
 .codex-bar i { display: block; height: 100%; }
 .codex-bar.codex-xp { width: auto; }
 .codex-xp i { background: var(--cf-color-accent-gold); }
-/* Room for three figures (Power's), so every bar begins on one line down the card. */
-.codex-stat-value { flex: none; min-width: calc(34 * var(--kit-px)); justify-content: flex-end; }
+/* Room for three figures (Power's) at the size the figures are lettered, so every bar begins on one line down the card. */
+.codex-stat-value { flex: none; min-width: calc(34 * var(--label-scale, 1) * var(--kit-px)); justify-content: flex-end; }
 .codex-line { margin: 0; color: var(--cf-color-text); font: var(--cf-type-small)/1.5 var(--ui); overflow-wrap: anywhere; }
 .codex-line p { margin: 0 0 calc(3 * var(--kit-px)); }
 .codex-line .icon { vertical-align: middle; margin: 0 calc(3 * var(--kit-px)); }
