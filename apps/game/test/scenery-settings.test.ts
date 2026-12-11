@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { composeScene, parseSceneKit, type ScenePlaces } from '@cf/art-scene';
 import { testSceneKitText } from '@cf/art-testparts';
 import rosters from '../../../fixtures/current/rosters.json' with { type: 'json' };
-import { EX_HABITAT_STATE, EX_LOCO_STATE, HABITAT_STATE, LOCO_STATE } from '@cf/art-recipe';
+import { EX_HABITAT_STATE, EX_LOCO_STATE, HABITAT_STATE, LOCO_STATE, resolveBody, seedShape } from '@cf/art-recipe';
+import { FA_BODY } from '@cf/domain-speciestraits';
 import { PLACEMENT_RULE, hasFlightPicture, mediaOf, planResidents, residentClass, residentMedia, residentSetting, type Genome } from '../src/scenery';
-import { CHANGED_LINES, EX_HOMES, EX_MOVES, HOMES, MOVES, ROWS, genomeOf, rowKey } from './scenery-setting-support';
+import { BODIES, CHANGED_LINES, EX_HOMES, EX_MOVES, HOMES, MOVES, ROWS, changeLine, genomeOf, rowKey } from './scenery-setting-support';
 
 // Placement by setting over whole worlds: the rules read a species' media alone, whatever its origin, and a kit that
 // lacks a kind of place says so.
@@ -22,15 +23,26 @@ const bird = (from: Genome, name: string, seed: number): Genome => ({ ...from, s
 const SALTS = Array.from({ length: 40 }, (_, i) => i + 1);
 
 describe('the media of a species', () => {
-  it('rule 1: every movement row in every habitat row gives the media the hand table states, in order', () => {
+  it('rule 1: every movement row in every habitat row, on every body, gives the media the hand table states, in order', () => {
     expect(ROWS).toHaveLength(18 * 19 + 9 * 9);
-    for (const row of ROWS) expect([...mediaOf(genomeOf(row))].join('+'), rowKey(row.x, row.move, row.home)).toBe(row.media);
+    expect(BODIES.map((body) => body[0])).toEqual(FA_BODY);
+    for (const row of ROWS) BODIES.forEach(([body, limbs], gene) => expect([...mediaOf(genomeOf(row, gene))].join('+'), `${rowKey(row.x, row.move, row.home)}, ${body}`).toBe(row.media[limbs]));
     // No genome is left without a medium, whatever its genes: missing, out of range, not numbers.
-    for (const genome of [{}, { loco: -1, habitat: 400 }, { loco: 'x', habitat: null, x: 1 }, { loco: 2.5, habitat: NaN }]) expect(mediaOf(genome).size).toBeGreaterThan(0);
-    // The three plain cases and the shore, by name.
-    const of = (x: boolean, move: string, home: string): string => ROWS.find((row) => row.x === x && row.move === move && row.home === home)!.media;
-    expect([of(false, 'grazers', 'open grassland plains'), of(false, 'swimmers', 'desert dunes'), of(false, 'gliders', 'desert dunes'), of(false, 'grazers', 'coastal shallows')])
-      .toEqual(['ground', 'water', 'air+ground', 'ground+water']);
+    for (const genome of [{}, { loco: -1, habitat: 400 }, { loco: 'x', habitat: null, x: 1 }, { loco: 2.5, habitat: NaN, body: 'y' }]) expect(mediaOf(genome).size).toBeGreaterThan(0);
+    // The plain cases by name: a walker of a wet home is in the water when it is drawn as a fish, at the shore when it has legs.
+    const of = (move: string, home: string, limbs: 'limbed' | 'limbless'): string => ROWS.find((row) => !row.x && row.move === move && row.home === home)!.media[limbs];
+    expect([of('grazers', 'open grassland plains', 'limbless'), of('swimmers', 'desert dunes', 'limbless'), of('gliders', 'desert dunes', 'limbless'), of('grazers', 'coastal shallows', 'limbless'), of('grazers', 'coastal shallows', 'limbed')])
+      .toEqual(['ground', 'water', 'air+ground', 'water', 'ground+water']);
+  });
+
+  it('the hand table of bodies is the body each is drawn with: limbed in the water exactly where the recipe asks for legs there', () => {
+    const wet = ROWS.find((row) => !row.x && row.move === 'grazers' && row.home === 'the open ocean')!;
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) for (const limbs of [0, 1, 2, 3, 4, 5]) BODIES.forEach(([body, kind], gene) => {
+      const genome = { ...genomeOf(wet, gene), seed, limbs };
+      const drawn = resolveBody(genome, seedShape(genome));
+      expect(drawn.aquatic).toBe(true);
+      expect(drawn.limbs > 0 ? 'limbed' : 'limbless', `${body} seed ${seed}`).toBe(kind);
+    });
   });
 
   it('the hand table is the row tables: a walking row is neither aquatic nor airborne, a wet home aquatic, a sky home airborne', () => {
@@ -46,7 +58,7 @@ describe('the media of a species', () => {
       expect([...mediaOf({ ...genome, _earthName: 'Sea Urchin' })]).toEqual(['water']);
       expect([...mediaOf({ ...genome, _earthName: 'Kingfisher' })]).toEqual(['air', 'ground']);
       expect([...mediaOf({ ...genome, _earthName: 'Sea Spider' })]).toEqual(['water', 'ground']);
-      expect([...mediaOf({ ...genome, _earthName: 'No Such Animal' })].join('+')).toBe(row.media);
+      expect([...mediaOf({ ...genome, _earthName: 'No Such Animal' })].join('+')).toBe(row.media.limbless);
     }
   });
 
@@ -65,12 +77,13 @@ describe('the media of a species', () => {
     }
   });
 
-  it('the pairs of rows whose media differ from the legacy class\'s are exactly the hand list', () => {
-    const lines = ROWS.flatMap((row) => {
-      const was = residentMedia(genomeOf(row), 'legacy').join('+');
-      const now = [...mediaOf(genomeOf(row))].join('+');
-      return was === now ? [] : [`${rowKey(row.x, row.move, row.home)}: ${was} > ${now}`];
-    }).sort();
+  it('the pairs of rows and bodies whose media differ from the legacy class\'s are exactly the hand list', () => {
+    // Body 0 is drawn as a fish in the water, body 5 with six legs: one of each kind stands for the kind (the test above).
+    const lines = ROWS.flatMap((row) => ([[0, 'limbless'], [5, 'limbed']] as const).flatMap(([body, limbs]) => {
+      const was = residentMedia(genomeOf(row, body), 'legacy').join('+');
+      const now = [...mediaOf(genomeOf(row, body))].join('+');
+      return was === now ? [] : [changeLine(row.x, row.move, row.home, limbs, was, now)];
+    })).sort();
     expect(lines).toEqual(CHANGED_LINES);
     expect(new Set(CHANGED_LINES).size).toBe(CHANGED_LINES.length);
   });

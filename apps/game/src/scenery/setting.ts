@@ -1,18 +1,19 @@
 /* The setting a creature lives in: the media it is of (the ground, the water, the air) and, from those, where in a
    scene it stands.
 
-   ONE RULE FOR A GENERATED CREATURE (an IMPROVEMENT on the legacy game, under placement by setting): its media come
-   from the same two rows that build its body, the movement row and the habitat row of its genes (`stateRowsOf`, the
-   tables of the art recipe). Aquatic gives the water, airborne the air, neither the ground. An aquatic creature whose
-   movement row walks the ground (a row neither aquatic nor airborne) is of the ground and the water: the shore.
-   A flyer is of the air and, at rest, of the ground (near birds stand: art trial 0756). One both aquatic and
-   airborne is of the water first, as its body is a swimmer's.
+   ONE RULE FOR A GENERATED CREATURE (an IMPROVEMENT on the legacy game, under placement by setting): where it stands
+   follows the body it is DRAWN with (`resolveBody`, the art recipe's: aquatic and airborne from the movement row and
+   the habitat row of its genes, and the legs its body asks for). Aquatic gives the water, airborne the air, neither
+   the ground. A creature drawn for the water with no walking limbs (a fish, a flippered swimmer, a body with no
+   legs of its own) is never of the ground; one drawn for the water WITH walking limbs is of the ground and the
+   water: the shore. A flyer is of the air and, at rest, of the ground (near birds stand: art trial 0756). One both
+   aquatic and airborne keeps the water and gains the air.
 
    A NAMED SPECIES KEEPS ITS OWN: where a name has a profile (the Earth animals do) the profile's media are that
    species' data, as its drawing is, and are read before the genes.
 
    The legacy game's name tests (`residentClass`) stay for the legacy game's picks and for the legacy rule. */
-import { stateRowsOf } from '@cf/art-recipe';
+import { resolveBody, seedShape } from '@cf/art-recipe';
 import { habOf, locoOf } from '@cf/domain-speciestraits';
 import { earthFaunaMedia, type FaunaMedium } from '@cf/species-data';
 
@@ -59,13 +60,11 @@ function profileMedia(genome: Genome): readonly FaunaMedium[] | undefined {
   return media !== undefined && media.length > 0 ? media : undefined;
 }
 
-/** The media of a generated creature, from its movement row and its habitat row (the rule at the head of this file). */
+/** The media of a generated creature, from the body it is drawn with (the rule at the head of this file). */
 function mediaByGenes(genome: Genome): readonly FaunaMedium[] {
-  const { loco, habitat } = stateRowsOf(genome);
-  const [aquatic, airborne] = [loco[1] || habitat[1], loco[2] || habitat[2]];
-  const walks = !loco[1] && !loco[2];
-  if (aquatic) return walks ? ['ground', 'water'] : airborne ? ['water', 'air'] : ['water'];
-  return airborne ? ['air', 'ground'] : ['ground'];
+  const { aquatic, airborne, limbs } = resolveBody(genome, seedShape(genome));
+  if (!aquatic) return airborne ? ['air', 'ground'] : ['ground'];
+  return [...(limbs > 0 ? ['ground', 'water'] as const : ['water'] as const), ...(airborne ? ['air'] as const : [])];
 }
 
 /**

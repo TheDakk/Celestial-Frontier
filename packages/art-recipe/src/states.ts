@@ -52,18 +52,11 @@ export const EX_HABITAT_STATE: readonly StateRow[] = rows([
  * name tests decide, which is the rule here.
  */
 export function stateOf(genome: Readonly<Record<string, unknown>>): { aquatic: boolean; airborne: boolean } {
-  const { loco, habitat } = stateRowsOf(genome);
-  return { aquatic: loco[1] || habitat[1], airborne: loco[2] || habitat[2] };
-}
-
-/** The movement row and the habitat row a fauna genome reads (`stateOf`): the extremophile tables with the marker. */
-export function stateRowsOf(genome: Readonly<Record<string, unknown>>): { loco: StateRow; habitat: StateRow } {
   const L = GENE_LENGTHS;
   const x = marked(genome['x']);
-  return {
-    loco: x ? EX_LOCO_STATE[wrap(genome['loco'], L.extremophileLoco)]! : LOCO_STATE[wrap(genome['loco'], L.loco)]!,
-    habitat: x ? EX_HABITAT_STATE[wrap(genome['habitat'], L.extremophileHabitat)]! : HABITAT_STATE[wrap(genome['habitat'], L.habitat)]!,
-  };
+  const loco = x ? EX_LOCO_STATE[wrap(genome['loco'], L.extremophileLoco)]! : LOCO_STATE[wrap(genome['loco'], L.loco)]!;
+  const habitat = x ? EX_HABITAT_STATE[wrap(genome['habitat'], L.extremophileHabitat)]! : HABITAT_STATE[wrap(genome['habitat'], L.habitat)]!;
+  return { aquatic: loco[1] || habitat[1], airborne: loco[2] || habitat[2] };
 }
 
 /**

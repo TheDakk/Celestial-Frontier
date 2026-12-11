@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { resolveBody, seedShape } from '@cf/art-recipe';
 import { _EARTH_NAMES } from '@cf/domain-descriptors';
 import { makeGenome } from '@cf/domain-genome';
 import { locoOf, habOf } from '@cf/domain-speciestraits';
 import { earthFaunaMedia } from '@cf/species-data';
 import { mediaOf, mediaSetting, residentMedia, type Genome } from '../src/scenery';
-import { CHANGED_LINES, rowKey } from './scenery-setting-support';
+import { CHANGED_LINES, changeLine } from './scenery-setting-support';
 
 // The long proof of the setting rule (the plan's rule 1 and rule 2), and the Earth table read as a check on it.
 const SEEDS = 20000;
@@ -21,7 +22,7 @@ describe('the setting rule, over a long run of generated animals', () => {
     for (const extremophile of [false, true]) {
       // The setting each stands in on a scene with a free shore place and on one with none; no flight pictures.
       const count = { before: { shore: none(), bare: none() }, after: { shore: none(), bare: none() } };
-      let moved = 0;
+      let [moved, limbless, limbed] = [0, 0, 0];
       for (let seed = 1; seed <= SEEDS; seed++) {
         const genome = generated(seed, extremophile);
         const [was, now] = [residentMedia(genome, 'legacy'), [...mediaOf(genome)]];
@@ -32,13 +33,21 @@ describe('the setting rule, over a long run of generated animals', () => {
           count.before[shore ? 'shore' : 'bare'][mediaSetting(was, shore, false)] += 1;
           count.after[shore ? 'shore' : 'bare'][mediaSetting(now, shore, false)] += 1;
         }
+        // Where it stands follows the body it is drawn with: a limbless swimmer is never of the ground, a fish least
+        // of all; and nothing drawn for the land is of the water.
+        const drawn = resolveBody(genome, seedShape(genome));
+        if (drawn.aquatic && drawn.limbs === 0) { expect(now, `seed ${seed}`).not.toContain('ground'); limbless += 1; }
+        if (drawn.family === 'fish') expect(now[0], `seed ${seed}`).toBe('water');
+        if (drawn.aquatic && drawn.limbs > 0) { expect(now.slice(0, 2), `seed ${seed}`).toEqual(['ground', 'water']); limbed += 1; }
+        if (!drawn.aquatic) expect(now, `seed ${seed}`).not.toContain('water');
+        if (!drawn.aquatic && !drawn.airborne) expect(now).toEqual(['ground']);
         if (was.join('+') === now.join('+')) continue;
         moved += 1;
-        changed.add(`${rowKey(extremophile, locoOf(genome as Record<string, unknown>), habOf(genome as Record<string, unknown>))}: ${was.join('+')} > ${now.join('+')}`);
+        changed.add(changeLine(extremophile, locoOf(genome as Record<string, unknown>), habOf(genome as Record<string, unknown>), drawn.limbs > 0 ? 'limbed' : 'limbless', was.join('+'), now.join('+')));
       }
       const label = extremophile ? 'extremophile' : 'plain';
       console.log([
-        `setting proof, ${SEEDS} ${label} seeds: ${moved} animals' media changed`,
+        `setting proof, ${SEEDS} ${label} seeds: ${moved} animals' media changed; drawn for the water without walking limbs ${limbless}, with them ${limbed}`,
         `  with a shore place  before: ${told(count.before.shore)}`,
         `                      after:  ${told(count.after.shore)}`,
         `  with no shore place before: ${told(count.before.bare)}`,
@@ -48,9 +57,13 @@ describe('the setting rule, over a long run of generated animals', () => {
       // No generated animal is of the air alone: none takes an air place until it has a flight picture.
       expect(count.after.shore.air + count.after.bare.air).toBe(0);
       expect(moved).toBeGreaterThan(SEEDS / 10);
+      expect(limbless).toBeGreaterThan(SEEDS / 10);
+      expect(limbed).toBeGreaterThan(SEEDS / 100);
     }
-    // Every changed pair of rows is met in the run, and nothing else changed.
-    expect([...changed].sort()).toEqual(CHANGED_LINES);
+    // Nothing changed but what the hand list says, and every changed pair of rows is met in the run on a limbless
+    // body (a limbed one is one body in sixteen: not every pair meets it in the extremophile run).
+    for (const line of changed) expect(CHANGED_LINES).toContain(line);
+    expect([...changed].filter((line) => line.includes(', limbless: ')).sort()).toEqual(CHANGED_LINES.filter((line) => line.includes(', limbless: ')));
   });
 });
 
