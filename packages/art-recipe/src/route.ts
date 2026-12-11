@@ -35,6 +35,18 @@ export const SHAPES: Readonly<Record<string, readonly string[]>> = Object.freeze
   radial: Object.freeze(['anemone', 'urchin', 'coral', 'cucumber']),
 });
 
+/**
+ * The own-animal families whose one drawn shape stands on a surface without legs being asked for (`Body.limbs` is 0
+ * for both): the crustacean (a crab, a lobster: the walking legs are part of the shape) and the radial (an anemone,
+ * an urchin, a coral, a sea cucumber: it rests on a foot). The tentacled, the serpent and the gelatinous body do not.
+ */
+export const SURFACE_FAMILIES: readonly string[] = Object.freeze(['crustacean', 'radial']);
+
+/** Whether a drawn body stands on a surface: on the legs it asks for, or as its family's own shape does. */
+export function standsOnSurface(body: Pick<Body, 'family' | 'limbs'>): boolean {
+  return body.limbs > 0 || SURFACE_FAMILIES.includes(body.family);
+}
+
 /** The four-legged torso type by body gene; null for a body with its own animal. */
 export const TORSO_BY_BODY: readonly (string | null)[] = Object.freeze(['sturdy', null, 'stilt', null, null, null, 'shelled', 'membranous', 'crystalline', null, 'tusked', 'horned', 'spindly', 'squat', 'fourwinged', null]);
 

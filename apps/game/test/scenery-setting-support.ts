@@ -35,15 +35,16 @@ export const EX_HOMES: ReadonlyArray<readonly [string, Home]> = [
   ['deep cave systems', 'dry'], ['the crushing lower decks', 'dry'],
 ];
 
-/** The game's body table, in its order, and whether the body a creature of it is DRAWN with in the water has walking
- *  limbs. Only the many-segmented body does (the insect, six legs): the tentacled, serpentine, gelatinous and radial
- *  bodies and the armoured one (a crab or a lobster, whose legs are part of its one drawn shape and are not limbs
- *  asked for) have none; the winged bodies swim with flippers; every other body is drawn as a fish. */
+/** The game's body table, in its order, and whether the body a creature of it is DRAWN with in the water stands on a
+ *  surface (`limbed`): on legs it is asked for (the many-segmented body, the insect, six legs), on the legs that are
+ *  part of its one drawn shape (the armoured body: a crab or a lobster), or on a foot (the radial body: an anemone,
+ *  an urchin, a coral, a sea cucumber). The tentacled, serpentine and gelatinous bodies do not; the winged bodies
+ *  swim with flippers; every other body is drawn as a fish. */
 export const BODIES: ReadonlyArray<readonly [string, 'limbed' | 'limbless']> = [
-  ['sturdy-limbed', 'limbless'], ['armored', 'limbless'], ['stilt-legged', 'limbless'], ['tentacled', 'limbless'],
+  ['sturdy-limbed', 'limbless'], ['armored', 'limbed'], ['stilt-legged', 'limbless'], ['tentacled', 'limbless'],
   ['serpentine', 'limbless'], ['many-segmented', 'limbed'], ['shelled', 'limbless'], ['membranous', 'limbless'],
   ['crystalline-plated', 'limbless'], ['gelatinous', 'limbless'], ['tusked', 'limbless'], ['horned', 'limbless'],
-  ['spindly', 'limbless'], ['squat heavy-boned', 'limbless'], ['four-winged', 'limbless'], ['radially symmetric', 'limbless'],
+  ['spindly', 'limbless'], ['squat heavy-boned', 'limbless'], ['four-winged', 'limbless'], ['radially symmetric', 'limbed'],
 ];
 export type Limbs = 'limbed' | 'limbless';
 

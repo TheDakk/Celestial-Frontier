@@ -4,16 +4,16 @@
    ONE RULE FOR A GENERATED CREATURE (an IMPROVEMENT on the legacy game, under placement by setting): where it stands
    follows the body it is DRAWN with (`resolveBody`, the art recipe's: aquatic and airborne from the movement row and
    the habitat row of its genes, and the legs its body asks for). Aquatic gives the water, airborne the air, neither
-   the ground. A creature drawn for the water with no walking limbs (a fish, a flippered swimmer, a body with no
-   legs of its own) is never of the ground; one drawn for the water WITH walking limbs is of the ground and the
-   water: the shore. A flyer is of the air and, at rest, of the ground (near birds stand: art trial 0756). One both
+   the ground. A creature drawn for the water that does not stand on a surface (a fish, a flippered swimmer, a
+   tentacled, serpentine or gelatinous body) is never of the ground; one drawn for the water that DOES (`standsOnSurface`:
+   on legs, or a family whose own shape stands on legs or a foot) is of the ground and the water: the shore. A flyer is of the air and, at rest, of the ground (near birds stand: art trial 0756). One both
    aquatic and airborne keeps the water and gains the air.
 
    A NAMED SPECIES KEEPS ITS OWN: where a name has a profile (the Earth animals do) the profile's media are that
    species' data, as its drawing is, and are read before the genes.
 
    The legacy game's name tests (`residentClass`) stay for the legacy game's picks and for the legacy rule. */
-import { resolveBody, seedShape } from '@cf/art-recipe';
+import { resolveBody, seedShape, standsOnSurface } from '@cf/art-recipe';
 import { habOf, locoOf } from '@cf/domain-speciestraits';
 import { earthFaunaMedia, type FaunaMedium } from '@cf/species-data';
 
@@ -62,9 +62,9 @@ function profileMedia(genome: Genome): readonly FaunaMedium[] | undefined {
 
 /** The media of a generated creature, from the body it is drawn with (the rule at the head of this file). */
 function mediaByGenes(genome: Genome): readonly FaunaMedium[] {
-  const { aquatic, airborne, limbs } = resolveBody(genome, seedShape(genome));
-  if (!aquatic) return airborne ? ['air', 'ground'] : ['ground'];
-  return [...(limbs > 0 ? ['ground', 'water'] as const : ['water'] as const), ...(airborne ? ['air'] as const : [])];
+  const body = resolveBody(genome, seedShape(genome));
+  if (!body.aquatic) return body.airborne ? ['air', 'ground'] : ['ground'];
+  return [...(standsOnSurface(body) ? ['ground', 'water'] as const : ['water'] as const), ...(body.airborne ? ['air'] as const : [])];
 }
 
 /**

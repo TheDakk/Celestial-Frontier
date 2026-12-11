@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { composeScene, parseSceneKit, type ScenePlaces } from '@cf/art-scene';
 import { testSceneKitText } from '@cf/art-testparts';
 import rosters from '../../../fixtures/current/rosters.json' with { type: 'json' };
-import { EX_HABITAT_STATE, EX_LOCO_STATE, HABITAT_STATE, LOCO_STATE, resolveBody, seedShape } from '@cf/art-recipe';
+import { EX_HABITAT_STATE, EX_LOCO_STATE, HABITAT_STATE, LOCO_STATE, resolveBody, seedShape, standsOnSurface } from '@cf/art-recipe';
 import { FA_BODY } from '@cf/domain-speciestraits';
 import { PLACEMENT_RULE, hasFlightPicture, mediaOf, planResidents, residentClass, residentMedia, residentSetting, type Genome } from '../src/scenery';
 import { BODIES, CHANGED_LINES, EX_HOMES, EX_MOVES, HOMES, MOVES, ROWS, changeLine, genomeOf, rowKey } from './scenery-setting-support';
@@ -35,13 +35,16 @@ describe('the media of a species', () => {
       .toEqual(['ground', 'water', 'air+ground', 'water', 'ground+water']);
   });
 
-  it('the hand table of bodies is the body each is drawn with: limbed in the water exactly where the recipe asks for legs there', () => {
+  it('the hand table of bodies is the body each is drawn with: on a surface in the water exactly where the recipe asks for legs or the family stands on its own', () => {
     const wet = ROWS.find((row) => !row.x && row.move === 'grazers' && row.home === 'the open ocean')!;
     for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) for (const limbs of [0, 1, 2, 3, 4, 5]) BODIES.forEach(([body, kind], gene) => {
       const genome = { ...genomeOf(wet, gene), seed, limbs };
       const drawn = resolveBody(genome, seedShape(genome));
       expect(drawn.aquatic).toBe(true);
-      expect(drawn.limbs > 0 ? 'limbed' : 'limbless', `${body} seed ${seed}`).toBe(kind);
+      // On a surface: the legs it is asked for, or a family whose one drawn shape stands on legs or a foot.
+      expect(drawn.limbs > 0 || drawn.family === 'crustacean' || drawn.family === 'radial' ? 'limbed' : 'limbless', `${body} seed ${seed}`).toBe(kind);
+      expect(standsOnSurface(drawn), `${body} seed ${seed}`).toBe(kind === 'limbed');
+      expect(drawn.limbs > 0).toBe(body === 'many-segmented');
     });
   });
 
