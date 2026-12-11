@@ -1,4 +1,4 @@
-/* The Compendium list's filter chips, its order, its heading and its shelves, as the legacy game has them.
+/* The Compendium list's filter choices (drawn as the kit's tabs by the screen), its order, its heading and its shelves, as the legacy game has them.
  *
  * - Kingdom chips (All, Fauna, Flora, Fungi, Microbes) and the rarity floor (All, Rare+, Legendary+, Mythic+), compared on
  *   the display tier, so raw 9 to 14 all read Transcendent. The chips appear after training, once a species is held.
@@ -7,7 +7,7 @@
  *   a fold that is closed until opened (nothing opens itself), and a kingdom or rarity filter lays every shelf open.
  * Filters and shelf state are view state, never saved. No clock. */
 import { REALM_ORDER } from '@cf/domain-genome';
-import { compareNames, icon, type IconName } from '../ui';
+import { compareNames, type IconName } from '../ui';
 import { projectDisplayRarity } from './rarity';
 
 export type CodexKingdomV1 = 'all' | 'Fauna' | 'Flora' | 'Fungi' | 'Microbe';
@@ -19,7 +19,6 @@ export const CODEX_KINGDOM_CHIPS_V1: readonly (readonly [CodexKingdomV1, string,
 export const CODEX_RARITY_CHIPS_V1: readonly (readonly [CodexRarityFloorV1, string])[] = Object.freeze([
   [0, 'All'], [3, 'Rare+'], [5, 'Legendary+'], [6, 'Mythic+'],
 ] as const);
-const CHIP_BAR_LABEL = 'Compendium filters';
 
 export interface CodexListViewV1 {
   readonly kingdom: CodexKingdomV1;
@@ -98,42 +97,6 @@ export function shelveCodexRowsV1<R extends { readonly value: CodexEntryLikeV1 }
     if (isOpen) for (const row of group) out.push(Object.freeze({ type: 'entry', row }));
   }
   return Object.freeze(out);
-}
-
-/** The chip bar: every chip is a real button that says whether it is pressed. */
-export function codexChipBarV1(view: CodexListViewV1): HTMLElement {
-  const chip = (attr: 'ck' | 'cr', value: string, label: string, on: boolean, iconName: IconName | null = null, colour = ''): HTMLButtonElement => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = on ? 'codex-chip on' : 'codex-chip';
-    button.dataset[attr] = value;
-    button.setAttribute('aria-pressed', String(on));
-    if (colour) button.style.color = colour;
-    if (iconName !== null) button.append(icon(iconName, { decorative: true }));
-    button.append(label);
-    return button;
-  };
-  // The last two chips of a row are one piece of it: where the row needs a second line they go to it together, so no
-  // chip stands alone on a line of its own.
-  const row = (...chips: HTMLButtonElement[]): HTMLDivElement => {
-    const div = document.createElement('div');
-    div.className = 'codex-chip-row';
-    const pair = document.createElement('span');
-    pair.className = 'codex-chip-pair';
-    pair.append(...chips.slice(-2));
-    div.append(...chips.slice(0, -2), pair);
-    return div;
-  };
-  const bar = document.createElement('div');
-  bar.className = 'codex-chips';
-  bar.dataset.sel = 'codex-chips';
-  bar.setAttribute('role', 'toolbar');
-  bar.setAttribute('aria-label', CHIP_BAR_LABEL);
-  bar.append(
-    row(...CODEX_KINGDOM_CHIPS_V1.map(([k, label, iconName]) => chip('ck', k, label, view.kingdom === k, iconName))),
-    row(...CODEX_RARITY_CHIPS_V1.map(([r, label]) => chip('cr', String(r), label, view.rarityFloor === r, null, r > 0 ? projectDisplayRarity(r)?.hex ?? '' : ''))),
-  );
-  return bar;
 }
 
 /** Apply one chip press to the view; null when the target is not a chip. */

@@ -18,6 +18,11 @@
    the Lineage fold of a bred creature (15079-15094), the voice (15030), and the frame, glow and aura of its rarity
    (15031-15038, 15095-15101).
 
+   Built from the kit: the specimen stands in the window of its home scene (the gallery's own window, without the
+   plate: the card's name is its heading, in its rarity's colour); the way back to its world and the way to the
+   missions are the kit's buttons; each stat is a row with its value and a bar of whole art pixels in the stat's own
+   colour; the Field notes fold is a row that is pressed.
+
    The way to the Missions screen, last on the card of a beast the expedition holds. The painted port drew its whole
    mission board there, beside Care & bond (its `main.ts`, 4195, 4239-4244). NAMED IMPROVEMENT (NI-1, Dakk,
    2026-12-03): the board is a docked panel of its own, and the card has a button that opens it with this companion
@@ -25,7 +30,7 @@
 import type { SaveStateV2 } from '@cf/persistence';
 import { MISSION_WORDS, type MissionAway } from '../care';
 import { COMPENDIUM_WORDS, CONDITION_HUES, cardOrigin, fieldNotes, fieldNotesDigest, statBars, type CompendiumPage, type CreatureProgression, type StatBar } from '../compendium';
-import { icon } from '../ui';
+import { button, icon, label, listRow, rowValue, skin } from '../ui';
 import { el } from './dom';
 import { badgePieces, rowPieces, rowTail, type Piece } from './missions-words';
 
@@ -39,8 +44,8 @@ export interface DetailFacts {
   /** The wound's word and how much is hurt (0 for a whole one). */
   readonly condition: Readonly<{ label: string; hurt: number }>;
   readonly cardExpand: SaveStateV2['cardExpand'];
-  /** Paints the species at rest on a canvas of its own. */
-  readonly picture: () => HTMLCanvasElement;
+  /** The species in the window of its home scene: the card's portrait. */
+  readonly portrait: () => HTMLElement;
   /** The interface's own words in the page's locale, for a line composed with the world's name. */
   readonly words: (source: string) => string;
   /** The way to the Missions screen, with the creature's mission while it is on one; null on a page that has none. */
@@ -48,12 +53,16 @@ export interface DetailFacts {
 }
 
 const data = (text: string, cls: string | null = null): HTMLElement => el('span', { class: cls, 'data-l10n-skip': true }, text);
-const bar = (stat: StatBar): HTMLElement => {
+const classed = <E extends HTMLElement>(made: E, ...names: string[]): E => { made.classList.add(...names); return made; };
+const keyed = <E extends HTMLElement>(made: E, attrs: Readonly<Record<string, string>>): E => { for (const [name, value] of Object.entries(attrs)) made.setAttribute(name, value); return made; };
+/** A stat's row: its name, its bar and its value. `name` is in the page's language. */
+const bar = (stat: StatBar, name: string): HTMLElement => {
   const fill = el('i', {});
   fill.style.width = `${stat.percent}%`;
   fill.style.backgroundColor = stat.hue;
-  return el('div', { class: 'codex-stat', 'data-stat': stat.name },
-    el('span', { class: 'codex-stat-name' }, stat.name), el('span', { class: 'codex-bar', role: 'presentation' }, fill), data(String(stat.value), 'codex-stat-value'));
+  return el('div', { class: 'kit kit-row codex-stat', 'data-stat': stat.name }, skin('list-row'),
+    classed(label(name), 'kit-row-words', 'codex-stat-name'),
+    el('span', { class: 'kit-row-end' }, el('span', { class: 'codex-bar', role: 'presentation' }, fill), classed(rowValue(String(stat.value)), 'codex-stat-value')));
 };
 
 /** The card of one page. */
@@ -67,12 +76,12 @@ export function specimenCard(facts: DetailFacts): HTMLElement {
   const rarity = page.rarity === null ? [] : [el('span', { class: 'codex-rarity' }, page.rarity.name), ' · '];
   if (page.rarity !== null) (rarity[0] as HTMLElement).style.color = page.rarity.hex;
 
-  const travel = page.where === null || page.hybrid ? [] : [el('button', {
-    type: 'button', class: 'codex-travel', 'data-codex': 'travel', 'data-l10n-skip': true, 'aria-label': `${facts.words(COMPENDIUM_WORDS.travel.tip)} ${page.from}`, title: `${facts.words(COMPENDIUM_WORDS.travel.tip)} ${page.from}`,
-  }, page.from, icon('travel', { decorative: true }))];
+  const tip = `${facts.words(COMPENDIUM_WORDS.travel.tip)} ${page.from}`;
+  const travel = page.where === null || page.hybrid ? [] : [keyed(classed(button(page.from, { icon: 'world' }), 'codex-travel'), { 'data-codex': 'travel', 'data-l10n-skip': '', 'aria-label': tip, title: tip })];
 
-  // Power's own word wears the rarity's colour, as its bar does (LEGACY 15114).
-  const power = bar(stats.power);
+  // Power's own word wears the rarity's colour, as its bar does (LEGACY 15114). The kit's letters have no colour of
+  // a rarity: the word is so coloured only where it is set in the device face; the bar wears it always.
+  const power = bar(stats.power, facts.words(stats.power.name));
   if (page.rarity !== null) power.querySelector<HTMLElement>('.codex-stat-name')!.style.color = page.rarity.hex;
   const wounded = condition.hurt > 0;
   const conditionWord = el('b', { 'data-condition': condition.label }, condition.label);
@@ -93,36 +102,42 @@ export function specimenCard(facts: DetailFacts): HTMLElement {
       el('p', { class: 'sub' }, 'XP ', data(String(progression.xp)), ' — care and challenge feed it: first tastes, unions and new lineages · duels +8 · conquests +20 · guardians +60'));
   })()];
 
+  const foldHead = (): HTMLElement => {
+    const head = keyed(classed(listRow(facts.words(COMPENDIUM_WORDS.notes.key), { press: true, end: data(fieldNotesDigest(page), 'fold-digest') }), 'codex-fold'),
+      { 'data-codex': 'notes', 'aria-expanded': String(open), 'aria-controls': 'codex-notes', title: COMPENDIUM_WORDS.notes.tip });
+    head.querySelector('.kit-row-words')!.classList.add('fold-key');
+    head.querySelector('canvas.kit-skin')!.after(icon(open ? 'fold-open' : 'fold-closed', { decorative: true }));
+    return head;
+  };
   const fold = page.detail === '' && notes.length === 0 ? [] : [
-    el('button', { type: 'button', class: 'fold-head', 'data-codex': 'notes', 'aria-expanded': String(open), 'aria-controls': 'codex-notes', title: COMPENDIUM_WORDS.notes.tip },
-      icon(open ? 'fold-open' : 'fold-closed', { decorative: true }), el('span', { class: 'fold-key' }, COMPENDIUM_WORDS.notes.key), data(fieldNotesDigest(page), 'fold-digest')),
+    foldHead(),
     el('div', { class: 'fold-body', id: 'codex-notes', hidden: !open },
       ...(page.detail === '' ? [] : [el('p', { class: 'codex-notes-text', 'data-l10n-skip': true }, page.detail)]),
       ...notes.map(([key, value]) => el('div', { class: 'survey-row', 'data-note': key }, el('span', {}, key), ' ', data(value)))),
   ];
 
   return el('article', { class: 'codex-card', 'data-sel': 'codex-card', 'data-id': page.id, 'aria-labelledby': 'codex-card-name' },
-    el('p', { class: 'codex-title', 'data-sel': 'codex-title' }, page.hybrid ? COMPENDIUM_WORDS.hybridSpecimen : COMPENDIUM_WORDS.specimen),
-    el('div', { class: 'codex-portrait' }, facts.picture()),
+    el('p', { class: 'codex-title', 'data-sel': 'codex-title', 'data-l10n-skip': true }, label(facts.words(page.hybrid ? COMPENDIUM_WORDS.hybridSpecimen : COMPENDIUM_WORDS.specimen), { tone: 'gold' })),
+    el('div', { class: 'codex-portrait' }, facts.portrait()),
     Object.assign(name, { id: 'codex-card-name' }),
     el('p', { class: 'codex-origin', 'data-sel': 'codex-origin' }, ...rarity, data(cardOrigin(page))),
     ...travel,
-    el('div', { class: 'codex-stats', 'data-sel': 'codex-stats' }, ...stats.stats.map(bar), power),
+    el('div', { class: 'codex-stats', 'data-sel': 'codex-stats' }, ...stats.stats.map((stat) => bar(stat, facts.words(stat.name))), power),
     state,
     ...level,
     ...fold,
     ...(page.genome['x'] ? [el('p', { class: 'codex-line codex-extremophile', 'data-sel': 'codex-extremophile' }, COMPENDIUM_WORDS.extremophile)] : []),
-    ...(facts.missions === null ? [] : [missionsWay(facts.missions.away)]));
+    ...(facts.missions === null ? [] : [missionsWay(facts.missions.away, facts.words)]));
 }
 
 const pieces = (line: readonly Piece[]): Array<Node | string> => line.map((piece) => (piece.kind === 'icon' ? icon(piece.icon, { label: piece.label })
   : piece.kind === 'data' ? data(piece.text) : piece.text));
 /** The row of the creature's own mission, as the Missions board writes it, and the button that opens the board. As
  *  on the board, the row's last name stands with the badge: a row too long for its line breaks before the name. */
-function missionsWay(away: MissionAway | null): HTMLElement {
+function missionsWay(away: MissionAway | null, words: (source: string) => string): HTMLElement {
   const [head, where] = away === null ? [[], []] : rowTail(rowPieces(away));
   return el('div', { class: 'codex-line codex-missions', 'data-sel': 'codex-missions' },
     away === null ? null : el('p', { class: 'mission-line', 'data-sel': 'codex-mission' }, ...pieces(head),
       el('span', { class: 'mission-tail' }, el('span', { class: 'mission-where' }, ...pieces(where)), el('span', { class: 'mission-badge', 'data-badge': away.status }, ...pieces(badgePieces(away))))),
-    el('button', { type: 'button', 'data-codex': 'missions' }, icon('missions', { decorative: true }), el('span', {}, MISSION_WORDS.heading)));
+    keyed(button(words(MISSION_WORDS.heading), { icon: 'missions' }), { 'data-codex': 'missions' }));
 }

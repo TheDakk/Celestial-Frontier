@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { battleStats } from '@cf/domain-combatcore';
 import { COMPENDIUM_CATALOG } from '../src/screens/strings';
 import { pseudoLocalize } from '../src/ui';
-import { EARTH_PLACE, READ_ONLY, farBeast, held, paintedHash, shownStrings, withCompendium } from './screen-compendium-support';
+import { EARTH_PLACE, READ_ONLY, farBeast, held, nativeHash, shownStrings, withCompendium } from './screen-compendium-support';
 import { answerAnotherWitness, pretendLayout, pretendSize, settled } from './shell-support';
 import { paintedBy, recordCanvasPainting } from './support/fake-canvas';
 
@@ -193,14 +193,15 @@ describe('the specimen card', () => {
 
   it('the same creature\'s picture in the list and the detail has the same hash', async () => {
     const page = await withCard('Civet', { codex: [civet(), held('Frog')] });
-    const inList = page.row('Civet').querySelector<HTMLCanvasElement>('canvas')!;
-    const onCard = page.card()!.querySelector<HTMLCanvasElement>('.codex-portrait canvas')!;
+    // Each is drawn by the specimen rule in a room of its own, at its own whole scale: taken back to one pixel an art pixel, they are one picture.
+    const inList = page.row('Civet').querySelector<HTMLCanvasElement>('canvas.codex-thumb')!;
+    const onCard = page.card()!.querySelector<HTMLCanvasElement>('.codex-portrait canvas.specimen-art')!;
     expect(inList).not.toBe(onCard);
-    expect([paintedHash(onCard), onCard.width > 0 && onCard.height > 0]).toEqual([paintedHash(inList), true]);
+    expect([nativeHash(onCard), onCard.width > 0 && onCard.height > 0]).toEqual([nativeHash(inList), true]);
     // It is the creature drawn from the loaded parts pack, in more colours than the two of a marked tile.
     expect(new Set(paintedBy(onCard)).size).toBeGreaterThan(3);
     // The instrument tells two creatures apart: the Frog's picture is another.
-    expect(paintedHash(page.row('Frog').querySelector<HTMLCanvasElement>('canvas')!)).not.toBe(paintedHash(inList));
+    expect(nativeHash(page.row('Frog').querySelector<HTMLCanvasElement>('canvas.codex-thumb')!)).not.toBe(nativeHash(inList));
   });
 
   it('every string the card shows is in its catalogue, and another locale rewrites each; the species\' own words are data', async () => {

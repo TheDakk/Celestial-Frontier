@@ -377,77 +377,20 @@ select {
 .codex-detail { flex: 1.2 1 320px; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; --sheet-pad: 0px; }
 .codex[data-view="list"] .codex-detail { display: none; }
 [data-panel-w="narrow"] .codex[data-view="detail"] .codex-list { display: none; }
-#panel-compendium:not([data-panel-w="narrow"]) .codex-back { display: none; }
 .compendium-virtual-extent { position: relative; }
 .compendium-spacer { position: absolute; left: 0; right: 0; pointer-events: none; }
-.codex-chips { display: grid; gap: var(--cf-space-1); margin-bottom: var(--cf-space-2); }
-.codex-chip-row, .codex-chip-pair { display: flex; flex-wrap: wrap; gap: var(--cf-space-1); }
-/* A row's last two chips go to a second line together: no chip stands alone on a line. */
-.codex-chip-pair { display: inline-flex; max-width: 100%; }
-/* The five kinds stand on one row of a phone, as the legacy game's: the chips keep their height and give up padding. */
-.codex-chip { display: inline-flex; align-items: center; gap: 2px; padding: 0 calc(var(--cf-space-1) * 1.5); border-radius: var(--cf-radius-pill); font-size: var(--cf-type-small); }
-.codex-chip.on { background: var(--cf-color-surface); border-width: 2px; }
 .codex-head, .codex-list::after { flex: none; }
 .codex-note { overflow-wrap: anywhere; }
-.codex-heading { margin: var(--cf-space-2) 0; color: var(--cf-color-faint); font-size: var(--cf-type-caption); text-transform: uppercase; letter-spacing: 0.04em; }
 .codex-empty { color: var(--cf-color-muted); }
 .codex-empty p { margin: 0 0 var(--cf-space-3); overflow-wrap: anywhere; }
-.codex-empty .icon, .codex-row-name .icon, .codex-shelf .icon { vertical-align: middle; margin-right: var(--cf-space-1); }
-.codex-shelf {
-  display: flex; align-items: center; gap: var(--cf-space-2); width: 100%; padding: var(--cf-space-1) var(--cf-space-2); text-align: left;
-  background: var(--cf-color-surface);
-}
-.codex-shelf-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.codex-shelf-count { flex: none; color: var(--cf-color-muted); font-size: var(--cf-type-small); }
-.codex-row {
-  display: flex; align-items: flex-start; gap: var(--cf-space-3); width: 100%; padding: var(--cf-space-2); text-align: left;
-  border-color: transparent; border-top-color: var(--cf-color-border); border-radius: 0; background: var(--cf-color-surface);
-}
-.codex-row[aria-current="true"] { border-color: var(--cf-color-accent-teal); }
+.codex-empty .icon { vertical-align: middle; margin-right: var(--cf-space-1); }
 .creature { display: block; flex: none; image-rendering: pixelated; }
-/* Every row's picture stands in a column of one width, so the names begin on one line down the list. */
-.codex-thumb { width: 64px !important; height: 64px !important; object-fit: contain; }
-.codex-title { margin: 0 0 var(--cf-space-2); color: var(--cf-color-faint); font-size: var(--cf-type-caption); text-transform: uppercase; letter-spacing: 0.08em; }
-.codex-row-words { display: grid; gap: 2px; min-width: 0; flex: 1 1 auto; }
-.codex-row-name { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--cf-space-2); font-weight: 600; overflow-wrap: anywhere; }
-.codex-row-line, .codex-row-sub { color: var(--cf-color-muted); font-size: var(--cf-type-small); overflow-wrap: anywhere; }
-.codex-row-sub { color: var(--cf-color-faint); }
-.codex-new { display: inline-block; width: 8px; height: 8px; background: var(--cf-color-accent-gold); }
-.codex-scout { padding: 0 var(--cf-space-1); border: 1px solid var(--cf-color-accent-teal); color: var(--cf-color-accent-teal); font-size: var(--cf-type-caption); }
-.codex-wound { color: var(--cf-color-warn); font-size: var(--cf-type-caption); }
-.codex-mods { display: flex; flex-wrap: wrap; gap: var(--cf-space-1); font-size: var(--cf-type-caption); }
-.codex-mods em { padding: 0 var(--cf-space-1); border: 1px solid var(--cf-color-border); font-style: normal; color: var(--cf-color-muted); }
-.codex-row-origin { font-size: var(--cf-type-caption); color: var(--cf-color-muted); overflow-wrap: anywhere; }
-.codex-back { display: inline-flex; align-items: center; gap: var(--cf-space-2); margin-bottom: var(--cf-space-2); }
-.codex-portrait { display: flex; justify-content: center; padding: var(--cf-space-3); border: 1px solid var(--cf-color-border); background: var(--cf-color-elevated); }
-.codex-portrait .creature { max-width: 100%; height: auto !important; }
-.codex-name { margin: var(--cf-space-3) 0 0; font-size: var(--cf-type-title); font-weight: 600; overflow-wrap: anywhere; }
-.codex-origin { margin: 0 0 var(--cf-space-2); color: var(--cf-color-muted); overflow-wrap: anywhere; }
-.codex-travel { display: inline-flex; align-items: center; gap: var(--cf-space-2); margin-bottom: var(--cf-space-3); overflow-wrap: anywhere; }
-.codex-stats { display: grid; gap: var(--cf-space-1); }
-.codex-stat { display: grid; grid-template-columns: minmax(84px, 30%) 1fr auto; align-items: center; gap: var(--cf-space-2); font-size: var(--cf-type-small); }
-.codex-stat-value { min-width: 3ch; text-align: right; }
-.codex-bar { display: block; height: 8px; background: var(--cf-color-elevated); border: 1px solid var(--cf-color-border); }
-.codex-bar i { display: block; height: 100%; }
-.codex-xp i { background: var(--cf-color-accent-gold); }
-.codex-line { margin: var(--cf-space-3) 0 0; font-size: var(--cf-type-small); overflow-wrap: anywhere; }
-.codex-line p { margin: 0 0 var(--cf-space-1); }
-.codex-line .icon { vertical-align: middle; margin: 0 var(--cf-space-1); }
-.codex-extremophile { color: var(--cf-color-accent-teal); }
-.codex-notes-text { margin: var(--cf-space-2) 0; overflow-wrap: anywhere; }
-/* The way to the Missions screen on a specimen card: the row of the creature's own mission, then the button. */
-.codex-missions { padding-top: var(--cf-space-3); border-top: 1px solid var(--cf-color-border); }
-.codex-missions p { margin-bottom: var(--cf-space-2); }
-.codex-missions button { display: inline-flex; align-items: center; gap: var(--cf-space-2); }
-.codex-missions button .icon { margin: 0; }
 
 /* Where the sheet is short for its text (a phone on its side; a small phone at the largest text) the note stands
-   after the rows, so the species begin in sight under the chips. Nothing is left out. */
+   after the rows, so the species begin in sight under the tabs. Nothing is left out. */
 @container (max-height: 30rem) {
   .codex-head { display: contents; }
   .codex-head > * { flex: none; }
   .codex-note { order: 1; margin-top: var(--cf-space-2); }
   .codex-list::after { order: 2; }
-  .codex-chips { margin-bottom: var(--cf-space-1); }
-  .codex-heading { margin: 0 0 var(--cf-space-1); }
 }

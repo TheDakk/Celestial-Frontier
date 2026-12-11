@@ -12,7 +12,7 @@ import { drawText, fontDraws } from '@cf/art-interface';
 import { creatureCondition } from '../care';
 import {
   CODEX_KINGDOM_CHIPS_V1, CODEX_RARITY_CHIPS_V1, COMPENDIUM_WORDS, CompendiumTileGrid, codexChipsShownV1, codexEmptyNoteV1, codexEntryMatchesV1, codexHeadingV1,
-  columnsFor, compareCodexEntriesV1, rarestPage, rowOrigin, shelveCodexRowsV1, specimenArt, woundOf, type CodexKingdomV1, type CodexListViewV1, type CodexRarityFloorV1, type CompendiumPage,
+  columnsFor, compareCodexEntriesV1, rarestPage, rowOrigin, shelveCodexRowsV1, specimenArt, woundOf, type CodexListViewV1, type CompendiumPage,
 } from '../compendium';
 import {
   LABEL_TRACKING, button, capturePanelRefillFocus, currentSheet, hideVisually, icon, kitScale, label, localizeElement, mountScrollCue, onSheetChange, scrollArea, tab, tabs, tile, translate, wornPiece,
@@ -53,8 +53,6 @@ export interface GalleryPorts {
 }
 export interface GalleryOn {
   choose(id: string): void;
-  kind(kind: CodexKingdomV1): void;
-  rarity(floor: CodexRarityFloorV1): void;
   openList(): void;
   openCard(id: string): void;
   travel(id: string): void;
@@ -83,6 +81,24 @@ export function galleryShown(pages: readonly CompendiumPage[], view: CodexListVi
 /** The chosen specimen among those shown: the one last chosen while it is shown, else the first, else none. */
 export const chosenIn = (shown: readonly CompendiumPage[], chosen: string | null): string | null =>
   (shown.some((page) => page.id === chosen) ? chosen : shown[0]?.id ?? null);
+
+const keyed = <E extends HTMLElement>(made: E, name: string, value: string): E => { made.setAttribute(name, value); return made; };
+/** The sifting as two rows of tabs, the kinds and the rarity floor: the gallery's and the list's one filter control.
+ *  A tab carries `data-ck` or `data-cr` (`codexChipPressV1` reads a press of it); the screen hears the press. */
+export function filterTabs(view: CodexListViewV1, words: (source: string) => string): HTMLElement[] {
+  return [
+    tabs(words(GALLERY_WORDS.kinds), ...CODEX_KINGDOM_CHIPS_V1.map(([kind, text, mark]) => keyed(tab(words(text), { chosen: view.kingdom === kind, ...(mark === null ? {} : { icon: mark }) }), 'data-ck', kind))),
+    tabs(words(GALLERY_WORDS.rarities), ...CODEX_RARITY_CHIPS_V1.map(([floor, text]) => keyed(tab(words(text), { chosen: view.rarityFloor === floor }), 'data-cr', String(floor)))),
+  ];
+}
+/** The list's heading, its two counts at the two ends of a line; a reader meets it whole, the dot between them. */
+export function countsLine(view: CodexListViewV1, pages: readonly CompendiumPage[], shown: number): HTMLElement {
+  const counts = codexHeadingV1(view, { shown, total: pages.length, hybrids: pages.filter((page) => page.hybrid).length }).split(' · ');
+  const dot = el('span', {}, ' · ');
+  hideVisually(dot);
+  return el('p', { class: 'codex-gallery-count', 'data-sel': 'codex-heading', 'data-l10n-skip': true },
+    ...counts.flatMap((count, i) => [...(i === 0 ? [] : [dot.cloneNode(true)]), label(count, { tone: i === 0 ? 'cyan' : 'dim' })]));
+}
 
 /** What an empty Compendium says (LEGACY 15223-15226): the list's words and the gallery's. */
 export function emptyWords(locale: LocaleId): HTMLElement {
@@ -150,6 +166,9 @@ export function galleryView(first: GalleryModel, ports: GalleryPorts, on: Galler
   let wideNow = 0;
   let madeWide: number | null = null;
   let again = false;
+  /** The width of the window's place, in art pixels, the window in the document was made for; null with no window. */
+  let roomMade: number | null = null;
+  const roomNow = (narrow: boolean): number => Math.floor((narrow ? gridBody : side).clientWidth / pixel());
   const measure = (): { columns: number; rowHeight: number; gap: number; top: number; tileWidth?: number } => {
     const px = pixel();
     const pad = wornPiece('tile-rest').piece.inset;
@@ -158,6 +177,11 @@ export function galleryView(first: GalleryModel, ports: GalleryPorts, on: Galler
     const room = Math.floor(gridBody.clientWidth / px);
     const narrow = narrowSheet();
     fitWindow(high * px);
+    // A window made for another width (the sheet was not yet shown, or has changed): the gallery is drawn again, once.
+    if (roomMade !== null && roomMade !== roomNow(narrow) && !again) {
+      again = true;
+      queueMicrotask(() => { again = false; if (!disposed) refresh(); });
+    }
     const columns = columnsFor(room, narrow ? pad.left + TILE_ART.w + pad.right : TILE_WIDE, TILE_GAP, 2);
     wideNow = Math.floor((room - (columns - 1) * TILE_GAP) / columns);
     artRoom = Math.max(1, wideNow - pad.left - pad.right);
@@ -211,39 +235,27 @@ export function galleryView(first: GalleryModel, ports: GalleryPorts, on: Galler
   const stopSheet = onSheetChange(() => { if (!disposed) drawTiles(); });
 
   const onClick = (event: Event): void => {
-    const pressed = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-gk], [data-gr], [data-gt], [data-gallery]') : null;
+    const pressed = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-gt], [data-gallery]') : null;
     if (pressed === null || !root.contains(pressed)) return;
-    const { gk, gr, gt } = pressed.dataset;
-    if (gk !== undefined) on.kind(gk as CodexKingdomV1);
-    else if (gr !== undefined) on.rarity(Number(gr) as CodexRarityFloorV1);
-    else if (gt !== undefined) on.choose(gt);
+    const { gt } = pressed.dataset;
+    if (gt !== undefined) on.choose(gt);
     else if (pressed.dataset['gallery'] === 'list') on.openList();
     else if (pressed.dataset['gallery'] === 'card' && model.chosenId !== null) on.openCard(model.chosenId);
     else if (pressed.dataset['gallery'] === 'travel' && model.chosenId !== null) on.travel(model.chosenId);
   };
   root.addEventListener('click', onClick);
 
-  const keyed = <E extends HTMLElement>(made: E, name: string, value: string): E => { made.setAttribute(name, value); return made; };
   function refresh(next: GalleryModel = model): void {
     if (disposed) return;
     model = next;
-    const restoreFocus = capturePanelRefillFocus(root, ['data-gk', 'data-gr', 'data-gallery']);
+    const restoreFocus = capturePanelRefillFocus(root, ['data-ck', 'data-cr', 'data-gallery']);
     const filled = model.pages.length > 0;
     area.el.style.display = filled ? '' : 'none';
     empty.replaceChildren(...(filled ? [] : [emptyWords(ports.locale)]));
     shown = filled ? galleryShown(model.pages, model.view) : [];
-    // The list's heading, its two counts at the two ends of a line; a reader meets it whole, the dot between them.
-    const counts = codexHeadingV1(model.view, { shown: shown.length, total: model.pages.length, hybrids: model.pages.filter((page) => page.hybrid).length }).split(' · ');
-    const dot = el('span', {}, ' · ');
-    hideVisually(dot);
-    const heading = el('p', { class: 'codex-gallery-count', 'data-sel': 'codex-heading', 'data-l10n-skip': true },
-      ...counts.flatMap((count, i) => [...(i === 0 ? [] : [dot.cloneNode(true)]), label(count, { tone: i === 0 ? 'cyan' : 'dim' })]));
     head.replaceChildren(...(!filled ? [] : [
-      ...(codexChipsShownV1({ tutDone: model.tutDone, species: model.pages.length }) ? [
-        tabs(words(GALLERY_WORDS.kinds), ...CODEX_KINGDOM_CHIPS_V1.map(([kind, text, mark]) => keyed(tab(words(text), { chosen: model.view.kingdom === kind, ...(mark === null ? {} : { icon: mark }) }), 'data-gk', kind))),
-        tabs(words(GALLERY_WORDS.rarities), ...CODEX_RARITY_CHIPS_V1.map(([floor, text]) => keyed(tab(words(text), { chosen: model.view.rarityFloor === floor }), 'data-gr', String(floor)))),
-      ] : []),
-      heading,
+      ...(codexChipsShownV1({ tutDone: model.tutDone, species: model.pages.length }) ? filterTabs(model.view, words) : []),
+      countsLine(model.view, model.pages, shown.length),
     ]));
     const chosen = model.chosenId !== null && shown.some((page) => page.id === model.chosenId);
     const narrow = narrowSheet();
@@ -251,9 +263,10 @@ export function galleryView(first: GalleryModel, ports: GalleryPorts, on: Galler
     else if (!narrow && windowPlace.parentElement !== side) side.replaceChildren(windowPlace);
     root.dataset['window'] = chosen && windowOf !== undefined ? (narrow ? 'above' : 'beside') : 'none';
     // The window's room: as wide as its place; its height the scene's own shape beside the grid, lower above it.
-    const wide = Math.floor((narrow ? gridBody : side).clientWidth / pixel());
+    const wide = roomNow(narrow);
     const shownWindow = chosen ? windowOf?.(model, on, { w: wide, h: narrow ? Math.round(wide * 0.44) : Math.round(wide * 9 / 16) }) ?? null : null;
     windowPlace.replaceChildren(...(shownWindow === null ? [] : [shownWindow]));
+    roomMade = shownWindow === null ? null : wide;
     const listKey = keyed(keyed(button(words(COMPENDIUM_WORDS.title), { icon: 'list' }), 'data-gallery', 'list'), 'aria-label', words(GALLERY_WORDS.list));
     // Beside the list key, the rarest find, as the list's note names it (LEGACY 15234-15236).
     const rarest = rarestPage(model.pages);

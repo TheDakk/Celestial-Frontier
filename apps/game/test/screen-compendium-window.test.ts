@@ -3,10 +3,10 @@
 // card and its row say of it, and the ways to its field notes and back to its world.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { testPartsText, testSceneKitText } from '@cf/art-testparts';
-import { compendiumPage, specimenArt } from '../src/compendium';
+import { compendiumPage } from '../src/compendium';
 import { pseudoLocalize } from '../src/ui';
 import { key } from './screen-map-support';
-import { EARTH_PLACE, held, paintedHash, withCompendium } from './screen-compendium-support';
+import { EARTH_PLACE, held, withCompendium } from './screen-compendium-support';
 import { pretendLayout, pretendSize, settled } from './shell-support';
 import { paintedBy, recordCanvasPainting } from './support/fake-canvas';
 
@@ -129,24 +129,6 @@ describe('the chosen specimen\'s window', () => {
     partsArrive([testPartsText()]);
     await settled();
     expect([specimenColours() > 3, chosen(page), scroller.scrollTop, document.activeElement === page.tile('Frog'), stage(page).dataset['scene']]).toEqual([true, ['Frog'], 41, true, 'opensea']);
-  });
-
-  it('the specimen in the window, in its tile and on its card come from one picture', async () => {
-    const page = await withCompendium({ codex: [civet(), frog()], gallery: true, scenes: KITS });
-    page.tile('Civet').click();
-    const inWindow = stage(page).querySelector<HTMLCanvasElement>('canvas.specimen-art')!;
-    const inTile = page.tile('Civet').querySelector<HTMLCanvasElement>('canvas.specimen-art')!;
-    const [windowHash, tileHash] = [paintedHash(inWindow), paintedHash(inTile)];
-    const rooms = [{ w: inWindow.width, h: inWindow.height }, { w: inTile.width, h: inTile.height }];
-    page.q('[data-gallery="card"]').click();
-    const onCard = page.card()!.querySelector<HTMLCanvasElement>('.codex-portrait canvas')!;
-    // The card's picture, put through the specimen rule for each room, is what each shows.
-    expect([paintedHash(specimenArt(onCard, rooms[0]!)), paintedHash(specimenArt(onCard, rooms[1]!))]).toEqual([windowHash, tileHash]);
-    expect(new Set(paintedBy(onCard)).size).toBeGreaterThan(3);
-    // The instrument tells two creatures apart.
-    page.q('[data-codex="back"]').click();
-    page.tile('Frog').click();
-    expect(paintedHash(stage(page).querySelector<HTMLCanvasElement>('canvas.specimen-art')!)).not.toBe(windowHash);
   });
 
   it('on a sheet that is not narrow the window stands beside the grid, in a room of the scene\'s own shape; with the card open the card stands there', async () => {

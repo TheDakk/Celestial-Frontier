@@ -45,9 +45,9 @@ function dotted(parts: readonly string[], tone: LabelTone, attrs: Readonly<Recor
   return line;
 }
 
-/** The window of one species, in a room of `room` art pixels at most. */
-export function specimenWindow(page: CompendiumPage, ports: WindowPorts, room: { readonly w: number; readonly h: number }): HTMLElement {
-  const said = (source: string): string => translate(COMPENDIUM_CATALOG, ports.locale, source);
+/** The framed window alone: the specimen in its scene, in a room of `room` art pixels at most, under its name on a
+ *  plate when `named`. The card's portrait is this too. */
+export function specimenFrame(page: CompendiumPage, ports: WindowPorts, room: { readonly w: number; readonly h: number }, named: boolean): HTMLElement {
   const [w, h] = [Math.max(48, Math.min(Math.floor(room.w), WINDOW_MOST.w)), Math.max(48, Math.min(Math.floor(room.h), WINDOW_MOST.h))];
   // An even width, so the specimen's middle is on a whole pixel.
   const space = { w: Math.min(w - 16, WINDOW_SPECIMEN.w) & ~1, h: Math.min(h - 12, WINDOW_SPECIMEN.h) };
@@ -69,10 +69,16 @@ export function specimenWindow(page: CompendiumPage, ports: WindowPorts, room: {
     stage.append(canvas);
   }
   stage.append(specimen);
-  const framed = viewingWindow(stage, page.name);
+  const framed = named ? viewingWindow(stage, page.name) : viewingWindow(stage);
   framed.classList.add('codex-window-frame');
   framed.style.width = kit(w);
+  return framed;
+}
 
+/** The window of one species, in a room of `room` art pixels at most. */
+export function specimenWindow(page: CompendiumPage, ports: WindowPorts, room: { readonly w: number; readonly h: number }): HTMLElement {
+  const said = (source: string): string => translate(COMPENDIUM_CATALOG, ports.locale, source);
+  const framed = specimenFrame(page, ports, room, true);
   const travel = page.where === null || page.hybrid ? null : button(page.from, { icon: 'world' });
   if (travel !== null) {
     const tip = `${said(COMPENDIUM_WORDS.travel.tip)} ${page.from}`;

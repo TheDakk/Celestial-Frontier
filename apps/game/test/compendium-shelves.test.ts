@@ -5,7 +5,7 @@ import { REALM_ICON, REALM_ORDER } from '@cf/domain-genome';
 import { describe, expect, it } from 'vitest';
 import {
   CODEX_KINGDOM_CHIPS_V1, CODEX_RARITY_CHIPS_V1, CODEX_SHELF_OF_V1, CODEX_SHELF_ORDER_V1, DEFAULT_CODEX_LIST_VIEW_V1,
-  codexChipBarV1, codexChipPressV1, codexChipsFilteringV1, codexChipsShownV1, codexEmptyNoteV1, codexEntryMatchesV1, codexHeadingV1,
+  codexChipPressV1, codexChipsFilteringV1, codexChipsShownV1, codexEmptyNoteV1, codexEntryMatchesV1, codexHeadingV1,
   codexShelfLabelV1, codexShelfOfV1, compareCodexEntriesV1, shelveCodexRowsV1, type CodexEntryLikeV1, type CodexListViewV1,
 } from '../src/compendium';
 import { recordCanvasPainting } from './support/fake-canvas';
@@ -99,27 +99,6 @@ describe('Compendium filters', () => {
     expect(codexChipPressV1(base, { ck: 'Animal' })).toBeNull();
     expect(codexChipPressV1(base, { cr: '4' })).toBeNull();
     expect(codexChipPressV1(base, { cshelves: 'on' } as never)).toBeNull();
-  });
-
-  it('the chip bar is a toolbar of real buttons, each saying whether it is pressed, with icons and no emoji', () => {
-    const bar = codexChipBarV1(view({ kingdom: 'Fauna', rarityFloor: 5 }));
-    expect([bar.className, bar.dataset.sel, bar.getAttribute('role'), bar.getAttribute('aria-label')]).toEqual(['codex-chips', 'codex-chips', 'toolbar', 'Compendium filters']);
-    expect([...bar.children].map((row) => row.className)).toEqual(['codex-chip-row', 'codex-chip-row']);
-    // The last two chips of each row are one piece of it, so neither is left alone on a second line.
-    expect([...bar.children].map((row) => [...row.children].map((part) => (part.className === 'codex-chip-pair' ? [...part.children].map((chip) => chip.textContent) : part.textContent))))
-      .toEqual([['All', 'Fauna', 'Flora', ['Fungi', 'Microbes']], ['All', 'Rare+', ['Legendary+', 'Mythic+']]]);
-    const chips = [...bar.querySelectorAll('button')];
-    expect(chips.every((chip) => chip.type === 'button' && chip.classList.contains('codex-chip'))).toBe(true);
-    const read = (chip: HTMLButtonElement): string => `${chip.dataset.ck ?? chip.dataset.cr}=${chip.textContent}${chip.getAttribute('aria-pressed') === 'true' ? '*' : ''}`;
-    expect(chips.map(read)).toEqual(['all=All', 'Fauna=Fauna*', 'Flora=Flora', 'Fungi=Fungi', 'Microbe=Microbes',
-      '0=All', '3=Rare+', '5=Legendary+*', '6=Mythic+']);
-    expect(chips.map((chip) => chip.classList.contains('on'))).toEqual([false, true, false, false, false, false, false, true, false]);
-    // a floor chip wears the colour of its rarity (LEGACY 15446, the hex of 4190, 4192, 4193); All does not
-    expect(chips.slice(5, 9).map((chip) => chip.style.color)).toEqual(['', 'rgb(61, 139, 255)', 'rgb(244, 166, 42)', 'rgb(229, 75, 141)']);
-    // the icon is decoration: the words are the name
-    expect(chips.map((chip) => chip.querySelectorAll('.icon[aria-hidden="true"]').length)).toEqual([0, 1, 1, 1, 1, 0, 0, 0, 0]);
-    expect(EMOJI.test(bar.textContent ?? '')).toBe(false);
-    expect(bar.querySelector('[data-cshelves]')).toBeNull();
   });
 });
 

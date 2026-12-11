@@ -49,7 +49,7 @@ describe('what enters the Compendium', () => {
     const page = await withCompendium();
     expect([page.button.textContent, page.panels.openId(), document.querySelector('#panel-compendium .sheet-title')!.textContent]).toEqual(['Compendium0', 'compendium', 'Compendium']);
     expect(page.q<HTMLElement>('[data-sel="codex-empty"]').textContent!.replace(/\s+/g, ' ')).toBe(EMPTY);
-    expect([page.body().querySelector('.codex-chips'), page.rows(), page.shelves()]).toEqual([null, [], []]);
+    expect([page.body().querySelector('.kit-tabs'), page.rows(), page.shelves()]).toEqual([null, [], []]);
     // Only a press of the dock's button says the Compendium opened or closed (LEGACY 15354-15359).
     page.button.click();
     expect(page.opened).toEqual([{ open: true }, { open: false }]);
@@ -173,7 +173,7 @@ describe('the list', () => {
     expect(page.q<HTMLElement>('[data-sel="codex-none"]').textContent).toBe('Nothing on this shelf yet — every fungi you catalogue will land here.');
     // In training the chips are not offered at all (LEGACY 15438).
     const training = await withCompendium({ codex: some(), change: (state) => { state.tutDone = false; } });
-    expect(training.body().querySelector('.codex-chips')).toBeNull();
+    expect(training.body().querySelector('.kit-tabs')).toBeNull();
   });
 
   it('a row reads as the legacy row: the name, the unseen dot, the scout\'s tag, the wound, the notes, the rarity and where it came from (LEGACY 15250-15282)', async () => {
@@ -231,7 +231,7 @@ describe('the list', () => {
     let arrive: (texts: readonly string[]) => void = () => {};
     const page = await withCompendium({ codex: [held('Frog')], parts: new Promise((resolve) => { arrive = resolve; }) });
     page.q('[data-ck="Fauna"]').click();
-    const colours = (): number => new Set(paintedBy(page.row('Frog').querySelector<HTMLCanvasElement>('canvas')!)).size;
+    const colours = (): number => new Set(paintedBy(page.row('Frog').querySelector<HTMLCanvasElement>('canvas.codex-thumb')!)).size;
     // No pack yet: the marked tile, two colours and the clear.
     expect(colours()).toBe(3);
     arrive([testPartsText()]);
@@ -255,7 +255,7 @@ describe('the list', () => {
       gaps.length = 0;
       arrive(texts);
       await settled();
-      const canvas = page.row('Civet').querySelector<HTMLCanvasElement>('canvas')!;
+      const canvas = page.row('Civet').querySelector<HTMLCanvasElement>('canvas.codex-thumb')!;
       return { told, gaps, picture: paintedHash(canvas), colours: new Set(paintedBy(canvas)).size };
     };
     const first = `${testPartsText()}\n${CIVET_PACK}`;
@@ -419,7 +419,7 @@ describe('the list', () => {
       at(body, 117, 273);
       at(body.querySelector('.codex-note')!, noteTop, 68);
       at(body.querySelector('.codex-rows')!, rowsTop, 240);
-      for (const chip of body.querySelectorAll('.codex-chip')) at(chip, 125, 44);
+      for (const chip of body.querySelectorAll('.kit-tab')) at(chip, 125, 44);
       at(body.querySelector('.codex-row .codex-row-name')!, rowsTop + 40, 20);
     };
     lay(520, 248);
@@ -437,7 +437,7 @@ describe('the list', () => {
     expect(nineteen!.arranged?.(body, ctx)).toBe('no species is in sight as the Compendium opens: the first one\'s name ends at 440, the sheet at 390');
     document.documentElement.style.fontSize = '13px';
     lay(520, 248);
-    at(body.querySelector('.codex-chip-row:last-child .codex-chip:last-child')!, 173, 44);
+    at(body.querySelector('.kit-tabs:last-child .kit-tab:last-child')!, 173, 44);
     expect(nineteen!.arranged?.(body, ctx)).toBe('a chip stands alone on a line of its row: its 4 chips stand 3 and 1 to a line');
     document.documentElement.style.fontSize = '';
     page.button.click();
@@ -471,7 +471,7 @@ describe('the list', () => {
       at(sheet, 117, 273);
       at(sheet.querySelector('.codex-note')!, 700, 68);
       at(sheet.querySelector('.codex-rows')!, 380, 240);
-      for (const chip of sheet.querySelectorAll('.codex-chip')) at(chip, 125, 44);
+      for (const chip of sheet.querySelectorAll('.kit-tab')) at(chip, 125, 44);
       at(sheet.querySelector('.codex-row .codex-row-name')!, 420, 20);
       return filled.arranged?.(sheet, ctx);
     };

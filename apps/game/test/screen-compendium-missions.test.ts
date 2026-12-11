@@ -164,7 +164,8 @@ describe('a companion\'s page of the Compendium and the Missions screen', () => 
     await send(page, 'Civet');
     await openCard('Civet');
     const shown = [...shownStrings(codexPanel().querySelector('[data-sel="codex-missions"]')!)];
-    expect(shown.sort()).toEqual(['Away —', 'Missions', 'min of play left', '· Prospect (Short) ·', '—']);
+    // The button's word is lettered as a kit label, put in the page's language as it is made.
+    expect([shown.sort(), way()!.textContent]).toEqual([['Away —', 'min of play left', '· Prospect (Short) ·', '—'], 'Missions']);
     expect(shown.filter((words) => !COMPENDIUM_CATALOG.strings.includes(words))).toEqual([]);
     // Every row a mission can have, and both badges: a row of any kind is rewritten on another locale's page.
     const every = ['Missions', '—', 'Away —', 'min of play left', 'Ready',

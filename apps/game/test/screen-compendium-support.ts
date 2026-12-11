@@ -116,6 +116,22 @@ export function paintedHash(canvas: HTMLCanvasElement): string {
   return hashBuffer({ w: canvas.width, h: canvas.height, pixels: paintedBy(canvas).map((colour) => colour ?? 0x1000000) });
 }
 
+/** A specimen as its picture drew it: the canvas cut to its drawn pixels and taken back to one pixel an art pixel.
+ *  (A specimen its room cuts is another picture: it does not hash as the whole one.) */
+export function nativeHash(canvas: HTMLCanvasElement): string {
+  const scale = Number(canvas.dataset['scale']);
+  const pixels = paintedBy(canvas);
+  let [x0, y0, x1, y1] = [canvas.width, canvas.height, -1, -1];
+  pixels.forEach((colour, i) => {
+    if (colour === null) return;
+    const [x, y] = [i % canvas.width, Math.floor(i / canvas.width)];
+    [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
+  });
+  const [w, h] = [(x1 - x0 + 1) / scale, (y1 - y0 + 1) / scale];
+  if (!Number.isInteger(w) || !Number.isInteger(h) || w <= 0) throw new Error('not a whole-scale specimen');
+  return hashBuffer({ w, h, pixels: Array.from({ length: w * h }, (_, i) => pixels[(y0 + Math.floor(i / w) * scale) * canvas.width + x0 + (i % w) * scale] ?? 0x1000000) });
+}
+
 /** Every string a reader or the eye meets in an element, leaving out the parts marked as data. */
 export function shownStrings(root: Element): Set<string> {
   const out = new Set<string>();

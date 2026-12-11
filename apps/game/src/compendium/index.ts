@@ -6,7 +6,6 @@ export {
   CODEX_SHELF_OF_V1,
   CODEX_SHELF_ORDER_V1,
   DEFAULT_CODEX_LIST_VIEW_V1,
-  codexChipBarV1,
   codexChipPressV1,
   codexChipsFilteringV1,
   codexChipsShownV1,

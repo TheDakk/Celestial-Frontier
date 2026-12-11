@@ -100,7 +100,7 @@ export const HUD_CATALOG: StringCatalog = catalog('hud', ['·']);
 /** Every string the Compendium shows that is the interface's own. A species' name, its notes, its class, the world
  *  it came from and the lines composed with a count are the game's generated text: the screen marks them as data. */
 export const COMPENDIUM_CATALOG: StringCatalog = catalog('compendium', [...new Set([
-  COMPENDIUM_WORDS.title, 'Compendium species', 'Compendium filters',
+  COMPENDIUM_WORDS.title, 'Compendium species',
   COMPENDIUM_WORDS.empty.head, ...COMPENDIUM_WORDS.empty.how, COMPENDIUM_WORDS.empty.after,
   ...CODEX_KINGDOM_CHIPS_V1.map(([, label]) => label), ...CODEX_RARITY_CHIPS_V1.map(([, label]) => label),
   COMPENDIUM_WORDS.note, COMPENDIUM_WORDS.rarest, '·', 'hybrid',
