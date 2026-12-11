@@ -4,6 +4,7 @@ import type { CodexEntry } from '@cf/persistence';
 import type { MissionPageWay } from '../care';
 import { TEXT_SIZE_PX, type LocaleId } from '../ui';
 import { cardArrangement, galleryArrangement, specimenArrangement, tabsArrangement } from './compendium-checks';
+import { contentArrangement } from './compendium-content-checks';
 import { chipAlone, listArrangement } from './compendium-list';
 import { badgesAlone } from './missions-fixtures';
 
@@ -32,8 +33,9 @@ export const longestName = (rows: readonly [string, CodexEntry][]): string | nul
 /** What is wrong with a state of the Compendium as it is laid out, in words, or null: the gallery's rules, the
  *  card's, the rows of tabs', the mission's row on the card of a companion away, and the list's. */
 export function compendiumArranged(root: HTMLElement, way: MissionPageWay | null, locale: LocaleId, travels = false): string | null {
-  // The gallery's own rules, the card's (`travels`: the card shown is of a species with a world), the tabs' and the specimens'.
-  const wrong = galleryArrangement(root, root.closest('.panel'), locale) ?? cardArrangement(root, travels) ?? tabsArrangement(root, locale) ?? specimenArrangement(root);
+  // The gallery's own rules, the card's (`travels`: the card shown is of a species with a world), the tabs' and the
+  // specimens'; then what is shown there (the name, the picture, the scene, the bars).
+  const wrong = galleryArrangement(root, root.closest('.panel'), locale) ?? cardArrangement(root, travels) ?? tabsArrangement(root, locale) ?? specimenArrangement(root) ?? contentArrangement(root);
   if (wrong !== null) return wrong;
   // The card of a companion away: its mission's row is drawn, and its badge keeps the row's last name with it.
   if (way?.away != null) {

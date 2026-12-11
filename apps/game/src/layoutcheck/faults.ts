@@ -1,15 +1,15 @@
 /* Faults planted on a screen so the layout check can be seen to catch each one. Never part of the game. */
-import { mountScrollCue } from '../ui';
+import { label, mountScrollCue } from '../ui';
 
 export const FAULTS = ['clipped', 'overlap', 'small', 'see-through', 'wide-caption', 'no-scroll-cue', 'faint-scroll-cue', 'covered-row', 'dock-beside', 'sheet-over-map', 'world-lost',
   'kit-unworn', 'kit-miswear', 'kit-smear', 'kit-prompt', 'kit-soft-label',
-  'codex-tile-size', 'codex-name-out', 'codex-many-tiles', 'codex-tile-moves', 'codex-tab-hidden', 'codex-grid-far', 'codex-no-mark', 'codex-no-focus', 'codex-no-back', 'codex-bar-part', 'codex-rarest-cut', 'codex-tabs-cut', 'codex-tabs-no-cue', 'codex-specimen-out', 'codex-specimen-soft', 'codex-tile-art-out', 'codex-no-list-key', 'codex-no-nameplate', 'codex-no-travel', 'codex-dot-over-name', 'codex-plate-over', 'codex-bar-aside'] as const;
+  'codex-tile-size', 'codex-name-out', 'codex-many-tiles', 'codex-tile-moves', 'codex-tab-hidden', 'codex-grid-far', 'codex-no-mark', 'codex-no-focus', 'codex-no-back', 'codex-bar-part', 'codex-rarest-cut', 'codex-tabs-cut', 'codex-tabs-no-cue', 'codex-specimen-out', 'codex-specimen-soft', 'codex-tile-art-out', 'codex-no-list-key', 'codex-no-nameplate', 'codex-no-travel', 'codex-dot-over-name', 'codex-plate-over', 'codex-bar-aside', 'codex-name-other', 'codex-picture-other', 'codex-specimen-turned', 'codex-scene-blank', 'codex-bar-long'] as const;
 export type Fault = typeof FAULTS[number];
 /** The kind of problem each planted fault must be reported as. */
 export const FAULT_KINDS = Object.freeze({ clipped: 'clipped-text', overlap: 'overlap', small: 'small-target', 'see-through': 'see-through', 'wide-caption': 'wide-caption', 'no-scroll-cue': 'scroll-cue', 'faint-scroll-cue': 'scroll-cue', 'covered-row': 'overlap', 'dock-beside': 'arrangement', 'sheet-over-map': 'arrangement', 'world-lost': 'arrangement',
   'kit-unworn': 'kit', 'kit-miswear': 'kit', 'kit-smear': 'kit', 'kit-prompt': 'kit', 'kit-soft-label': 'kit',
   'codex-tile-size': 'arrangement', 'codex-name-out': 'arrangement', 'codex-many-tiles': 'arrangement', 'codex-tile-moves': 'arrangement', 'codex-tab-hidden': 'arrangement', 'codex-grid-far': 'arrangement',
-  'codex-no-mark': 'arrangement', 'codex-no-focus': 'arrangement', 'codex-no-back': 'arrangement', 'codex-bar-part': 'arrangement', 'codex-rarest-cut': 'arrangement', 'codex-tabs-cut': 'arrangement', 'codex-tabs-no-cue': 'arrangement', 'codex-specimen-out': 'arrangement', 'codex-specimen-soft': 'arrangement', 'codex-tile-art-out': 'arrangement', 'codex-no-list-key': 'arrangement', 'codex-no-nameplate': 'arrangement', 'codex-no-travel': 'arrangement', 'codex-dot-over-name': 'arrangement', 'codex-plate-over': 'arrangement', 'codex-bar-aside': 'arrangement' } as const);
+  'codex-no-mark': 'arrangement', 'codex-no-focus': 'arrangement', 'codex-no-back': 'arrangement', 'codex-bar-part': 'arrangement', 'codex-rarest-cut': 'arrangement', 'codex-tabs-cut': 'arrangement', 'codex-tabs-no-cue': 'arrangement', 'codex-specimen-out': 'arrangement', 'codex-specimen-soft': 'arrangement', 'codex-tile-art-out': 'arrangement', 'codex-no-list-key': 'arrangement', 'codex-no-nameplate': 'arrangement', 'codex-no-travel': 'arrangement', 'codex-dot-over-name': 'arrangement', 'codex-plate-over': 'arrangement', 'codex-bar-aside': 'arrangement', 'codex-name-other': 'arrangement', 'codex-picture-other': 'arrangement', 'codex-specimen-turned': 'arrangement', 'codex-scene-blank': 'arrangement', 'codex-bar-long': 'arrangement' } as const);
 /** The faults of the interface kit that only the tool's own proofs can see, on the kit's proof: a control that shows
  *  no hold of the keyboard (found by walking the focus), and a piece drawn between device pixels (found on a still). */
 export const KIT_STILL_FAULTS = Object.freeze(['kit-no-focus', 'kit-blend'] as const);
@@ -22,7 +22,7 @@ export const FAULT_STATES = Object.freeze({ 'sheet-over-map': ['compendium-ninet
   // The Compendium's own rules, each on a state and a view that asks it.
   'codex-tile-size': ['compendium-gallery', 390, 844], 'codex-name-out': ['compendium-gallery', 390, 844], 'codex-many-tiles': ['compendium-many', 390, 844], 'codex-tile-moves': ['compendium-many', 390, 844],
   'codex-tab-hidden': ['compendium-gallery', 390, 844], 'codex-grid-far': ['compendium-gallery', 390, 844], 'codex-no-mark': ['compendium-gallery', 844, 390], 'codex-no-focus': ['compendium-gallery', 390, 844],
-  'codex-no-back': ['compendium-detail-civet', 1280, 800], 'codex-bar-part': ['compendium-detail-civet', 390, 844], 'codex-rarest-cut': ['compendium-gallery', 390, 844], 'codex-tabs-cut': ['compendium-gallery', 390, 844], 'codex-tabs-no-cue': ['compendium-gallery', 390, 844], 'codex-specimen-out': ['compendium-gallery', 390, 844], 'codex-specimen-soft': ['compendium-gallery', 390, 844], 'codex-tile-art-out': ['compendium-gallery', 390, 844], 'codex-no-list-key': ['compendium-gallery', 390, 844], 'codex-no-nameplate': ['compendium-gallery', 390, 844], 'codex-no-travel': ['compendium-detail-civet', 390, 844], 'codex-dot-over-name': ['compendium-gallery', 390, 844], 'codex-plate-over': ['compendium-gallery', 390, 844], 'codex-bar-aside': ['compendium-detail-civet', 390, 844] } as const);
+  'codex-no-back': ['compendium-detail-civet', 1280, 800], 'codex-bar-part': ['compendium-detail-civet', 390, 844], 'codex-rarest-cut': ['compendium-gallery', 390, 844], 'codex-tabs-cut': ['compendium-gallery', 390, 844], 'codex-tabs-no-cue': ['compendium-gallery', 390, 844], 'codex-specimen-out': ['compendium-gallery', 390, 844], 'codex-specimen-soft': ['compendium-gallery', 390, 844], 'codex-tile-art-out': ['compendium-gallery', 390, 844], 'codex-no-list-key': ['compendium-gallery', 390, 844], 'codex-no-nameplate': ['compendium-gallery', 390, 844], 'codex-no-travel': ['compendium-detail-civet', 390, 844], 'codex-dot-over-name': ['compendium-gallery', 390, 844], 'codex-plate-over': ['compendium-gallery', 390, 844], 'codex-bar-aside': ['compendium-detail-civet', 390, 844], 'codex-name-other': ['compendium-gallery', 390, 844], 'codex-picture-other': ['compendium-gallery', 390, 844], 'codex-specimen-turned': ['compendium-gallery', 390, 844], 'codex-scene-blank': ['compendium-gallery', 390, 844], 'codex-bar-long': ['compendium-detail-civet', 390, 844] } as const);
 
 /** Plants one fault in the app drawn in `host`: a label cut off by its box, two buttons sharing 10 pixels, a 30 pixel
  *  button, a sheet the map shows through, words of the map wider than the view, a list that scrolls and does not
@@ -62,6 +62,7 @@ export function plantFault(fault: Fault | KitStillFault, host: HTMLElement): voi
     // the rarest line squeezed to nothing beside the list key, the tabs of a row spread too far apart for their line, a row of tabs cut with its cue taken away,
     // the window's specimen moved out of its window, or drawn at 1.3 times; a tile's specimen moved out of its room; the list key, the window's
     // nameplate or the card's way to its world taken away; the dot of an unopened page put over its tile's name.
+    // (And the faults planted below, each said where it is planted.)
     const first = host.querySelector<HTMLElement>('.codex-tile');
     const grid = host.querySelector<HTMLElement>('.codex-grid');
     if (fault === 'codex-tile-size') first!.style.height = `${first!.getBoundingClientRect().height - 30}px`;
@@ -91,6 +92,20 @@ export function plantFault(fault: Fault | KitStillFault, host: HTMLElement): voi
     }
     // One stat's value given 20 px more room than the others': its bar begins left of theirs.
     if (fault === 'codex-bar-aside') { const value = host.querySelector<HTMLElement>('.codex-stat .codex-stat-value')!; value.style.minWidth = `${value.getBoundingClientRect().width + 20}px`; }
+    // What the Compendium shows, not where: the window's plate lettered with another name (its own letters, turned
+    // about, so the plate keeps its size); the chosen tile painted with another tile's picture; the window's specimen
+    // flipped; its scene painted over in one colour; a bar filled 30 art pixels past its track.
+    if (fault === 'codex-name-other') { const name = host.querySelector<HTMLElement>('.codex-gallery .codex-window-frame .kit-window-title > .kit-label')!; name.replaceWith(label([...name.textContent ?? ''].reverse().join(''))); }
+    if (fault === 'codex-picture-other') {
+      const inked = (tile: Element): { art: HTMLCanvasElement; image: ImageData } => { const art = tile.querySelector<HTMLCanvasElement>('.kit-tile-art canvas')!; return { art, image: art.getContext('2d')!.getImageData(0, 0, art.width, art.height) }; };
+      const mine = inked(host.querySelector('.codex-tile[aria-pressed="true"]')!);
+      const other = [...host.querySelectorAll('.codex-tile[aria-pressed="false"]')].map(inked).find((one) => one.art.width === mine.art.width && one.image.data.some((value, i) => value !== mine.image.data[i]))!;
+      mine.art.getContext('2d')!.putImageData(other.image, 0, 0);
+      for (const key of ['scale', 'wide', 'high']) mine.art.dataset[key] = other.art.dataset[key]!;
+    }
+    if (fault === 'codex-specimen-turned') host.querySelector<HTMLElement>('.codex-window-specimen')!.style.transform = 'scaleX(-1)';
+    if (fault === 'codex-scene-blank') { const scene = host.querySelector<HTMLCanvasElement>('canvas.codex-window-scene')!; const pen = scene.getContext('2d')!; pen.fillStyle = '#27445c'; pen.fillRect(0, 0, scene.width, scene.height); }
+    if (fault === 'codex-bar-long') host.querySelector<HTMLElement>('.codex-stat .codex-bar i')!.style.width = 'calc(130 * var(--kit-px))';
     if (fault === 'codex-bar-part') { const fill = host.querySelector<HTMLElement>('.codex-stat .codex-bar i')!; fill.style.width = `${fill.getBoundingClientRect().width + 0.4}px`; }
     return;
   }
