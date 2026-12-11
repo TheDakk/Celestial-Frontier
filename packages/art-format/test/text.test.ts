@@ -68,7 +68,7 @@ describe('parseCatalogueText', () => {
       { slot: 'head', index: 0, frame: 'rest', dx: 0, dy: 0 },
     ]);
     expect([...c.fallbacks]).toEqual([['quadruped/medium', 'quadruped/head/h3/medium/v0']]);
-    expect(c.palette).toEqual({ colours: [0x0b1020, 0xffffff, 0xeeeeee, 0x00ff00, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4], ramps: { emerald: [12, 13, 14, 15] }, outline: 0, eye: 1, eyeHighlight: 2, glow: 3 });
+    expect(c.palette).toEqual({ colours: new Map([[0, 0x0b1020], [1, 0xffffff], [2, 0xeeeeee], [3, 0x00ff00], [12, 1], [13, 2], [14, 3], [15, 4]]), ramps: { emerald: [12, 13, 14, 15] }, outline: 0, eye: 1, eyeHighlight: 2, glow: 3 });
   });
 
   it('reads letters a-f as 10-15 and negative entry offsets', () => {

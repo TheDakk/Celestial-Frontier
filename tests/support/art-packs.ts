@@ -76,7 +76,7 @@ function grouped(faults: readonly string[]): string[] {
 }
 
 const coloursOf = (palette: Palette, ramp: string): number[] | undefined =>
-  (Object.hasOwn(palette.ramps, ramp) ? palette.ramps[ramp] : undefined)?.map((index) => palette.colours[index] ?? 0);
+  (Object.hasOwn(palette.ramps, ramp) ? palette.ramps[ramp] : undefined)?.map((index) => palette.colours.get(index) ?? 0);
 const own = (palette: Palette, name: string, shared: string): string => (Object.hasOwn(palette.ramps, name) ? name : shared);
 
 /**
@@ -92,7 +92,7 @@ function speciesColours(key: string, species: Species, palette: Palette): { ramp
   if (Object.hasOwn(palette.ramps, bone)) ramps.push([bone, 21]);
   return [
     ...ramps.map(([ramp, first]) => ({ ramp, first, colours: coloursOf(palette, ramp) })),
-    { ramp: 'eyeHighlight', first: 14, colours: [palette.colours[species.eyeHighlight ?? palette.eyeHighlight] ?? 0] },
+    { ramp: 'eyeHighlight', first: 14, colours: [palette.colours.get(species.eyeHighlight ?? palette.eyeHighlight) ?? 0] },
   ];
 }
 

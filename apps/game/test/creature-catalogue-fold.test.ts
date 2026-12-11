@@ -54,7 +54,7 @@ const BODY = `${part(TORSO, '1')}\n${SCAFFOLD}\nfallback quadruped ${TORSO}\n${S
 const BAD = 'part nonsense\n';
 
 /** Every list of a catalogue in its order, which toEqual does not compare for a Map or for the keys of a record. */
-const order = (c: Catalogue): unknown => [[...c.parts.keys()], [...c.scaffolds.keys()], [...c.fallbacks], [...c.species.keys()], Object.keys(c.palette.ramps), c.palette.colours, Object.keys(c.palette)];
+const order = (c: Catalogue): unknown => [[...c.parts.keys()], [...c.scaffolds.keys()], [...c.fallbacks], [...c.species.keys()], Object.keys(c.palette.ramps), [...c.palette.colours], Object.keys(c.palette)];
 
 const CASES: Record<string, readonly string[]> = {
   'a second part in a later pack': [PALETTE, BODY, `# again\n${part(TAIL, '4')}\n${part(TORSO, '3')}`, part(HEAD, '2')],
@@ -116,7 +116,7 @@ describe('the catalogue built pack by pack answers as the one that read the join
       const { palette } = built.catalogue;
       expect([palette.outline, palette.eye, palette.eyeHighlight, palette.glow], setting).toEqual([0, 1, 1, 4]);
       // Nor does anything else of it stay: its colour, its ramp, its part.
-      expect(palette.colours, setting).toEqual([0x000000, 0xffffff, 0, 0, 0x00ff00]);
+      expect([...palette.colours], setting).toEqual([[0, 0x000000], [1, 0xffffff], [4, 0x00ff00]]);
       expect(Object.keys(palette.ramps), setting).toEqual(['r']);
       expect([...built.catalogue.parts.keys()], setting).toEqual([HEAD]);
     }

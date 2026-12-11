@@ -1,7 +1,6 @@
-import type { Palette } from '@cf/art-format';
 import { tierOf } from './names';
 import { STAND_IN_ICON, TINT_RAMP } from './sheet';
-import type { Drawing, InterfaceSheet } from './sheet';
+import type { Drawing, InterfaceSheet, SheetPalette } from './sheet';
 import type { Gaps } from './text';
 
 /**
@@ -156,7 +155,7 @@ export function nearestColour(sheet: InterfaceSheet, rgb: number): number {
 
 /** The name of the palette ramp whose first colour is nearest a 0xRRGGBB colour; ties go to the ramp the sheet lists
  *  first. Undefined when the palette has no ramp. */
-export function nearestRamp(palette: Palette, rgb: number): string | undefined {
+export function nearestRamp(palette: SheetPalette, rgb: number): string | undefined {
   const names = Object.keys(palette.ramps);
   return names[nearestOf(names.map((name) => palette.colours[palette.ramps[name]?.[0] ?? 0] ?? 0), rgb)];
 }

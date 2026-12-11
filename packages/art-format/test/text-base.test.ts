@@ -28,7 +28,7 @@ const thrown = (last: string, ...before: string[]): string => {
   return 'did not throw';
 };
 /** Every list of a catalogue in its order, which toEqual does not compare for a Map or for the keys of a record. */
-const order = (c: Catalogue): unknown => [[...c.parts.keys()], [...c.scaffolds.keys()], [...c.fallbacks], [...c.species.keys()], Object.keys(c.palette.ramps), c.palette.colours, Object.keys(c.palette)];
+const order = (c: Catalogue): unknown => [[...c.parts.keys()], [...c.scaffolds.keys()], [...c.fallbacks], [...c.species.keys()], Object.keys(c.palette.ramps), [...c.palette.colours], Object.keys(c.palette)];
 
 describe('catalogueReader: a text read after the texts already taken', () => {
   it('gives the catalogue of the two texts joined', () => {
@@ -73,7 +73,7 @@ describe('catalogueReader: a text read after the texts already taken', () => {
   it('keeps each single palette setting the text does not give, and takes the ones it gives', () => {
     const { palette } = read(FIRST, 'palette\ncolour 2 ff0000\nglow 2\n');
     expect([palette.outline, palette.eye, palette.eyeHighlight, palette.glow]).toEqual([1, 1, 5, 2]);
-    expect(palette.colours).toEqual([0x000000, 0xffffff, 0xff0000, 0, 0, 0x0000ff]);
+    expect([...palette.colours]).toEqual([[0, 0x000000], [1, 0xffffff], [5, 0x0000ff], [2, 0xff0000]]);
   });
 
   it('a refused text leaves the reader as it was, and a text taken later does not change a catalogue already handed out', () => {
@@ -94,8 +94,7 @@ describe('catalogueReader: a text read after the texts already taken', () => {
   });
 
   it('the parser itself takes a text only: a catalogue handed to it, from anywhere, is not read', () => {
-    // A catalogue cannot say which of its colours are defined (2 to 4 here are gaps), so none can be read after:
-    // only the reader, which holds that itself, reads a text after others.
+    // Only the reader reads a text after others: the parser reads its text alone, whatever else it is handed.
     const loose = parseCatalogueText as (text: string, base?: Catalogue) => Catalogue;
     for (const base of [first(), { ...first() }, structuredClone(first())]) {
       expect(loose(part(HEAD, '2'), base)).toEqual(parseCatalogueText(part(HEAD, '2')));

@@ -168,6 +168,7 @@ export interface PackSummary {
   fallbacks: number;
   /** Named species (catalogue `species` lines). */
   species: number;
+  /** One more than the highest colour number the palette defines, 0 with none. */
   colours: number;
   ramps: number;
 }

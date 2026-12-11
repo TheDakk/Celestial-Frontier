@@ -112,7 +112,7 @@ describe('colourTable: the theme tint', () => {
       for (let a0 = 0; a0 < 256; a0 += 12) {
         const as = Array.from({ length: 12 }, (_, k) => (a0 + k) & 255);
         const colours = as.map((a) => a * 0x010101);
-        const p = { ...palette, colours, ramps: { body: [0, 1, 2, 3], spots: [4, 5, 6, 7], belly: [8, 9, 10, 11], ring: [0, 1, 2, 3] } as const };
+        const p = { ...palette, colours: new Map(colours.entries()), ramps: { body: [0, 1, 2, 3], spots: [4, 5, 6, 7], belly: [8, 9, 10, 11], ring: [0, 1, 2, 3] } as const };
         const { table } = colourTable(p, RAMPS, t * 0x010101);
         for (let k = 0; k < 12; k++) {
           const a = as[k]!;
@@ -127,11 +127,11 @@ describe('colourTable: the theme tint', () => {
   });
 
   it('the tint mixes each channel apart', () => {
-    const p = { ...palette, colours: [0x102030, 0xff0080, 0x00ff00, 0x0000ff], ramps: { body: [0, 1, 2, 3], spots: [0, 1, 2, 3], belly: [0, 1, 2, 3], ring: [0, 1, 2, 3] } as const };
+    const p = { ...palette, colours: new Map([0x102030, 0xff0080, 0x00ff00, 0x0000ff].entries()), ramps: { body: [0, 1, 2, 3], spots: [0, 1, 2, 3], belly: [0, 1, 2, 3], ring: [0, 1, 2, 3] } as const };
     const t = 0x8fd6ff;
     const { table } = colourTable(p, RAMPS, t);
     const mix = (c: number): number => [16, 8, 0].reduce((out, s) => out | (game((c >> s) & 255, (t >> s) & 255) << s), 0);
-    expect(table.slice(1, 5)).toEqual(p.colours.map(mix));
+    expect(table.slice(1, 5)).toEqual([...p.colours.values()].map(mix));
   });
 
   it('without a tint the table is today\'s', () => {
@@ -224,7 +224,7 @@ describe('colourTable: bone', () => {
     for (let t = 0; t < 256; t++) {
       for (let a0 = 0; a0 < 256; a0 += 4) {
         const colours = [a0, a0 + 1, a0 + 2, a0 + 3].map((a) => a * 0x010101);
-        const p = { ...palette, colours, ramps: { body: [0, 1, 2, 3], spots: [0, 1, 2, 3], belly: [0, 1, 2, 3], ring: [0, 1, 2, 3], bone: [0, 1, 2, 3] } as const };
+        const p = { ...palette, colours: new Map(colours.entries()), ramps: { body: [0, 1, 2, 3], spots: [0, 1, 2, 3], belly: [0, 1, 2, 3], ring: [0, 1, 2, 3], bone: [0, 1, 2, 3] } as const };
         const { table } = colourTable(p, RAMPS, t * 0x010101);
         for (let k = 0; k < 4; k++) {
           if (table[PIXEL_BONE + k] !== weak(a0 + k, t) * 0x010101) throw new Error(`a=${a0 + k} t=${t}: ${table[PIXEL_BONE + k]!.toString(16)}`);
@@ -238,12 +238,12 @@ describe('colourTable: bone', () => {
   });
 
   it('the bone tint mixes each channel apart, is weaker than the hide\'s, and leaves 0 and 13 to 20', () => {
-    const p = { ...palette, colours: [0xf0e8d0, 0x102030, 0xff0080, 0x00ff00], ramps: { body: [0, 1, 2, 3], spots: [0, 1, 2, 3], belly: [0, 1, 2, 3], ring: [0, 1, 2, 3], bone: [0, 1, 2, 3] } as const };
+    const p = { ...palette, colours: new Map([0xf0e8d0, 0x102030, 0xff0080, 0x00ff00].entries()), ramps: { body: [0, 1, 2, 3], spots: [0, 1, 2, 3], belly: [0, 1, 2, 3], ring: [0, 1, 2, 3], bone: [0, 1, 2, 3] } as const };
     const t = 0x8fd6ff;
     const plain = colourTable(p, RAMPS).table;
     const { table } = colourTable(p, RAMPS, t);
     const mix = (c: number): number => [16, 8, 0].reduce((out, s) => out | (weak((c >> s) & 255, (t >> s) & 255) << s), 0);
-    expect(table.slice(PIXEL_BONE, PIXEL_DEEP)).toEqual(p.colours.map(mix));
+    expect(table.slice(PIXEL_BONE, PIXEL_DEEP)).toEqual([...p.colours.values()].map(mix));
     expect(table.slice(PIXEL_BONE, PIXEL_DEEP)).not.toEqual(plain.slice(PIXEL_BONE, PIXEL_DEEP));
     // The same colours on the primary ramp take the hide's stronger mix: a different result.
     expect(table.slice(PIXEL_BONE, PIXEL_DEEP)).not.toEqual(table.slice(1, 5));
@@ -259,7 +259,7 @@ describe('colourTable: deep', () => {
   const hide = (a: number, t: number): number => Math.floor((62 * a + 38 * t + 50) / 100);
   const each = (c: number, channel: (v: number, s: number) => number): number => [16, 8, 0].reduce((out, s) => out | (channel((c >> s) & 255, s) << s), 0);
   /** A palette whose primary ramp `body` is the four colours; every other ramp is the same four. */
-  const withPrimary = (colours: readonly number[]) => ({ ...palette, colours: [...colours], ramps: { body: [0, 1, 2, 3], spots: [0, 1, 2, 3], belly: [0, 1, 2, 3], ring: [0, 1, 2, 3] } as const });
+  const withPrimary = (colours: readonly number[]) => ({ ...palette, colours: new Map(colours.entries()), ramps: { body: [0, 1, 2, 3], spots: [0, 1, 2, 3], belly: [0, 1, 2, 3], ring: [0, 1, 2, 3] } as const });
   const PRIMARIES: readonly (readonly number[])[] = [
     [0x203040, 0x405060, 0x607080, 0x8090a0],
     [0x000000, 0xffffff, 0xff0000, 0x0000ff],

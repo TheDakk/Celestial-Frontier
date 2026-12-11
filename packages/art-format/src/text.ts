@@ -130,10 +130,10 @@ const layerValueOk = (name: string, v: number): boolean => (GUIDE_LAYERS.include
 
 const INSIDE = ': the text begins inside a block, and a text read after a catalogue already taken must begin with palette, part, scaffold, fallback or species';
 /**
- * What has been read so far: the catalogue, and the colour indices it defines, which its `colours` cannot say (a gap
- * below the highest index is a 0 there, like black).
+ * What has been read so far: the catalogue; its palette's colours, as the reader may add to them; and whether a
+ * catalogue holding those colours has been handed out, which must then keep them as they are.
  */
-interface Taken { readonly catalogue: Catalogue; readonly defined: ReadonlySet<number> }
+interface Taken { readonly catalogue: Catalogue; readonly colours: Map<number, number>; handed: boolean }
 
 /** Reads a text of the format: the whole of a catalogue. A text that breaks a rule is refused whole, by an error in words. */
 export function parseCatalogueText(text: string): Catalogue {
@@ -147,16 +147,17 @@ export function parseCatalogueText(text: string): Catalogue {
  * as parseCatalogueText does, with the words and line numbers of the text alone, and a refused text leaves the reader
  * as it was. Unlike the same text joined after the others, a text cannot go on with their last part, scaffold or
  * palette: one that begins inside a block is refused by name. `catalogue` is what the texts taken so far hold; one it
- * returned is not changed by a later `add`.
+ * returned is not changed by a later `add`. The colours taken before are not copied for a text that brings more, unless
+ * a catalogue holding them has been handed out since they were last copied.
  */
 export function catalogueReader(): { add(text: string): void; catalogue(): Catalogue } {
   let taken = readText('');
-  return { add: (text) => { taken = readText(text, taken); }, catalogue: () => taken.catalogue };
+  return { add: (text) => { taken = readText(text, taken); }, catalogue: () => { taken.handed = true; return taken.catalogue; } };
 }
 
 function readText(text: string, after?: Taken): Taken {
   const base = after?.catalogue;
-  const colourDefined = (index: number): boolean => definedColours.has(index) || after?.defined.has(index) === true;
+  const colourDefined = (index: number): boolean => colours.has(index) || after?.colours.has(index) === true;
   /** After a line that only a block of the text before could hold: said by name while the text has begun no block of its own. */
   const inside = (): string => (after !== undefined && !begun ? INSIDE : '');
   let begun = false;
@@ -165,10 +166,9 @@ function readText(text: string, after?: Taken): Taken {
   const scaffolds = new Map<string, Scaffold>();
   const fallbacks = new Map<string, string>();
   const species = new Map<string, Species>();
-  const colours: number[] = [];
+  const colours = new Map<number, number>();
   const ramps = record<readonly [number, number, number, number]>();
   const palette: { outline?: number; eye?: number; eyeHighlight?: number; glow?: number } = {};
-  const definedColours = new Set<number>();
   const usedColours: number[] = [];
   const speciesColours: { key: string; line: number; index: number }[] = [];
   let sawPalette = false;
@@ -292,9 +292,7 @@ function readText(text: string, after?: Taken): Taken {
           if (index < 0) throw new Error(`line ${n}: bad colour index ${index}`);
           if (!/^[0-9a-fA-F]{6}$/.test(args[1] as string)) throw new Error(`line ${n}: bad colour`);
           if (colourDefined(index)) throw new Error(`line ${n}: duplicate colour ${index}`);
-          definedColours.add(index);
-          while (colours.length <= index) colours.push(0);
-          colours[index] = parseInt(args[1] as string, 16);
+          colours.set(index, parseInt(args[1] as string, 16));
         } else if (word === 'ramp') {
           need(5);
           const name = own(checkName(args[0] as string, n));
@@ -446,16 +444,18 @@ function readText(text: string, after?: Taken): Taken {
   // Nothing was refused: only now is what the text holds joined to what was taken before, in a catalogue of its own.
   const set = base?.palette ?? { outline: 0, eye: 0, eyeHighlight: 0, glow: 0 };
   const settings = { outline: palette.outline ?? set.outline, eye: palette.eye ?? set.eye, eyeHighlight: palette.eyeHighlight ?? set.eyeHighlight, glow: palette.glow ?? set.glow };
-  if (after === undefined || base === undefined) return { catalogue: { parts, scaffolds, palette: { colours, ramps, ...settings }, fallbacks, species }, defined: definedColours };
-  const allColours = [...base.palette.colours];
-  while (allColours.length < colours.length) allColours.push(0);
-  for (const index of definedColours) allColours[index] = colours[index] as number;
+  if (after === undefined || base === undefined) return { catalogue: { parts, scaffolds, palette: { colours, ramps, ...settings }, fallbacks, species }, colours, handed: false };
+  // The colours taken before are added to where they are; a catalogue handed out keeps its own, so they are copied
+  // first when one holds them and the text brings more.
+  const copied = after.handed && colours.size > 0;
+  const allColours = copied ? new Map(after.colours) : after.colours;
+  for (const [index, rgb] of colours) allColours.set(index, rgb);
   const finished: Palette = { colours: allColours, ramps: Object.assign(record<readonly [number, number, number, number]>(), base.palette.ramps, ramps), ...settings };
   const both: Catalogue = {
     parts: new Map([...base.parts, ...parts]), scaffolds: new Map([...base.scaffolds, ...scaffolds]), palette: finished,
     fallbacks: new Map([...base.fallbacks, ...fallbacks]), species: new Map([...base.species, ...species]),
   };
-  return { catalogue: both, defined: new Set([...after.defined, ...definedColours]) };
+  return { catalogue: both, colours: allColours, handed: after.handed && !copied };
 }
 
 function pixelChar(v: number): string {

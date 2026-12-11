@@ -75,7 +75,7 @@ export function colourTable(
 ): { table: number[]; unknown: string[] } {
   if (tint !== undefined && !(Number.isInteger(tint) && tint >= 0 && tint <= 0xffffff)) throw new RangeError(`bad tint ${String(tint)}`);
   const unknown: string[] = [];
-  const rgb = (index: number): number => palette.colours[index] ?? 0;
+  const rgb = (index: number): number => palette.colours.get(index) ?? 0;
   const ramp = (name: string): number[] => {
     const indices = Object.hasOwn(palette.ramps, name) ? palette.ramps[name] : undefined;
     if (indices === undefined) {

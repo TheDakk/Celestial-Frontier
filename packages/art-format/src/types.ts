@@ -29,7 +29,12 @@ export interface Part { id: string; family: string; slot: SlotName; tier: SizeTi
 export interface PoseEntry { slot: SlotName; index: number; frame: string; dx: number; dy: number; legs?: number; eyes?: number; }
 export interface Pose { id: string; entries: readonly PoseEntry[]; contact?: readonly [number, number]; }
 export interface Scaffold { id: string; family: string; tier: SizeTier; origin: readonly [number, number]; poses: Readonly<Record<string, Pose>>; }
-export interface Palette { colours: readonly number[]; ramps: Readonly<Record<string, readonly [number, number, number, number]>>; outline: number; eye: number; eyeHighlight: number; glow: number; }
+/**
+ * `colours`: the colour (0xRRGGBB) of each colour number the palette defines, in the order defined. The art numbers
+ * its colours freely, up to MAX_PALETTE_COLOURS, so the numbers are far apart: a number between two that are defined
+ * is no colour, and the palette holds nothing for it.
+ */
+export interface Palette { colours: ReadonlyMap<number, number>; ramps: Readonly<Record<string, readonly [number, number, number, number]>>; outline: number; eye: number; eyeHighlight: number; glow: number; }
 /**
  * A named species: one fixed look, drawn from its own parts (kind `key`) on scaffold `<family>/<key>/<tier>`. `legs` is from LIMB_COUNTS, `eyes` from EYE_COUNTS, `iris` an iris ramp number.
  * `head`: false for a body with no head part, whose eyes sit on its torso. `template`: the name of the pose set the

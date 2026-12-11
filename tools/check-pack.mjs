@@ -2335,7 +2335,9 @@ function reportOf(whole, options, countLevels, findingsOf) {
     scaffolds: whole.scaffolds.size,
     fallbacks: whole.fallbacks.size,
     species: catalogue.species.size,
-    colours: catalogue.palette.colours.length,
+    // One more than the highest colour number the palette defines, 0 with none: what this line has said since the
+    // colours were a list by number. It is the count of the colours only where they are numbered from 0 with no gap.
+    colours: [...catalogue.palette.colours.keys()].reduce((most, number) => Math.max(most, number + 1), 0),
     ramps: Object.keys(catalogue.palette.ramps).length,
   };
   const gapCounts = new Map();

@@ -8,8 +8,14 @@ export interface DisplayFont { readonly line: number; readonly base: number; rea
 /** `ramps`, on an element that names its own: the ramp of its values 1 to 4, then of 5 to 8, and so on in fours. */
 export interface Drawing { readonly w: number; readonly h: number; readonly pixels: Uint8Array; readonly anchor: readonly [number, number];
   readonly ramps?: readonly string[] }
+/**
+ * A sheet's palette: a creature palette's ramps and settings, with its colours as a list by colour number, since a map
+ * picture's pixel is a colour number and is shown straight from the list. The list is as long as the highest number
+ * defined, and a number left out below it holds 0.
+ */
+export type SheetPalette = Omit<Palette, 'colours'> & { readonly colours: readonly number[] };
 /** `defined`: the colour numbers its palette defines, lowest first. A number left out between two of them is no colour. */
-export interface InterfaceSheet { readonly version: 1; readonly palette: Palette; readonly defined: readonly number[]; readonly font: DisplayFont;
+export interface InterfaceSheet { readonly version: 1; readonly palette: SheetPalette; readonly defined: readonly number[]; readonly font: DisplayFont;
   readonly icons: ReadonlyMap<string, Drawing>; readonly elements: ReadonlyMap<string, Drawing>; readonly pieces: ReadonlyMap<string, Piece> }
 
 /** The code point drawn for a character the font has no glyph for. Every sheet has it. */
@@ -305,6 +311,6 @@ export function parseInterfaceSheet(text: string): InterfaceSheet {
   if (!glyphs.has(BOX_GLYPH)) fail(last, `no glyph ${codePointLabel(BOX_GLYPH)}`);
   if (!icons.has(STAND_IN_ICON)) fail(last, `no icon named ${STAND_IN_ICON}`);
   // A sheet's palette has no outline, eye, highlight or glow colour: those four belong to creatures and stay 0.
-  const palette: Palette = { colours, ramps, outline: 0, eye: 0, eyeHighlight: 0, glow: 0 };
+  const palette: SheetPalette = { colours, ramps, outline: 0, eye: 0, eyeHighlight: 0, glow: 0 };
   return { version: 1, palette, defined: [...definedColours].sort((a, b) => a - b), font: { ...metrics, glyphs }, icons, elements, pieces };
 }
