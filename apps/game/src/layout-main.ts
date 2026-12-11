@@ -5,6 +5,9 @@
    &sheet=<address> (an interface sheet fetched the same way and used in place of the placeholder one; without it the
    proof of the interface kit reads the placeholder pieces of the test parts) &pieces=placeholder (any state drawn with
    those placeholder pieces, for a still; the Compendium's states are drawn with them always)
+   &packs=<address> (a list fetched from this page's own server, `{ "sheet": [...], "parts": [...], "kits": [...] }`,
+   each an array of addresses: what &sheet=, &parts= and &kits= would name, for more packs than an address can hold;
+   one of the three named in the address itself is taken before the list's)
    &motion=full (what moves is drawn moving, for a still of it; every check runs without it). Never part of the game's own page. */
 import { V5_SCHEMA_KEY, createMemoryBackend, importSaveV2, initializeFreshV5, type StorageBackend } from '@cf/persistence';
 import { createBus } from './bus';
@@ -84,9 +87,23 @@ const press = (target: EventTarget, key: string): void => {
   target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 };
 
-/** The texts at these addresses of the page's own server, in order; the placeholder ones when none is named. */
-async function textsOf(name: string, placeholder: readonly string[]): Promise<readonly string[]> {
-  const named = (params.get(name) ?? '').split(',').filter((address) => address !== '');
+/** The list &packs= names, fetched once: the addresses of a sheet, of parts packs and of kits; none without it. */
+let listed: Promise<Readonly<Record<string, unknown>>> | undefined;
+function packList(): Promise<Readonly<Record<string, unknown>>> {
+  const address = params.get('packs');
+  listed ??= address === null || address === '' ? Promise.resolve({}) : fetch(new URL(address, location.origin)).then(async (answer) => {
+    if (!answer.ok) throw new Error(`packs: ${address} answered ${answer.status}`);
+    return await answer.json() as Record<string, unknown>;
+  });
+  return listed;
+}
+
+/** The texts at these addresses of the page's own server, in order: those the address names, else those of the list
+ *  &packs= names; the placeholder ones when neither names any. */
+async function textsOf(name: 'sheet' | 'parts' | 'kits', placeholder: readonly string[]): Promise<readonly string[]> {
+  const inAddress = (params.get(name) ?? '').split(',').filter((address) => address !== '');
+  const inList = (await packList())[name];
+  const named = inAddress.length > 0 ? inAddress : Array.isArray(inList) ? inList.filter((address): address is string => typeof address === 'string' && address !== '') : [];
   if (named.length === 0) return placeholder;
   return Promise.all(named.map(async (address) => {
     const answer = await fetch(new URL(address, location.origin));

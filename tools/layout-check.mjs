@@ -11,7 +11,8 @@
 // walked through it by the Tab key to see that every kind of control shows the keyboard's hold.
 // Where the ignored art-packs/ folder holds every pack of the manifest, each right (tools/verify-packs.mjs), the
 // Compendium's states are laid out once more with the REAL packs (the interface sheet, the parts packs and the scenery
-// kits, through the page's &sheet=, &parts= and &kits=): the real sheet's letters are wider than the placeholder's. Where
+// kits, through the page's &packs=, the address of a list of them that this tool's server answers: several hundred
+// addresses are more than an address may hold): the real sheet's letters are wider than the placeholder's. Where
 // the folder is absent or not whole that pass is skipped, and one line says so: a fresh clone is judged without it.
 // Usage: node tools/layout-check.mjs [--selftest] [--real] [--plant <fault>]
 //   --selftest       only prove the check: each planted fault must be reported as itself and as nothing else
@@ -76,7 +77,7 @@ const HELD_SAVES = ['newer', 'unavailable'];
 const CASE_TIMEOUT_MS = 20_000;
 const WORKERS = 6;
 // The pass with the real packs: the phones and the pixel ratios it adds to the six sizes, how long a page may take
-// to read 42 packs, and how many pages of one browser read them at once.
+// to read the packs (several hundred, 74 MB of text), and how many pages of one browser read them at once.
 const REAL_PHONES = [[390, 844], [360, 640]];
 const REAL_RATIOS = [2, 2.625, 3];
 const REAL_TIMEOUT_MS = 90_000;
@@ -103,21 +104,31 @@ if (browserPath === undefined) cannotRun('no Chromium-family browser found; set 
 const built = spawnSync(process.execPath, [VITE, 'build', '--mode', 'layout'], { cwd: APP, encoding: 'utf8' });
 if (built.status !== 0) cannotRun(`the layout page did not build:\n${built.stdout}${built.stderr}`);
 
-/** The real packs as the page's address names them, where art-packs/ holds every pack of the manifest and each is
- *  right (the build has then copied them beside the page); null where it does not. */
+/** Where this tool's server answers the list of the real packs: what the page's &packs= is given. */
+const REAL_LIST = '/real-packs.json';
+/** The addresses of the real packs by what they are (the page's own &sheet=, &parts= and &kits=, as lists), where
+ *  art-packs/ holds every pack of the manifest and each is right (the build has then copied them beside the page);
+ *  null where it does not. */
 function realPacks() {
   const verified = spawnSync(process.execPath, [join(REPO_ROOT, 'tools', 'verify-packs.mjs')], { cwd: REPO_ROOT, encoding: 'utf8' });
   if (verified.status !== 0 || /: absent/.test(verified.stdout)) return null;
   const { packs } = JSON.parse(readFileSync(join(REPO_ROOT, 'packs', 'manifest.json'), 'utf8'));
-  const of = (kind) => packs.filter((pack) => pack.kind === kind).map((pack) => `art-packs/${pack.file}`).join(',');
-  if ([...packs].some((pack) => !existsSync(join(DIST, 'art-packs', pack.file))) || of('interface') === '') return null;
+  const of = (kind) => packs.filter((pack) => pack.kind === kind).map((pack) => `art-packs/${pack.file}`);
+  if ([...packs].some((pack) => !existsSync(join(DIST, 'art-packs', pack.file))) || of('interface').length === 0) return null;
   return { sheet: of('interface'), parts: of('parts'), kits: of('scene') };
 }
-const real = realPacks();
+const realList = realPacks();
+/** What a case of the real pass adds to its address: the list's address, never the several hundred packs' own. */
+const real = realList === null ? null : { packs: REAL_LIST.slice(1) };
 
 // The built page, and the packs the build copied beside it, served to this machine only.
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.txt': 'text/plain; charset=utf-8' };
 const server = createServer((request, response) => {
+  if (realList !== null && (request.url ?? '').split('?')[0] === REAL_LIST) {
+    response.setHeader('Content-Type', 'application/json; charset=utf-8');
+    response.end(JSON.stringify(realList));
+    return;
+  }
   const path = normalize(join(DIST, decodeURIComponent((request.url ?? '/').split('?')[0])));
   if (!path.startsWith(DIST) || !existsSync(path) || TYPES[extname(path)] === undefined) { response.statusCode = 404; response.end(); return; }
   response.setHeader('Content-Type', TYPES[extname(path)]);
@@ -227,7 +238,7 @@ async function openPage({ send, listeners } = main) {
     await page('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: one.ratio === undefined ? 1 : 0, mobile: false });
     const load = new Promise((resolve) => { loaded = resolve; });
     await page('Page.navigate', { url: `${origin}/layout.html?${new URLSearchParams(one.query)}` });
-    const most = one.query.sheet === undefined ? CASE_TIMEOUT_MS : REAL_TIMEOUT_MS;
+    const most = one.query.packs === undefined ? CASE_TIMEOUT_MS : REAL_TIMEOUT_MS;
     await within(load, 'loading the page', most);
     const out = await within(page('Runtime.evaluate', {
       expression: '(async () => JSON.stringify({ fixtures: await window.__cfLayoutReady, problems: await window.__cfLayoutProblems() }))()',
@@ -275,7 +286,7 @@ async function kitProofs(page, ratio) {
 }
 
 const nameOf = (one) => `${one.query.fixture} ${one.size.join('x')}${one.ratio === undefined ? '' : ` at a pixel ratio of ${one.ratio}`} ${one.query.input}${one.query.text ? ` text ${one.query.text}` : ''}${one.query.locale === 'en' ? '' : ` ${one.query.locale}`}`
-  + `${one.query.save === 'ok' ? '' : ` save ${one.query.save}`}${one.query.fault ? ` fault ${one.query.fault}` : ''}${one.query.sheet === undefined ? '' : ' with the real packs'}`;
+  + `${one.query.save === 'ok' ? '' : ` save ${one.query.save}`}${one.query.fault ? ` fault ${one.query.fault}` : ''}${one.query.packs === undefined ? '' : ' with the real packs'}`;
 const lineOf = (problem) => `${problem.kind}: ${problem.ids.join(' + ')}${problem.ids.length > 0 ? ' — ' : ''}${problem.detail}`;
 const caseOf = (fixture, size, input, more = {}) => ({ size, query: { fixture, input, text: '', locale: 'en', save: 'ok', ...more } });
 
