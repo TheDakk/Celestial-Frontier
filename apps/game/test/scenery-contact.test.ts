@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PIXEL_EYE } from '@cf/art-format';
-import { composeScene, parseSceneKit, shadowColour, shadowShade, waterSteps } from '@cf/art-scene';
+import { composeScene, parseSceneKit, shadowColour, shadowShade, submergedColour, waterSteps } from '@cf/art-scene';
 import { testSceneKitText } from '@cf/art-testparts';
 import { paintScene, sceneLayers, stoodResident, type Resident, type SceneFrame, type SceneLayers, type Stood } from '../src/scenery';
 
@@ -115,12 +115,12 @@ describe('far to near, all together', () => {
     }
     // The same picture said to be of the land is seen: the ground plane hid it, not the order.
     expect(count(paint([{ ...wet, setting: 'land' }, plant, flyer]), BLUE)).toBe(1);
-    // In the water too the nearer is over the farther: two swimmers in the band, given either way.
+    // In the water too the nearer is over the farther: two waders in the band, given either way.
     const band = layers.water!;
     const row = band.first + 30 <= band.last ? band.first + 30 : band.last;
     const pool = composed.slots.water[0]!;
     const [back, front] = [{ x: pool.x, ground: row - 4 }, { x: pool.x + 12, ground: row }];
-    for (const stood of orders<Stood>({ picture: solid(W, H, GREEN), ...back, mirrored: false, kind: 'animal', setting: 'water' }, { picture: solid(W, H, PINK), ...front, mirrored: false, kind: 'animal', setting: 'water' })) {
+    for (const stood of orders<Stood>({ picture: solid(W, H, GREEN), ...back, mirrored: false, kind: 'animal', setting: 'shore' }, { picture: solid(W, H, PINK), ...front, mirrored: false, kind: 'animal', setting: 'shore' })) {
       const frame = paintScene({ ...layers, ground: new Uint16Array(layers.ground.length), frame: new Uint16Array(layers.frame.length) }, kit, 'day', 'land', { ...still, stood });
       // Above the far one's surface row both are drawn whole: where they overlap there, the near one.
       const seen = new Set<number>();
@@ -258,47 +258,106 @@ describe('contact (the named improvement)', () => {
     expect(shadowsAt(kitless)).toEqual([]);
   });
 
-  it('what is in the water stands part below the surface: seven sixteenths of a swimmer, six of one at the shore, with a wake and a waterline, all in the band\'s own tones', () => {
+  it('at the shore a picture stands six sixteenths below the surface, with a wake and a waterline, all in the band\'s own tones', () => {
     const band = layers.water!;
     const steps = waterSteps(band.base, band.mixes);
-    const tall = 32;
-    for (const [setting, under] of [['water', 14], ['shore', 12]] as const) {
+    const [tall, under] = [32, 12];
+    for (const place of composed.slots.water) {
+      const stood: Stood = { ...stoodOn(place, block(30, tall)), setting: 'shore' };
+      const frame = paint([stood]);
+      const rows = [...frame.pixels].flatMap((v, i) => (frame.colours[v] === PINK ? [Math.floor(i / frame.w)] : []));
+      // Its top is the drawn height less the rows under water above the surface, and nothing of it is drawn below the surface.
+      expect(Math.max(...rows), place.name).toBe(place.ground);
+      expect(Math.min(...rows)).toBe(place.ground - (tall - under) + 1);
+      const marks = changed(frame);
+      expect(marks.length).toBeGreaterThan(10);
+      for (const [x, y] of marks) {
+        // Only water is changed, to a tone of the band; on the surface row and the three under it.
+        const [now, was] = [frame.pixels[y * frame.w + x]!, bare.pixels[y * frame.w + x]!];
+        expect(steps.isWater(was) && steps.isWater(now), `${x},${y}`).toBe(true);
+        expect(y).toBeGreaterThanOrEqual(place.ground);
+        expect(y).toBeLessThanOrEqual(place.ground + 3);
+        expect(y).toBeLessThanOrEqual(band.last);
+      }
+      // On the surface row the ripples are beside the body and lighter; under the body the wake is darker.
+      const beside = marks.filter(([, y]) => y === place.ground);
+      expect(beside.length).toBeGreaterThan(0);
+      for (const [x, , now, was] of beside) {
+        expect(x < place.x - 14 || x > place.x + 14).toBe(true);
+        expect(lightness(now)).toBeGreaterThan(lightness(was));
+      }
+      const wake = marks.filter(([x, y]) => y === place.ground + 1 && x > place.x - 14 && x < place.x + 14);
+      expect(wake.length).toBeGreaterThan(8);
+      for (const [, , now, was] of wake) expect(lightness(now)).toBeLessThan(lightness(was));
+      // Two and three rows under, beneath the body, there is nothing but the wake: broken, and thinner than the body.
+      const deep = marks.filter(([x, y]) => y >= place.ground + 2 && x > place.x - 14 && x < place.x + 14);
+      expect(deep.length, `${place.name} wake`).toBeGreaterThan(4);
+      expect(deep.length).toBeLessThan(2 * 27);
+      for (const [, , now, was] of deep) expect(lightness(now)).toBeLessThan(lightness(was));
+    }
+  });
+
+  it('a swimmer is in the water, not on it: its back alone above the surface, the waterline across it, and the rest under water in the water\'s own colour', () => {
+    const band = layers.water!;
+    const steps = waterSteps(band.base, band.mixes);
+    const GOLD = 0xffd020;
+    const gold = { buffer: { w: 30, h: 0, pixels: new Uint8Array(0) }, table: Array.from({ length: PIXEL_EYE + 1 }, (_, v) => (v === PIXEL_EYE ? GOLD : 0)), rim };
+    const body = (tall: number) => ({ ...gold, buffer: { w: 30, h: tall, pixels: new Uint8Array(30 * tall).fill(PIXEL_EYE) } });
+    // A body 32 rows tall shows 4 rows of back; one 9 tall the 2 rows every swimmer shows.
+    for (const [tall, back] of [[32, 4], [9, 2], [16, 2]] as const) {
       for (const place of composed.slots.water) {
-        const stood: Stood = { ...stoodOn(place, block(30, tall)), setting };
-        const frame = paint([stood]);
-        const rows = [...frame.pixels].flatMap((v, i) => (frame.colours[v] === PINK ? [Math.floor(i / frame.w)] : []));
-        // Its top is the drawn height less the rows under water above the surface, and nothing of it is drawn below the surface.
-        expect(Math.max(...rows), `${setting} ${place.name}`).toBe(place.ground);
-        expect(Math.min(...rows)).toBe(place.ground - (tall - under) + 1);
-        const marks = changed(frame);
-        expect(marks.length).toBeGreaterThan(10);
-        for (const [x, y] of marks) {
-          // Only water is changed, to a tone of the band; on the surface row and the three under it.
-          const [now, was] = [frame.pixels[y * frame.w + x]!, bare.pixels[y * frame.w + x]!];
-          expect(steps.isWater(was) && steps.isWater(now), `${x},${y}`).toBe(true);
-          expect(y).toBeGreaterThanOrEqual(place.ground);
-          expect(y).toBeLessThanOrEqual(place.ground + 3);
-          expect(y).toBeLessThanOrEqual(band.last);
+        const frame = paint([{ picture: body(tall), x: place.x, ground: place.ground, mirrored: false, kind: 'animal', setting: 'water' }]);
+        const label = `${tall} tall on ${place.name}`;
+        const colourAt = (x: number, y: number): number => frame.colours[frame.pixels[y * frame.w + x]!]!;
+        const own = [...frame.pixels].flatMap((v, i) => (frame.colours[v] === GOLD ? [Math.floor(i / frame.w)] : []));
+        // In its own colour: the back strip alone, its last row on the place's row.
+        expect([Math.min(...own), Math.max(...own)], label).toEqual([place.ground - back + 1, place.ground]);
+        expect(own).toHaveLength(30 * back);
+        const [left, right] = [place.x - 14, place.x + 15];
+        // The waterline: the row under the surface is water across the whole body, a step darker but for one column in eight.
+        let [darker, kept] = [0, 0];
+        for (let x = left; x <= right; x++) {
+          const [now, was] = [frame.pixels[(place.ground + 1) * frame.w + x]!, bare.pixels[(place.ground + 1) * frame.w + x]!];
+          expect(steps.isWater(now), `${label} line at ${x}`).toBe(true);
+          if (now === was) kept += 1; else { expect(now).toBe(steps.darker.get(was) ?? was); darker += 1; }
         }
-        // On the surface row the ripples are beside the body and lighter; under the body the wake is darker.
-        const beside = marks.filter(([, y]) => y === place.ground);
+        expect(darker).toBeGreaterThan(15);
+        expect(kept).toBeGreaterThan(0);
+        // Under it, every pixel of the body down to its foot or the band's last row: where the scene shows the water
+        // there, the body's colour half and half with the water's own a step darker (the wake's tone); never lighter
+        // than the lighter of the two, and never the body's own colour.
+        let [tinted, tones] = [0, new Set<number>()];
+        const foot = place.ground + (tall - back);
+        for (let y = place.ground + 2; y <= foot + 4 && y < frame.h; y++) {
+          for (let x = left; x <= right; x++) {
+            const i = y * frame.w + x;
+            const open = layers.ground[i] === 0 && layers.frame[i] === 0 && steps.isWater(bare.pixels[i]!);
+            // Past its foot, past the band, or where the scene does not show the water: nothing of it.
+            if (y > foot || y > band.last || !open) { expect(colourAt(x, y), `${label} ${x},${y}`).toBe(bare.colours[bare.pixels[i]!]); continue; }
+            const water = bare.colours[steps.darker.get(bare.pixels[i]!) ?? bare.pixels[i]!]!;
+            expect(colourAt(x, y), `${label} ${x},${y}`).toBe(submergedColour(GOLD, water));
+            expect(lightness(colourAt(x, y))).toBeLessThanOrEqual(Math.max(lightness(GOLD), lightness(water)));
+            expect(lightness(colourAt(x, y))).toBeLessThan(lightness(GOLD));
+            tinted += 1;
+            tones.add(colourAt(x, y));
+          }
+        }
+        expect(tinted, label).toBeGreaterThan(30 * Math.min(3, tall - back - 1));
+        // The water's own tones show through: more than one where the band has ripples under it (a tall body crosses some).
+        if (tall === 32) expect(tones.size).toBeGreaterThan(1);
+        // Beside it on the surface row, the ripples: lighter water, as at the shore.
+        const beside = changed(frame).filter(([x, y]) => y === place.ground && (x < left || x > right));
         expect(beside.length).toBeGreaterThan(0);
-        for (const [x, , now, was] of beside) {
-          expect(x < place.x - 14 || x > place.x + 14).toBe(true);
-          expect(lightness(now)).toBeGreaterThan(lightness(was));
-        }
-        const wake = marks.filter(([x, y]) => y === place.ground + 1 && x > place.x - 14 && x < place.x + 14);
-        expect(wake.length).toBeGreaterThan(8);
-        for (const [, , now, was] of wake) expect(lightness(now)).toBeLessThan(lightness(was));
-        // Two and three rows under, beneath the body, there is nothing but the wake: broken, and thinner than the body.
-        const deep = marks.filter(([x, y]) => y >= place.ground + 2 && x > place.x - 14 && x < place.x + 14);
-        expect(deep.length, `${setting} ${place.name} wake`).toBeGreaterThan(4);
-        expect(deep.length).toBeLessThan(2 * 27);
-        for (const [, , now, was] of deep) expect(lightness(now)).toBeLessThan(lightness(was));
+        for (const [, , now, was] of beside) expect(lightness(now)).toBeGreaterThan(lightness(was));
       }
     }
     // By its place alone, with no setting said, a picture on a water place is in the water.
-    expect(changed(paint([stoodOn(on('water'), block(30, tall))]))).toEqual(changed(paint([{ ...stoodOn(on('water'), block(30, tall)), setting: 'water' }])));
+    expect(changed(paint([stoodOn(on('water'), block(30, 32))]))).toEqual(changed(paint([{ ...stoodOn(on('water'), block(30, 32)), setting: 'water' }])));
+    // Where the water is ice there is no surface: the swimmer is whole on its place in its own colour.
+    const iced = sceneLayers(scene('day', 'frozen'), { ...plain, light: 'day' });
+    expect(iced.water).toBeNull();
+    const frozen = paintScene(iced, kit, 'day', 'land', { ...still, stood: [{ picture: body(32), x: on('water').x, ground: on('water').ground, mirrored: false, kind: 'animal', setting: 'water' }] });
+    expect(frozen.pixels.reduce((n, v) => n + (frozen.colours[v] === GOLD ? 1 : 0), 0)).toBeGreaterThan(30 * 20);
   });
 
   it('the waterline is at the sides of the body as it is drawn: a lopsided picture, facing either way', () => {
@@ -307,7 +366,7 @@ describe('contact (the named improvement)', () => {
     const pixels = Uint8Array.from({ length: 30 * 32 }, (_, i) => (i < 30 * 16 || i % 30 < 10 ? PIXEL_EYE : 0));
     const lopsided = { buffer: { w: 30, h: 32, pixels }, table: PINK_TABLE, rim };
     for (const mirrored of [false, true]) {
-      const frame = paint([{ picture: lopsided, x: place.x, ground: place.ground, mirrored, kind: 'animal', setting: 'water' }]);
+      const frame = paint([{ picture: lopsided, x: place.x, ground: place.ground, mirrored, kind: 'animal', setting: 'shore' }]);
       const row = (y: number): number[] => Array.from({ length: frame.w }, (_, x) => x).filter((x) => frame.colours[frame.pixels[y * frame.w + x]!] === PINK);
       // The leg on the surface row: left of the middle as drawn, right of it mirrored.
       const leg = row(place.ground);
@@ -332,10 +391,10 @@ describe('contact (the named improvement)', () => {
       const marks = [...frame.pixels].flatMap((v, i) => (v !== tone && frame.colours[v] !== PINK ? [Math.floor(i / w)] : []));
       return { top: Math.min(...pink), foot: Math.max(...pink), marks };
     };
-    // In the band: seven sixteenths under, and marks on the surface row and the three under it.
+    // In the band: its back (2 rows of 16) above the surface, and marks from the surface row down to the band's last, where the body shows under water.
     const inBand = look(paint([swimmer(15)], sea));
-    expect([inBand.top, inBand.foot]).toEqual([15 - 8, 15]);
-    expect([Math.min(...inBand.marks), Math.max(...inBand.marks)]).toEqual([15, 18]);
+    expect([inBand.top, inBand.foot]).toEqual([14, 15]);
+    expect([Math.min(...inBand.marks), Math.max(...inBand.marks)]).toEqual([15, 20]);
     // On the band's last row but one: the wake's rows past the band are not drawn, though the water there is the same tone.
     const atFoot = look(paint([swimmer(19)], sea));
     expect(atFoot.foot).toBe(19);

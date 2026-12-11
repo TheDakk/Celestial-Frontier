@@ -1,7 +1,8 @@
 /*
  * Contact: what joins a picture stood in a scene to the place it stands on. Under what stands on the ground lies a
- * shadow on the kit's own pixels; what is in the water or at the shore stands part below the surface, with a broken
- * wake under the line and ripples at its sides. What is in the air has neither.
+ * shadow on the kit's own pixels; what is at the shore stands part below the surface, with a broken wake under the
+ * line and ripples at its sides; what is of the water alone is in it, its back above the surface and the rest seen
+ * through the water. What is in the air has none of these.
  *
  * A stood picture keeps its pixels: contact changes only the scene's pixels round it, and how many of the picture's
  * lower rows are drawn. The game draws its pictures itself (it mirrors them and gives each colour a place of its
@@ -25,10 +26,27 @@ export interface ContactPlace { readonly x: number; readonly ground: number }
 const contactStream = (worldSeed: number, place: ContactPlace, mark: string): (() => number) =>
   artStream(`scene\u0000${String(worldSeed)}\u0000contact`, `${mark}:${String(place.x)},${String(place.ground)}`, SCENE_RENDERER_VERSION);
 
-/** Sixteenths of a picture's drawn height that stand below the water's surface: a creature of the water only, and one of both the ground and the water at the shore. */
-export const WADE_SIXTEENTHS = Object.freeze({ water: 7, shore: 6 });
-/** The rows of a picture `drawnHeight` rows tall that stand below the surface. */
-export const wadeRows = (drawnHeight: number, setting: 'water' | 'shore'): number => (drawnHeight * WADE_SIXTEENTHS[setting]) >> 4;
+/** Sixteenths of a picture's drawn height that stand below the water's surface for a creature of both the ground and the water, at the shore. */
+export const WADE_SIXTEENTHS = Object.freeze({ shore: 6 });
+/** The fewest rows of its back a swimmer shows above the surface. */
+const BACK_ROWS_LEAST = 2;
+/** The rows of a swimmer's back that show above the surface: the top eighth of its drawn height, two rows at least (a picture shorter than that, all of it). */
+export const backRows = (drawnHeight: number): number => Math.min(drawnHeight, Math.max(BACK_ROWS_LEAST, drawnHeight >> 3));
+/**
+ * The rows of a picture `drawnHeight` rows tall that stand below the surface. A creature of the water only is IN the
+ * water: all of it but its back. One at the shore wades.
+ */
+export const wadeRows = (drawnHeight: number, setting: 'water' | 'shore'): number =>
+  (setting === 'water' ? drawnHeight - backRows(drawnHeight) : (drawnHeight * WADE_SIXTEENTHS.shore) >> 4);
+
+/**
+ * A colour seen under the water: half its own and half the water's there, each channel rounded half up (the half and
+ * half of the band's own mixed tones). `water` is the colour of the water at that pixel as the wake shows it, a step
+ * darker: so what is under water is tinted and darkened by the water it is in, row by row, and no colour is made up.
+ */
+export function submergedColour(colour: number, water: number): number {
+  return [16, 8, 0].reduce((out, shift) => out | (((((colour >>> shift) & 255) + ((water >>> shift) & 255)) * 2 + 2) >> 2) << shift, 0);
+}
 
 /** How wide a shadow is for a picture `drawnWidth` columns wide: three quarters for an animal, five eighths for a plant. */
 export const shadowWidth = (drawnWidth: number, kind: StoodKind): number => (kind === 'plant' ? (drawnWidth * 5) >> 3 : (drawnWidth * 3) >> 2);

@@ -42,16 +42,28 @@ describe('what the landing screen stands', () => {
       expect(screen.shown()!.painted.poses[i]).toBe('rest');
       expect(stood.rest!.buffer.pixels).toEqual(stood.picture.buffer.pixels);
     });
-    // The landing has a creature that is not on the land, and the painter is told so.
-    expect(new Set(input.stood.map((stood) => stood.setting)).size).toBeGreaterThan(1);
+    // The placeholder kit's river is 29 rows deep and its water places 9 and 14 rows above its bed: no swimmer of
+    // Earth's (the shortest is drawn 18 rows tall, 16 of them under water) has the depth to be in it, so the one
+    // this landing meets is passed over, said, and all who stand are of the land. (Until the swimmers' rule one
+    // stood ON the water here.)
+    expect(new Set(input.stood.map((stood) => stood.setting))).toEqual(new Set(['land']));
+    expect(screen.shown()!.gaps).toContain('room:water');
     // Room: the planner is given the scene's size, its water band and each species' drawn box, from the very picture stood.
     const { boxOf, planResidents } = await import('../src/scenery');
     const asked = painted.plans.at(-1) as Parameters<typeof planResidents>[0];
-    const layers = painted.calls.at(-1)![0] as { w: number; h: number; water: { first: number; last: number } | null };
+    const layers = painted.calls.at(-1)![0] as { w: number; h: number; ground: Uint16Array; water: { first: number; last: number } | null };
     expect(asked.scene).toEqual({ w: layers.w, h: layers.h });
     expect([asked.scene!.w, asked.scene!.h]).toEqual([480, 270]);
     expect(layers.water).not.toBeNull();
-    expect(asked.band).toEqual(layers.water);
+    expect([asked.band!.first, asked.band!.last]).toEqual([layers.water!.first, layers.water!.last]);
+    // Where the ground plane covers the band, the planner is told: a swimmer is not stood under the bank.
+    let [covered, open] = [0, 0];
+    for (let y = layers.water!.first; y <= layers.water!.last; y++) for (let x = 0; x < layers.w; x += 7) {
+      expect(asked.band!.covered!(x, y)).toBe(layers.ground[y * layers.w + x] !== 0);
+      if (layers.ground[y * layers.w + x] !== 0) covered += 1; else open += 1;
+    }
+    expect(open).toBeGreaterThan(0);
+    expect(asked.band!.covered!(-1, layers.water!.first)).toBe(false);
     all.forEach((one, i) => {
       const box = asked.boxOf!(one.genome);
       expect(box, `stood ${i}`).toEqual(boxOf(input.stood[i]!.rest!.buffer as never));

@@ -14,13 +14,13 @@
 
    CONTACT is an improvement on the legacy game (Dakk's rule B of 2026-12-05; the rule is the composer's,
    `@cf/art-scene` `contact.ts`): what stands on the land has a shadow under it on the kit's own pixels; what is in
-   the water or at the shore of a scene with liquid water stands part below the surface, with a wake and ripples;
-   what is in the air has neither. A picture stood where the scene marks no place has no contact.
+   the water or at the shore of a scene with liquid water stands part below the surface, with a wake and ripples
+   (a swimmer all but its back, seen through the water); what is in the air has neither. A picture stood where the scene marks no place has no contact.
 
    A picture's value is a place in its colour list. Whole-number arithmetic only. */
 import { showColours } from '@cf/art-compose';
 import {
-  FLORA_BASE, FLORA_SPAN, flattenScene, layShadow, layWaterline, shadowColour, shadowShade, shadowWidth, standPicture, wadeRows, wakeCells, waterSteps,
+  FLORA_BASE, FLORA_SPAN, flattenScene, layShadow, layWaterline, shadowColour, shadowShade, shadowWidth, standPicture, submergedColour, wadeRows, wakeCells, waterSteps,
   type ComposedScene, type SceneKit, type SceneLight, type ScenePicture, type SceneRoute,
 } from '@cf/art-scene';
 import type { WeatherToken } from '@cf/domain-landing';
@@ -202,6 +202,13 @@ function drawFalling(pixels: Uint16Array, w: number, h: number, token: WeatherTo
   }
 }
 
+/** A scene's water as the planner reads it (`planResidents`): the band's rows, and where the ground plane covers it. Null with no liquid band. */
+export function sceneWater(layers: SceneLayers): { readonly first: number; readonly last: number; readonly covered: (x: number, y: number) => boolean } | null {
+  if (layers.water === null) return null;
+  const { w, h, ground } = layers;
+  return { first: layers.water.first, last: layers.water.last, covered: (x, y) => x >= 0 && x < w && y >= 0 && y < h && ground[y * w + x] !== 0 };
+}
+
 export interface SceneFrame {
   readonly w: number; readonly h: number; readonly pixels: Uint16Array; readonly colours: readonly number[];
   /** `clip:<name>` for each picture some drawn part of which fell outside the scene and was dropped, each once. */
@@ -218,9 +225,12 @@ export interface SceneFrame {
  * and the scene's own colour for the picture's setting), and its rim is added after, unlit. `ms` moves what falls.
  *
  * Contact, by a picture's setting, with a kit: on the land a shadow is laid on the kit's pixels before the picture is
- * stood (never on water, never on another stood picture); in the water or at the shore of a scene with liquid water,
- * on a place inside the band, the picture's lower sixteenths stand below the place's row and are not drawn, but as a
- * wake, and the waterline is drawn at its sides; in the air, and with no setting, nothing.
+ * stood (never on water, never on another stood picture); at the shore of a scene with liquid water, on a place
+ * inside the band, the picture's lower sixteenths stand below the place's row and are not drawn, but as a wake, and
+ * the waterline is drawn at its sides; in the water there, a swimmer is IN it: its back alone above the place's row,
+ * the waterline across it on the row under, and below that the rest of it in its own colours through the water's
+ * (`submergedColour`), wherever the scene shows the band's water, down to the band's last row; in the air, and with
+ * no setting, nothing.
  *
  * The points by setting and the waterline are of a bank: a landing by the land or the island route. On the deep, the
  * reef and a deck (`route`, whatever kit stands in for theirs) the pictures are drawn as the legacy game orders
@@ -279,29 +289,37 @@ export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: Sce
     // In the water: the rows below the surface, which is the place's row.
     const wet = banked && band !== null && (setting === 'water' || setting === 'shore') && one.ground >= band.first && one.ground <= band.last ? band : null;
     const wade = wet === null ? 0 : wadeRows(y1 - y0 + 1, setting as 'water' | 'shore');
-    const wake = wet === null ? null : wakeCells(w, one, input.seed);
+    const swims = wet !== null && setting === 'water';
+    const wake = wet === null || swims ? null : wakeCells(w, one, input.seed);
     // Cut by the scene's edge: said, for the planner stands nothing where it does not fit (`room.ts`).
     const [left, right, top] = [column(one.mirrored ? x1 : x0), column(one.mirrored ? x0 : x1), y0 + one.ground + wade - y1];
-    if (left < 0 || right >= w || top < 0 || one.ground >= h) clipped.add(`clip:${one.name ?? 'unnamed'}`);
+    if (left < 0 || right >= w || top < 0 || one.ground + (swims ? wade : 0) >= h) clipped.add(`clip:${one.name ?? 'unnamed'}`);
     for (let py = y0; py <= y1; py++) {
       const y = py + one.ground + wade - y1;
       if (y < 0 || y >= h) continue;
       for (let px = x0; px <= x1; px++) {
         const x = column(px);
         if ((picture.pixels[py * picture.w + px] ?? 0) === 0 || x < 0 || x >= w) continue;
+        const i = y * w + x;
+        let colour = shown[py * picture.w + px]!;
         if (wet !== null && y > one.ground) {
-          const i = y * w + x;
-          if (y <= wet.last && wet.steps.isWater(pixels[i]!) && wake!(x, y - one.ground)) pixels[i] = wet.steps.darker.get(pixels[i]!) ?? pixels[i]!;
-          continue;
+          if (y > wet.last || !wet.steps.isWater(pixels[i]!)) continue;
+          if (!swims) {
+            if (wake!(x, y - one.ground)) pixels[i] = wet.steps.darker.get(pixels[i]!) ?? pixels[i]!;
+            continue;
+          }
+          // A swimmer under the surface: the row under it is the waterline's; below, its own colour through the
+          // water's there, a step darker as under a wake.
+          if (y === one.ground + 1) continue;
+          colour = submergedColour(colour, colours[wet.steps.darker.get(pixels[i]!) ?? pixels[i]!]!);
         }
-        const colour = shown[py * picture.w + px]!;
         let place = places.get(colour);
         if (place === undefined) {
           place = colours.length;
           places.set(colour, place);
           colours.push(colour);
         }
-        pixels[y * w + x] = place;
+        pixels[i] = place;
       }
     }
     if (wet !== null) {

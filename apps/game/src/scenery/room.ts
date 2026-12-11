@@ -43,14 +43,17 @@ export function boxOf(picture: Buffer): Box | null {
 export interface Standing {
   /** Faces left: the box is turned about its middle drawn column. */
   readonly mirrored?: boolean;
-  /** The rows of it that stand below the place's row, under the water's surface, and are not drawn. */
+  /** The rows of it that stand below the place's row, under the water's surface. */
   readonly sunk?: number;
+  /** Those rows are drawn too (a swimmer, seen through the water): left out, they are not, and take no room (a wader). */
+  readonly below?: boolean;
 }
 
 /** Where a box is drawn when it stands on a place: the same arithmetic as `standPicture`. */
 export function rectAt(box: Box, at: { readonly x: number; readonly ground: number }, standing: Standing = {}): Rect {
   const x0 = standing.mirrored === true ? at.x - (box.w - 1 - box.left) : at.x - box.left;
-  return { x0, x1: x0 + box.w - 1, y0: at.ground + (standing.sunk ?? 0) - box.h + 1, y1: at.ground };
+  const sunk = standing.sunk ?? 0;
+  return { x0, x1: x0 + box.w - 1, y0: at.ground + sunk - box.h + 1, y1: at.ground + (standing.below === true ? sunk : 0) };
 }
 
 /** The columns two boxes are into each other; 0 when they share no row. */

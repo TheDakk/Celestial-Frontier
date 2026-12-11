@@ -8,7 +8,7 @@ export { ROOM_OVERLAP, boxOf, fits, overlap, rectAt } from './room';
 export type { Box, Rect, Standing } from './room';
 export { readSceneKits } from './scene-kits';
 export type { SceneKits } from './scene-kits';
-export { paintScene, sceneLayers } from './scene-picture';
+export { paintScene, sceneLayers, sceneWater } from './scene-picture';
 export type { ColouredPicture, SceneFrame, SceneLayers, Stood } from './scene-picture';
 export { stoodColours } from './stood-light';
 export type { StoodKind, StoodSetting } from './stood-light';

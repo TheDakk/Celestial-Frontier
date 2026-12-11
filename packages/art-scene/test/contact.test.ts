@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { testSceneKitText } from '@cf/art-testparts';
 import {
-  SHADOW_ROWS, WADE_SIXTEENTHS, WAKE_ROWS, composeScene, layShadow, layWaterline, parseSceneKit, sceneColours, shadowColour, shadowShade, shadowWidth, wadeRows, wakeCells, waterSteps,
+  SHADOW_ROWS, WADE_SIXTEENTHS, WAKE_ROWS, backRows, composeScene, layShadow, layWaterline, parseSceneKit, sceneColours, shadowColour, shadowShade, shadowWidth, submergedColour, wadeRows, wakeCells, waterSteps,
 } from '../src/index';
 
 const KIT = parseSceneKit(testSceneKitText('land'));
@@ -29,11 +29,20 @@ describe('the measures of contact', () => {
     expect([shadowWidth(0, 'animal'), shadowWidth(1, 'plant')]).toEqual([0, 0]);
   });
 
-  it('seven sixteenths of a swimmer stand below the surface, six of one at the shore', () => {
-    expect(WADE_SIXTEENTHS).toEqual({ water: 7, shore: 6 });
-    expect([wadeRows(32, 'water'), wadeRows(32, 'shore')]).toEqual([14, 12]);
-    expect([wadeRows(21, 'water'), wadeRows(21, 'shore')]).toEqual([9, 7]);
+  it('a swimmer stands below the surface but for its back, six sixteenths of one at the shore; what is under water takes half the water\'s colour', () => {
+    // At the shore six sixteenths stand below the surface. A swimmer is in the water: all of it but its back, the
+    // top eighth of its drawn height and 2 rows at least (the whole of a picture shorter than that).
+    expect(WADE_SIXTEENTHS).toEqual({ shore: 6 });
+    expect([backRows(160), backRows(32), backRows(21), backRows(16), backRows(8), backRows(2), backRows(1), backRows(0)]).toEqual([20, 4, 2, 2, 2, 2, 1, 0]);
+    expect([wadeRows(32, 'water'), wadeRows(32, 'shore')]).toEqual([28, 12]);
+    expect([wadeRows(21, 'water'), wadeRows(21, 'shore')]).toEqual([19, 7]);
+    expect([wadeRows(160, 'water'), wadeRows(2, 'water'), wadeRows(1, 'water')]).toEqual([140, 0, 0]);
     expect(wadeRows(0, 'water')).toBe(0);
+    // Under the surface a colour is half its own and half the water's there, each channel rounded half up.
+    expect(submergedColour(0xff0000, 0x000080).toString(16)).toBe('800040');
+    expect(submergedColour(0x102030, 0x102030)).toBe(0x102030);
+    expect(submergedColour(0x010101, 0x000000)).toBe(0x010101);
+    expect(submergedColour(0xffffff, 0x000000)).toBe(0x808080);
   });
 
   it('a colour in shadow is three parts in four of the shade when whole and two when half, each channel rounded half up', () => {
