@@ -101,7 +101,7 @@ export function specimenFrame(page: CompendiumPage, ports: WindowPorts, room: { 
     const [box, art, over] = [framed.getBoundingClientRect(), specimen.getBoundingClientRect(), plate?.getBoundingClientRect()];
     // (Not laid out: a sheet not yet shown. It is made again when it is.)
     if (over === undefined || art.width === 0 || over.width === 0 || wide === 0) return;
-    // A CSS pixel in art pixels; the specimen is drawn about its room's middle.
+    // An art pixel in CSS pixels; the specimen is drawn about its room's middle.
     const px = art.width / space.w;
     const middle = art.left + art.width / 2;
     if (over.right <= middle - (wide / 2) * px || over.left >= middle + (wide / 2) * px) return;
