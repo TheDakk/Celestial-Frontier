@@ -717,6 +717,43 @@ describe('buildPacks', () => {
   });
 });
 
+describe('buildPacks over the folder of a manifest of the format before', () => {
+  it('removes exactly the files that manifest lists and the new one does not, and says so', async () => {
+    const dir = scratch();
+    const at = { out: join(dir, 'art-packs'), manifestPath: join(dir, 'manifest.json') };
+    mkdirSync(at.out);
+    const old = (file: unknown): Record<string, unknown> => ({ name: String(file), kind: 'parts', file, bytes: 4, sha256: 'a'.repeat(64) });
+    // Format 1 said nothing of what a pack provides: the parser refuses it, and its file names are read all the same.
+    writeFileSync(at.manifestPath, JSON.stringify({ format: 1, packs: [old('parts-shared.txt'), old('parts-growth.txt'), old('species-avian.txt'), old('gone-already.txt'), old('../outside.txt'), old(7), 'not an entry'] }));
+    expect(() => parseManifest(JSON.parse(readFileSync(at.manifestPath, 'utf8')))).toThrow(/format 1 is no longer read/);
+    for (const file of ['parts-shared.txt', 'parts-growth.txt', 'species-avian.txt', 'diary.txt']) writeFileSync(join(at.out, file), 'old\n');
+    writeFileSync(join(dir, 'outside.txt'), 'not a pack\n');
+    const built = await buildPacks({ art: artRepo(REAL()), ...at });
+    expect(built.removed).toEqual({ format: 1, files: ['parts-growth.txt', 'species-avian.txt'] });
+    expect(readdirSync(at.out).sort()).toEqual([...built.packs.map((pack) => pack.file), 'diary.txt'].sort());
+    expect(readFileSync(join(at.out, 'parts-shared.txt'), 'utf8')).not.toBe('old\n');
+    expect(readFileSync(join(dir, 'outside.txt'), 'utf8')).toBe('not a pack\n');
+    expect((await verifyPacks({ manifestPath: at.manifestPath, packsDir: at.out })).problems).toEqual([]);
+    // Built again over its own manifest it removes nothing, and a manifest of no format it knows is not read for names.
+    expect((await buildPacks({ art: artRepo(REAL()), ...at })).removed).toEqual({ format: 2, files: [] });
+    writeFileSync(at.manifestPath, JSON.stringify({ format: 3, packs: [old('diary.txt')] }));
+    expect((await buildPacks({ art: artRepo(REAL()), ...at })).removed).toEqual({ format: null, files: [] });
+    expect(readFileSync(join(at.out, 'diary.txt'), 'utf8')).toBe('old\n');
+  });
+
+  it('the command line says what it removed of a format 1 folder, on a line of its own', async () => {
+    const dir = scratch();
+    const at = { out: join(dir, 'art-packs'), manifestPath: join(dir, 'manifest.json') };
+    mkdirSync(at.out);
+    writeFileSync(at.manifestPath, JSON.stringify({ format: 1, packs: [{ file: 'parts-growth.txt' }, { file: 'species-avian.txt' }] }));
+    for (const file of ['parts-growth.txt', 'species-avian.txt']) writeFileSync(join(at.out, file), 'old\n');
+    const r = spawnSync(process.execPath, ['tools/build-packs.mjs', '--art', artRepo(REAL()), '--out', at.out, '--manifest', at.manifestPath], { cwd: REPO_ROOT, encoding: 'utf8' });
+    expect([r.status, r.stderr]).toEqual([0, '']);
+    expect(r.stdout.split('\n').at(-3)).toBe('build-packs: the manifest replaced was format 1: the 2 pack files it listed that are not written now were removed (parts-growth.txt, species-avian.txt)');
+    expect(readdirSync(at.out)).not.toContain('parts-growth.txt');
+  }, 60_000);
+});
+
 describe('buildPacks and what the packs provide', () => {
   it('a set in which a pack cannot be read after the shared packs alone is refused, and nothing is written', async () => {
     const at = target();

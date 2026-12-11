@@ -13,4 +13,4 @@ export function providesFaults(
 ): string[];
 export function manifestText(packs: readonly BuiltPack[]): string;
 export function buildPacks(options: PackSizes & { art: string; commit?: string; out?: string; manifestPath?: string; kits?: readonly string[] }):
-  Promise<{ commit: string; packs: BuiltPack[] }>;
+  Promise<{ commit: string; packs: BuiltPack[]; removed: { format: 1 | 2 | null; files: string[] } }>;

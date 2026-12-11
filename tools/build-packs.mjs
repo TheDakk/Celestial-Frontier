@@ -4,7 +4,8 @@
 // Prints one line a pack (name, bytes, sha256) and the commit it read. Exit code 1, with the reason, on any refusal:
 // a refused run leaves the manifest and the packs folder as they were. A commit with no parts/palette.txt is refused:
 // no art was found there. The only files it ever removes are packs the manifest it replaces lists and the new one
-// does not; no other file of the packs folder is touched.
+// does not (a manifest of format 1 is read for its file names alone, and the run says what it removed); no other file
+// of the packs folder is touched.
 //
 // The rule, in the manifest's order (names within a row sorted by code unit):
 //   parts-shared                    parts/palette.txt
@@ -406,12 +407,20 @@ function plainFile(path) {
   return stat === undefined ? undefined : stat.isFile();
 }
 
-/** The pack files the manifest at the path lists; none when there is no manifest there or it cannot be read. */
+/**
+ * The pack files the manifest at the path lists, and its format: none, and no format, when there is no manifest there
+ * or it cannot be read. A manifest of format 1 is no longer read by the game, and its folder is still the tool's to
+ * tidy: for this one purpose its entries are read for their file names alone, each taken only when it is a plain file
+ * name (it is joined to the packs folder).
+ */
 function listedFiles(manifestPath) {
+  let json;
   try {
-    return parseManifest(JSON.parse(readFileSync(manifestPath, 'utf8'))).packs.map((pack) => pack.file);
+    json = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    return { format: 2, files: parseManifest(json).packs.map((pack) => pack.file) };
   } catch {
-    return [];
+    if (json?.format !== 1 || !Array.isArray(json.packs)) return { format: null, files: [] };
+    return { format: 1, files: json.packs.map((pack) => pack?.file).filter((file) => typeof file === 'string' && PLAIN_NAME.test(file)) };
   }
 }
 
@@ -427,7 +436,8 @@ export function manifestText(packs) {
  * providesFaults), writes each pack into `out` and then the manifest. It removes from `out` the pack files that the
  * manifest it replaces lists and the new one does not, and no other file. Refused, before anything is written or
  * removed: a commit with no parts/palette.txt (no art was found), and a pack or manifest path that holds something
- * other than a plain file. Resolves to the commit read (its full name) and the manifest's entries.
+ * other than a plain file. Resolves to the commit read (its full name), the manifest's entries, and the files it
+ * removed with the format of the manifest that listed them (listedFiles).
  */
 export async function buildPacks({ art, commit = 'HEAD', out = PACKS_DIR, manifestPath = MANIFEST_PATH, kits, limit, splitOver, pieceMax } = {}) {
   if (typeof art !== 'string' || art === '') throw new Error('no artwork folder given');
@@ -468,13 +478,15 @@ export async function buildPacks({ art, commit = 'HEAD', out = PACKS_DIR, manife
 
   // Names are compared without their case: where the file system does not tell it apart, a pack renamed only in case is the new file.
   const written = new Set(planned.map((pack) => pack.file.toLowerCase()));
-  const dropped = listedFiles(manifestPath).filter((file) => !written.has(file.toLowerCase()));
+  const replaced = listedFiles(manifestPath);
+  const dropped = replaced.files.filter((file) => !written.has(file.toLowerCase()));
   mkdirSync(out, { recursive: true });
   for (const pack of planned) writeFileSync(join(out, pack.file), pack.bytes);
-  for (const file of dropped) if (plainFile(join(out, file)) === true) rmSync(join(out, file));
+  const removed = dropped.filter((file) => plainFile(join(out, file)) === true);
+  for (const file of removed) rmSync(join(out, file));
   mkdirSync(dirname(manifestPath), { recursive: true });
   writeFileSync(manifestPath, text);
-  return { commit: resolved, packs };
+  return { commit: resolved, packs, removed: { format: replaced.format, files: removed } };
 }
 
 if (isMain) {
@@ -494,11 +506,12 @@ if (isMain) {
     process.exit(1);
   }
   try {
-    const { commit, packs } = await buildPacks({
+    const { commit, packs, removed } = await buildPacks({
       art: args.art, commit: args.commit, out: args.out, manifestPath: args.manifest,
       kits: args.kits === undefined ? undefined : args.kits.split(',').filter((region) => region !== ''),
     });
     for (const pack of packs) console.log(`${pack.name} ${pack.bytes} ${pack.sha256}`);
+    if (removed.format === 1) console.log(`build-packs: the manifest replaced was format 1: the ${removed.files.length} pack files it listed that are not written now were removed${removed.files.length === 0 ? '' : ` (${removed.files.join(', ')})`}`);
     console.log(`build-packs: ${packs.length} packs, ${packs.reduce((sum, pack) => sum + pack.bytes, 0)} bytes, from artwork commit ${commit}`);
   } catch (error) {
     console.error(`build-packs: ${error.message}`);
