@@ -314,7 +314,7 @@ describe('Settings', () => {
     // The count, eight names (the longest name a pack has among them) and the row of the rest.
     expect(rows[at]).toEqual(['120', 'ready of', '134']);
     expect(rows.slice(at + 1, at + 10).map((row) => row[1])).toEqual(['refused', 'refused', ...Array.from({ length: 6 }, () => 'stand-in'), 'more not ready']);
-    expect(rows.slice(at + 1, at + 9).some((row) => row[0] === 'parts-quadruped-large-nearLimbs-flipper-fourwinged')).toBe(true);
+    expect(rows.slice(at + 1, at + 9).some((row) => row[0] === 'parts-quadruped-medium-nearLimbs-flipper-fourwinged')).toBe(true);
     expect(rows[at + 9]).toEqual(['6', 'more not ready']);
   });
 

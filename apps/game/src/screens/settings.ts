@@ -75,7 +75,7 @@ const PACK_WORDS = { standin: 'stand-in', refused: 'refused' } as const;
 export const PACKS_NAMED = 8;
 /** What the layout check's Status holds of art packs: a count of three figures, more packs not ready than are named,
  *  and among those the longest name a pack has. */
-const FIXTURE_PACKS = { ready: 120, refused: ['interface', 'parts-shared'], standIn: ['parts-quadruped-large-nearLimbs-flipper-fourwinged', ...Array.from({ length: 11 }, (_, i) => `species-quadruped-${i}`)] } as const;
+const FIXTURE_PACKS = { ready: 120, refused: ['interface', 'parts-shared'], standIn: ['parts-quadruped-medium-nearLimbs-flipper-fourwinged', ...Array.from({ length: 11 }, (_, i) => `species-quadruped-${i}`)] } as const;
 const FOCUS_KEYS = ['data-set', 'data-value'] as const;
 /** Ten kinds of gap a creature picture can show: what the layout check fills Status with. */
 const GAP_KINDS = ['species', 'fallback', 'missing', 'attach', 'pose', 'scaffold', 'ramp', 'recipe', 'compose', 'frame'] as const;
