@@ -4,6 +4,7 @@ import { createBus } from './bus';
 import type { GameEvents } from './events';
 import { createUpdateControl } from './offline';
 import { cacheStoragePackCache, loadPacks, localFolderSource, parseManifest } from './packs';
+import { openedForMeasuring } from './platform/measure';
 import { openSaveBackend } from './save';
 import { browserShellEnv, startShell } from './screens';
 import './shell.css';
@@ -24,11 +25,13 @@ const update = !import.meta.env.PROD ? null : (reload: () => void) => createUpda
   reload,
 });
 // What the pack load check reads (`npm run packs:measure`): each outcome of the load as a mark on the browser's own
-// timeline. A mark changes nothing the game does.
-bus.on('pack:status', ({ name, state }) => { performance.mark('cf:pack:status', { detail: { name, state } }); });
-bus.on('creature:catalogue', ({ packs, refused }) => { performance.mark('cf:creature:catalogue', { detail: { packs, refused: [...refused] } }); });
-bus.on('creature:gap', ({ key, gap }) => { performance.mark('cf:creature:gap', { detail: { key, gap } }); });
-bus.on('scene:gap', ({ gap }) => { performance.mark('cf:scene:gap', { detail: { gap } }); });
+// timeline, made only on a page opened for measuring. A mark changes nothing the game does.
+if (openedForMeasuring(location.hash)) {
+  bus.on('pack:status', ({ name, state }) => { performance.mark('cf:pack:status', { detail: { name, state } }); });
+  bus.on('creature:catalogue', ({ packs, refused }) => { performance.mark('cf:creature:catalogue', { detail: { packs, refused: [...refused] } }); });
+  bus.on('creature:gap', ({ key, gap }) => { performance.mark('cf:creature:gap', { detail: { key, gap } }); });
+  bus.on('scene:gap', ({ gap }) => { performance.mark('cf:scene:gap', { detail: { gap } }); });
+}
 // Art packs load beside the game, never ahead of it: stand-ins draw until a pack is verified.
 const packs = loadPacks(parseManifest(manifest), {
   cache: cacheStoragePackCache(),

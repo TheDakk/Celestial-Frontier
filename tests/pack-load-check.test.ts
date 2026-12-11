@@ -2,7 +2,7 @@
 // arguments, the middle of its runs, what it makes of a load's records, and the table it prints.
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ROWS, cell, gapKinds, median, medianColumn, notReady, parseArgs, summarise, table, type LoadRecord } from '../tools/pack-load-check.mjs';
+import { ROWS, cell, gapKinds, median, medianColumn, notReady, parseArgs, sceneGapWords, summarise, table, type LoadRecord } from '../tools/pack-load-check.mjs';
 
 const status = (at: number, name: string, state = 'ready') => ({ name: 'cf:pack:status', at, detail: { name, state } });
 const RECORD: LoadRecord = {
@@ -60,6 +60,11 @@ describe('pack load check: what a load came to', () => {
     expect(notReady(RECORD.marks)).toEqual(['scene-b: standin']);
     expect(gapKinds(RECORD.marks)).toEqual(['part x2', 'scene kit x1']);
     expect(gapKinds(RECORD.marks.slice(0, 2))).toEqual([]);
+  });
+  it('gives each scene gap in its own words, once', () => {
+    const again = { name: 'cf:scene:gap', at: 5000, detail: { gap: 'kit:savanna' } };
+    expect(sceneGapWords([...RECORD.marks, again, { name: 'cf:scene:gap', at: 5100, detail: { gap: 'pose:alert:oryx' } }])).toEqual(['kit:savanna', 'pose:alert:oryx']);
+    expect(sceneGapWords(RECORD.marks.slice(0, 3))).toEqual([]);
   });
 });
 

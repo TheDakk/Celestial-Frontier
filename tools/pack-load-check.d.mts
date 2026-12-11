@@ -26,3 +26,4 @@ export function medianColumn(name: string, columns: readonly LoadColumn[]): Load
 export function summarise(record: LoadRecord): LoadValues;
 export function notReady(marks: readonly LoadMark[]): string[];
 export function gapKinds(marks: readonly LoadMark[]): string[];
+export function sceneGapWords(marks: readonly LoadMark[]): string[];

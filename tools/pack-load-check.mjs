@@ -13,6 +13,7 @@
 //                     copy is made in the system's temporary folder and removed), and measures that build the same way
 //   --only-without-packs  measures only that build
 // The browser is CF_BROWSER, else the first of the usual Edge, Chrome and Chromium places.
+// It opens the page with the fragment `#cf-measure`: only then does the game make its marks.
 // What it reads from the page: the marks `cf:pack:status`, `cf:creature:catalogue`, `cf:creature:gap` and `cf:scene:gap`
 // that the game's entry makes; the browser's own paint, long-task and resource records; and the first picture put on
 // the map's canvas. Exit 0: measured; 2: it could not run.
@@ -43,6 +44,8 @@ const LOAD_TIMEOUT_MS = 240_000;
 const STEP_TIMEOUT_MS = 30_000;
 const SETTLE_MS = 1_500;
 const WEIGH_PATH = '/__cf-weigh';
+// MEASURE_HASH of apps/game/src/platform/measure.ts: the page makes its marks only when its address ends in it.
+const MEASURE_HASH = '#cf-measure';
 
 /** The arguments of a run. Throws, in words for the person who typed them, on one it does not know or cannot use. */
 export function parseArgs(argv) {
@@ -173,6 +176,9 @@ export function summarise(record) {
 
 /** The packs a load did not make ready, as `name: state`. */
 export const notReady = (marks) => marks.filter((mark) => mark.name === 'cf:pack:status' && mark.detail?.state !== 'ready').map((mark) => `${mark.detail?.name}: ${mark.detail?.state}`);
+
+/** The words of each scene gap among marks, each once, in the order first shown. */
+export const sceneGapWords = (marks) => [...new Set(marks.filter((mark) => mark.name === 'cf:scene:gap').map((mark) => String(mark.detail?.gap)))];
 
 /** The kinds of gap among marks, each with how many gaps of that kind: a gap's kind is its words up to the first colon. */
 export function gapKinds(marks) {
@@ -593,6 +599,7 @@ async function walk(p, { label, stills }) {
   said.landing = await landOnEarth(p);
   await shot('landing-390x844');
   said.landingGaps = gapKinds((await p.marks()).slice(before));
+  said.landingSceneGaps = sceneGapWords((await p.marks()).slice(before));
   await p.tap('.landing [data-landing-close]');
   await sleep(300);
   // Settings: its Status rows, from their head to their foot.
@@ -689,9 +696,9 @@ async function measureBuild({ label, dist, listed, parts, args, browserPath, bac
       const p = await openPage(browser, { ...PHONE, rate: args.rate });
       const real = await p.evaluate('devicePixelRatio');
       if (real !== PHONE.ratio) throw new CannotRun(`the browser runs at a pixel ratio of ${real}, not ${PHONE.ratio}`);
-      column(`cold ${run}`, await p.load(`${server.origin}/`, { listed, parts }));
+      column(`cold ${run}`, await p.load(`${server.origin}/${MEASURE_HASH}`, { listed, parts }));
       if (run !== 1) continue;
-      const load = (how) => p.load(`${server.origin}/`, { listed, parts, ...how });
+      const load = (how) => p.load(`${server.origin}/${MEASURE_HASH}`, { listed, parts, ...how });
       column('warm', await load({ reload: true }));
       // Where a walk stops, the page is photographed as it then stood.
       const walked = async (part) => {
@@ -707,7 +714,7 @@ async function measureBuild({ label, dist, listed, parts, args, browserPath, bac
       if (stills !== null) await p.still(join(stills, `offline-map-${label}.png`));
       const landing = await landOnEarth(p).catch((error) => `not reached: ${error.message}`);
       if (stills !== null) await p.still(join(stills, `offline-landing-${label}.png`));
-      offlineSaid = { landing, gaps: gapKinds(await p.marks()) };
+      offlineSaid = { landing, gaps: gapKinds(await p.marks()), sceneGaps: sceneGapWords(await p.marks()) };
       if (!landing.startsWith('not reached')) await p.tap('.landing [data-landing-close]');
       // The network back, at the same address, for the Compendium; then cut again for a still of it.
       server = await serve(dist, server.port);
@@ -736,7 +743,7 @@ async function measureBuild({ label, dist, listed, parts, args, browserPath, bac
     const browser = openBrowser(browserPath, PHONE.ratio, weighed ? ['--js-flags=--expose-gc', '--enable-precise-memory-info'] : []);
     try {
       page = await openPage(browser, { ...PHONE, rate: weighed ? args.rate : 1, weighAt: weighed ? listed : null });
-      const record = await page.load(`${server.origin}/`, { listed, parts });
+      const record = await page.load(`${server.origin}/${MEASURE_HASH}`, { listed, parts });
       if (!weighed) column('cold, not slowed', record);
       else {
         moments = [...record.moments.map((one, i) => ({ moment: `${one.moment}${one.collected ? '' : ' (not collected)'}`, heapUsed: one.heapUsed, rss: read[i]?.rss, rssAll: read[i]?.rssAll })),
@@ -753,7 +760,7 @@ async function measureBuild({ label, dist, listed, parts, args, browserPath, bac
     const browser = openBrowser(browserPath, wide ? 1 : PHONE.ratio);
     try {
       const p = await openPage(browser, { width, height, rate: 1, touch: !wide });
-      await p.load(`${server.origin}/`, { listed, parts });
+      await p.load(`${server.origin}/${MEASURE_HASH}`, { listed, parts });
       landings[`${width}x${height}`] = await landOnEarth(p);
       await p.still(join(stills, `landing-${width}x${height}-${label}.png`));
     } catch (error) { landings[`${width}x${height}`] = `not reached: ${error.message}`; } finally { browser.kill(); server.cut(); }
@@ -804,12 +811,12 @@ export function report(result) {
     `errors of the page: ${result.errors.length === 0 ? 'none' : ''}`, ...result.errors.map((line) => `  ${line}`),
   ];
   if (result.said !== null) {
-    lines.push('', `first landing on Earth says: ${result.said.landing}`, `  gaps: ${result.said.landingGaps.join(', ') || 'none'}`,
+    lines.push('', `first landing on Earth says: ${result.said.landing}`, `  gaps: ${result.said.landingGaps.join(', ') || 'none'}`, ...result.said.landingSceneGaps.map((words) => `  scene gap, in its words: ${words}`),
       `Compendium rows seen (${result.said.compendiumRows.length}): ${result.said.compendiumRows.join(', ')}`, `  gaps: ${result.said.compendiumGaps.join(', ') || 'none'}`,
       ...Object.entries(result.said.cards).map(([name, words]) => `  page of ${name}: ${words}`),
       'Settings, Status:', ...(result.said.status ?? ['not found']).map((row) => `  ${row}`));
   }
-  if (result.offlineSaid !== null) lines.push('', `with the network cut, the landing says: ${result.offlineSaid.landing}`, `  gaps since that load: ${result.offlineSaid.gaps.join(', ') || 'none'}`);
+  if (result.offlineSaid !== null) lines.push('', `with the network cut, the landing says: ${result.offlineSaid.landing}`, `  gaps since that load: ${result.offlineSaid.gaps.join(', ') || 'none'}`, ...result.offlineSaid.sceneGaps.map((words) => `  scene gap, in its words: ${words}`));
   for (const [view, words] of Object.entries(result.landings)) lines.push(`landing at ${view}: ${words}`);
   return lines;
 }
