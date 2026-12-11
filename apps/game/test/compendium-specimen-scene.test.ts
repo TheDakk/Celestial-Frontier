@@ -3,10 +3,10 @@
 import { describe, expect, it } from 'vitest';
 import { composeScene, shadowWidth } from '@cf/art-scene';
 import { testSceneKitText } from '@cf/art-testparts';
-import { landingSceneRoute } from '@cf/domain-landing';
+import { earthLandingComposition, landingSceneRoute } from '@cf/domain-landing';
 import { biomeOf } from '@cf/domain-strays';
 import { readSceneKits } from '../src/scenery';
-import { specimenScene, type SceneWorld } from '../src/screens/compendium-scene';
+import { largestShare, specimenScene, type SceneWorld } from '../src/screens/compendium-scene';
 import { SOL, solWorld, worldFacts } from './landing-support';
 
 const ROUTES = ['land', 'island', 'reef', 'abyss', 'deck'] as const;
@@ -37,10 +37,25 @@ describe('the scene of a species\' home world', () => {
     // Mars: its dune sea, by the land route; no kit of its own here, so the landing's stand-in.
     const mars = specimenScene({ kits: () => kits }, MARS, SIZE)!;
     expect([biomeOf(MARS.planet, MARS.band, false)!['k'], mars.regionKey, mars.route, mars.standIn, mars.kit]).toEqual(['dunesea', 'dunesea', 'land', true, kits.kitFor('dunesea', 'land')!.kit.biome]);
-    // Earth has no anchor biome (the legacy game gives it none): its scene is asked as the landing asks a world with
-    // no region, by its type, and drawn with the stand-in the landing would take.
+  });
+
+  it('a world with no anchor biome (Earth) is shown in the region its landings most often meet: the largest share of its own table, whatever kits are loaded', () => {
+    const kits = kitsOf(...ROUTES);
+    expect(biomeOf(EARTH.planet, EARTH.band, true)).toBeNull();
+    // Earth's table: the open sea is 58 parts of 99.5, far the largest; a terran landing there is by the island route.
+    const shares = earthLandingComposition();
+    const largest = shares.reduce((best, share) => (share.pct > best.pct ? share : best));
+    expect([largest.biome.k, Math.round(largest.pct * 1000), landingSceneRoute('terran', largest.biome.k)]).toEqual(['opensea', 583, 'island']);
     const earth = specimenScene({ kits: () => kits }, EARTH, SIZE)!;
-    expect([biomeOf(EARTH.planet, EARTH.band, true), earth.regionKey, earth.route, earth.standIn, earth.kit]).toEqual([null, 'terran', 'land', true, kits.kitFor('terran', 'land')!.kit.biome]);
+    expect([earth.regionKey, earth.route, earth.kit, earth.standIn]).toEqual(['opensea', 'island', 'opensea', false]);
+    // The region is the world's, not the kits': with other kits loaded, or in another order, it is the open sea still.
+    for (const loaded of [kitsOf('land'), kitsOf('reef', 'land'), kitsOf('land', 'reef', 'deck')]) {
+      const one = specimenScene({ kits: () => loaded }, EARTH, SIZE)!;
+      expect([one.regionKey, one.route, one.standIn]).toEqual(['opensea', 'island', true]);
+    }
+    // Of two equal shares the table's first is taken.
+    expect(largestShare([{ biome: { k: 'a' }, pct: 0.4 }, { biome: { k: 'b' }, pct: 0.4 }, { biome: { k: 'c' }, pct: 0.2 }])).toBe('a');
+    expect(largestShare([])).toBeNull();
   });
 
   it('a region with no kit of its own is drawn with the stand-in the landing would take; with no kit loaded there is no scene', () => {

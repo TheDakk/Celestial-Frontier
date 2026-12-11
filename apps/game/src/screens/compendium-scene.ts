@@ -3,7 +3,9 @@
    the place the specimen stands on.
 
    One scene a world: the region is the world's anchor biome (`biomeOf`), and its route the landing's
-   (`landingSceneRoute`). A page records the world a species was first catalogued on and no region of it. A scene by
+   (`landingSceneRoute`). A world with no anchor biome (Earth, to which the legacy game gives none) is shown in the
+   region its landings most often meet: the largest share of its own table of regions (`earthLandingComposition`,
+   or `biomeComposition`), the table's first of equals. Never the world's bare type, and never by which kits loaded. A page records the world a species was first catalogued on and no region of it. A scene by
    the species' own realm is a possible later improvement, not built. A named improvement: the legacy game's
    Compendium shows no scene.
 
@@ -14,7 +16,7 @@
    The planes of a world's scene are composed once for a set of kits and kept; when the kits change they are composed
    again. No clock and no random value: the same on every device. */
 import { composeScene, shadowWidth, type SceneKit, type SceneRoute } from '@cf/art-scene';
-import { landingSceneRoute } from '@cf/domain-landing';
+import { biomeComposition, earthLandingComposition, landingSceneRoute } from '@cf/domain-landing';
 import { biomeOf } from '@cf/domain-strays';
 import { landingCard, landingScene, lifePlaces, paintScene, sceneLayers, sceneTint, type SceneKits, type SceneLayers } from '../scenery';
 
@@ -54,14 +56,26 @@ interface Composed {
   readonly kit: SceneKit; readonly standIn: boolean; readonly regionKey: string; readonly route: SceneRoute; readonly layers: SceneLayers;
   readonly place: { readonly x: number; readonly ground: number } | null;
 }
+/** The key of the region with the largest share; of equal shares, the first in the order given. Null for no shares. */
+export function largestShare(shares: ReadonlyArray<{ readonly biome: { readonly k: string }; readonly pct: number }>): string | null {
+  let best: (typeof shares)[number] | null = null;
+  for (const share of shares) if (best === null || share.pct > best.pct) best = share;
+  return best?.biome.k ?? null;
+}
+/** The region a world is shown in: its anchor biome; where it has none, the region its landings most often meet. */
+function homeRegion(world: SceneWorld): string | null {
+  const anchor = biomeOf(world.planet, world.band, world.planet.earth);
+  if (typeof anchor?.['k'] === 'string') return anchor['k'];
+  return largestShare((world.planet.earth ? earthLandingComposition() : biomeComposition(world.planet, world.band)) ?? []);
+}
+
 const kept = new WeakMap<SceneKits, Map<string, Composed | null>>();
 
 function composed(deps: SpecimenSceneDeps, world: SceneWorld): Composed | null {
   const kits = deps.kits();
   let ofKits = kept.get(kits);
   if (ofKits === undefined) kept.set(kits, ofKits = new Map());
-  const anchor = biomeOf(world.planet, world.band, world.planet.earth);
-  const regionKey = typeof anchor?.['k'] === 'string' ? anchor['k'] : null;
+  const regionKey = homeRegion(world);
   const route = landingSceneRoute(world.planet.type, regionKey);
   const card = landingCard(world.rows);
   const key = JSON.stringify([world.planet, world.band, regionKey, route, card]);

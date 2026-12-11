@@ -31,9 +31,9 @@ describe('the chosen specimen\'s window', () => {
     const first = chosen(page)[0]!;
     const shown = windowOf(page);
     expect([shown.dataset['id'] === page.tiles()[0]!.dataset['gt'], text(shown, '.kit-window-title'), shown.querySelector('canvas[data-piece="viewing-window-frame"]') !== null]).toEqual([true, first, true]);
-    // The scene: Earth's, by the land route, in the kit the landing takes for it; 390 wide and 172 high (44 rows to 100 columns), one art pixel to the kit pixel.
+    // The scene: Earth's open sea (the region its landings most often meet), by the island route, in that region's own kit; 390 wide and 172 high (44 rows to 100 columns), one art pixel to the kit pixel.
     const scene = stage(page).querySelector<HTMLCanvasElement>('canvas.codex-window-scene')!;
-    expect([stage(page).dataset['scene'], scene.width, scene.height, scene.style.width, scene.style.height]).toEqual(['temperate', 390, 172, 'calc(390 * var(--kit-px))', 'calc(172 * var(--kit-px))']);
+    expect([stage(page).dataset['scene'], scene.width, scene.height, scene.style.width, scene.style.height]).toEqual(['opensea', 390, 172, 'calc(390 * var(--kit-px))', 'calc(172 * var(--kit-px))']);
     expect(new Set(paintedBy(scene)).size).toBeGreaterThan(8);
     // The specimen: by the specimen rule, in a room of 192 by 108 at most, its feet on the scene's place, its shadow under it.
     const specimen = stage(page).querySelector<HTMLCanvasElement>('canvas.specimen-art')!;
@@ -123,12 +123,12 @@ describe('the chosen specimen\'s window', () => {
     expect([stage(page).dataset['scene'], stage(page).querySelector('canvas.codex-window-scene'), specimenColours() <= 3]).toEqual(['none', null, true]);
     kitsArrive(KITS);
     await settled();
-    expect([stage(page).dataset['scene'], stage(page).querySelector('canvas.codex-window-scene') !== null, text(windowOf(page), '.kit-window-title')]).toEqual(['temperate', true, 'Frog']);
+    expect([stage(page).dataset['scene'], stage(page).querySelector('canvas.codex-window-scene') !== null, text(windowOf(page), '.kit-window-title')]).toEqual(['opensea', true, 'Frog']);
     expect([chosen(page), scroller.scrollTop, document.activeElement === page.tile('Frog')]).toEqual([['Frog'], 41, true]);
     // The parts packs: the specimen in the window is the drawn creature now, not the marked tile.
     partsArrive([testPartsText()]);
     await settled();
-    expect([specimenColours() > 3, chosen(page), scroller.scrollTop, document.activeElement === page.tile('Frog'), stage(page).dataset['scene']]).toEqual([true, ['Frog'], 41, true, 'temperate']);
+    expect([specimenColours() > 3, chosen(page), scroller.scrollTop, document.activeElement === page.tile('Frog'), stage(page).dataset['scene']]).toEqual([true, ['Frog'], 41, true, 'opensea']);
   });
 
   it('the specimen in the window, in its tile and on its card come from one picture', async () => {
