@@ -72,9 +72,9 @@ const buildWords = (build: string, id: string | null): string => (id === null ? 
 const PACK_WORDS = { ready: 'ready', standin: 'stand-in', refused: 'refused' } as const;
 const FOCUS_KEYS = ['data-set', 'data-value'] as const;
 /** Ten kinds of gap a creature picture can show: what the layout check fills Status with. */
-/** What the layout check's Status says of a parts pack left out: a pack's name and the parser's longest kind of line. */
-export const FIXTURE_REFUSED = 'species-quadruped-2: part quadruped/headFeature/hornlet-sturdy/medium/v0 frame walk-3 line 182440: layer accent has 3 rows, frame has 14';
 const GAP_KINDS = ['species', 'fallback', 'missing', 'attach', 'pose', 'scaffold', 'ramp', 'recipe', 'compose', 'frame'] as const;
+/** What the layout check's Status says of a parts pack left out: a pack's name and the parser's longest kind of line. */
+const FIXTURE_REFUSED = 'species-quadruped-2: part quadruped/headFeature/hornlet-sturdy/medium/v0 frame walk-3 line 182440: layer accent has 3 rows, frame has 14';
 
 export function settingsScreen(ports: SettingsPorts): ScreenDef {
   let prepared: 'reset-confirm' | 'restore-confirm' | 'nameplate' | null = null;

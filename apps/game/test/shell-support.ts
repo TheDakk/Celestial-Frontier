@@ -59,7 +59,7 @@ export async function bootPage(options: {
   /** The parts packs the page loads its creature pictures from. */
   parts?: readonly string[] | Promise<readonly string[]>;
   /** The manifest's names of those packs; a page with none calls a pack by its place. */
-  partsNames?: readonly string[];
+  partsNames?: readonly string[] | Promise<readonly string[]>;
   /** The scenery kits the page loads. */
   scenes?: readonly string[];
   reducedMotion?: boolean;

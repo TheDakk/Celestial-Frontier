@@ -241,7 +241,7 @@ describe('the list', () => {
     // The Civet as Earth's recorded roster has it: the small beast the test pack draws.
     const recorded = (rosters as unknown as { earth: Array<Array<Record<string, unknown>>> }).earth[0]!.find((g) => g.seed === 3212817920)!;
     /** A page holding the Civet whose packs arrive once it is listened to: what `creature:catalogue` carried, the gaps said, and the Civet's picture. */
-    const loaded = async (texts: readonly string[], partsNames?: readonly string[]) => {
+    const loaded = async (texts: readonly string[], partsNames?: readonly string[] | Promise<readonly string[]>) => {
       let arrive: (texts: readonly string[]) => void = () => {};
       const page = await withCompendium({ codex: [held('Civet', recorded)], parts: new Promise((resolve) => { arrive = resolve; }), ...(partsNames === undefined ? {} : { partsNames }) });
       const told: Array<GameEvents['creature:catalogue']> = [];
@@ -276,6 +276,13 @@ describe('the list', () => {
       .toEqual(['pack 2 of 3: part nonsense: bad id', 'pack 3 of 3: line 1: duplicate id quadruped/head/civet/small/v0']);
     expect((await loaded([first, junk, again], ['parts-all', 'species-junk'])).told[0]!.refused)
       .toEqual(['species-junk: part nonsense: bad id', 'pack 3 of 3: line 1: duplicate id quadruped/head/civet/small/v0']);
+    // Names that never come, or that fail, do not hold the pictures: the catalogue arrives and calls the text by its place.
+    const failing = Promise.reject<readonly string[]>(new Error('no names'));
+    failing.catch(() => undefined);
+    for (const names of [new Promise<readonly string[]>(() => {}), failing]) {
+      const late = await loaded([first, again], names);
+      expect([late.told, late.gaps, late.picture === alone.picture]).toEqual([[{ packs: 2, refused: ['pack 2 of 2: line 1: duplicate id quadruped/head/civet/small/v0'] }], [], true]);
+    }
   });
 
   it('refused is empty when every text is taken', async () => {

@@ -125,8 +125,14 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
     return { catalogue, problems, refused, pictures: createCreaturePictures(catalogue, PICTURE_BUDGET_BYTES, (event) => { bus.emit('creature:gap', event); }) };
   };
   let creatures = picturesOf([]);
-  void Promise.all([env.partsTexts, (env.partsNames ?? Promise.resolve([])).catch((): readonly string[] => [])]).then(([texts, names]) => {
+  // The names never hold the pictures: names that fail, or are not there a moment after the texts, are none.
+  const none: readonly string[] = [];
+  const named = env.partsNames?.catch(() => none);
+  const namesNow = (): Promise<readonly string[]> => (named === undefined ? Promise.resolve(none)
+    : Promise.race([named, new Promise<readonly string[]>((resolve) => { view.setTimeout(() => { resolve(none); }, 0); })]));
+  void env.partsTexts.then(async (texts) => {
     if (texts.length === 0) return;
+    const names = await namesNow();
     creatures = picturesOf(texts);
     const { problems, refused } = creatures;
     bus.emit('creature:catalogue', {

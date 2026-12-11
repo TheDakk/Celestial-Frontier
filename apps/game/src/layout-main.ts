@@ -99,7 +99,7 @@ async function show(): Promise<readonly string[]> {
   const shell = await startShell({
     // Creatures are drawn from the placeholder parts pack, so a picture has its real size in every state.
     ...browserShellEnv(window, { bus, host, backend: await backendFor(params.get('save')), build: 'layout check',
-      partsTexts: textsOf('parts', [placeholderParts]), sceneTexts: textsOf('kits', [kitLand, kitIsland, kitReef, kitAbyss, kitDeck]) }),
+      partsTexts: textsOf('parts', [placeholderParts]), partsNames: Promise.resolve([]), sceneTexts: textsOf('kits', [kitLand, kitIsland, kitReef, kitAbyss, kitDeck]) }),
     // The same on every run: nothing of the device, no motion, and no reload.
     preferences: devicePreferences({ getItem: (key) => rows.get(key) ?? null, setItem: (key, value) => { rows.set(key, value); } }),
     storage: undefined,

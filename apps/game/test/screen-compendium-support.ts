@@ -51,7 +51,7 @@ export interface CompendiumOptions {
   readonly width?: number;
   /** The parts packs the page loads; the placeholder pack when left out. */
   readonly parts?: Promise<readonly string[]>;
-  readonly partsNames?: readonly string[];
+  readonly partsNames?: readonly string[] | Promise<readonly string[]>;
 }
 
 /** A page on a stored expedition past its training, Earth's biosphere scanned, holding these pages, with the
