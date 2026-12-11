@@ -23,6 +23,12 @@ const update = !import.meta.env.PROD ? null : (reload: () => void) => createUpda
   scope,
   reload,
 });
+// What the pack load check reads (`npm run packs:measure`): each outcome of the load as a mark on the browser's own
+// timeline. A mark changes nothing the game does.
+bus.on('pack:status', ({ name, state }) => { performance.mark('cf:pack:status', { detail: { name, state } }); });
+bus.on('creature:catalogue', ({ packs, refused }) => { performance.mark('cf:creature:catalogue', { detail: { packs, refused: [...refused] } }); });
+bus.on('creature:gap', ({ key, gap }) => { performance.mark('cf:creature:gap', { detail: { key, gap } }); });
+bus.on('scene:gap', ({ gap }) => { performance.mark('cf:scene:gap', { detail: { gap } }); });
 // Art packs load beside the game, never ahead of it: stand-ins draw until a pack is verified.
 const packs = loadPacks(parseManifest(manifest), {
   cache: cacheStoragePackCache(),

@@ -15,7 +15,8 @@
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
     "gate": "node tools/gate.mjs",
-    "layout": "node tools/layout-check.mjs"
+    "layout": "node tools/layout-check.mjs",
+    "packs:measure": "node tools/pack-load-check.mjs"
   },
   "devDependencies": {
     "@types/node": "26.1.2",
