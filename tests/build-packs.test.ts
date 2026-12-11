@@ -94,6 +94,8 @@ const TIER_BLOCKS: readonly string[] = [
   'fallback zed zed/torso/fallback/large/v0\n',
   rowsPart('zed/torso/fallback/large/v0', 2),
   rowsPart('zed/tail/t1/large/v0', 2),
+  rowsPart('zed/eyes/eye/large/v0', 2),
+  SCAFFOLD('zed/b/large'),
 ];
 const TIER = TIER_BLOCKS.join('');
 const size = (t: string): number => utf8(t).byteLength;
@@ -112,7 +114,9 @@ const SET: Record<string, string> = {
   'parts/growth/bush.txt': partText('growth/torso/bush/small/v0') + partText('growth/bodyFeature/bush/small/v0'),
   'parts/growth/stamps.txt': partText('growth/back/fruit/small/v0'),
   'parts/alpha/medium.txt': partText('alpha/torso/a/medium/v0'),
-  'parts/alpha/bee-medium.txt': speciesText('bee', 'earth-alpha', 'medium', 'fallback earth-alpha earth-alpha/torso/fallback/medium/v0\n' + partText('earth-alpha/torso/fallback/medium/v0')),
+  'parts/alpha/bee-medium.txt': speciesText('bee', 'earth-alpha', 'medium', 'fallback earth-alpha earth-alpha/torso/fallback/medium/v0\n' + partText('earth-alpha/torso/fallback/medium/v0')
+    // A part of another family whose kind ends in the species' key: not the species' own, so it is listed.
+    + partText('zed/back/crest-bee/medium/v0')),
   'parts/palette.txt': 'palette\ncolour 0 000000\noutline 0\neye 0\neyeHighlight 0\nglow 0\n',
   'parts/.gitkeep': '',
 };
@@ -175,16 +179,18 @@ describe('planPacks', () => {
     const one = planPacks(files({ 'parts/zed/large.txt': TIER }), { splitOver: size(TIER), pieceMax: 50 });
     expect(one.map((p) => [p.name, text(p.bytes)])).toEqual([['parts-zed-large', TIER]]);
     expect(planPacks(files({ 'parts/zed/large.txt': TIER }), { splitOver: size(TIER) - 1 }).map((p) => p.name)).toEqual(
-      ['parts-zed-large-base', 'parts-zed-large-head', 'parts-zed-large-tail', 'parts-zed-large-torso']);
+      ['parts-zed-large-base', 'parts-zed-large-eyes', 'parts-zed-large-head', 'parts-zed-large-tail', 'parts-zed-large-torso']);
   });
 
-  it('a tier file over the size is packed by slot, a slot over a pack\'s size by kind, every pack within the size and every block in one pack', () => {
+  it('a tier file over the size is packed by slot, a slot over a pack\'s size by kind, and every block in one pack', () => {
     const packs = planPacks(files({ 'parts/zed/large.txt': TIER }), HELD);
-    expect(packs.map((p) => p.name)).toEqual(['parts-zed-large-base', 'parts-zed-large-head-h0', 'parts-zed-large-head-h1', 'parts-zed-large-tail', 'parts-zed-large-torso']);
-    for (const pack of packs) expect(pack.bytes.byteLength, pack.name).toBeLessThanOrEqual(HELD.pieceMax);
+    expect(packs.map((p) => p.name)).toEqual(['parts-zed-large-base', 'parts-zed-large-eyes', 'parts-zed-large-head-h0', 'parts-zed-large-head-h1', 'parts-zed-large-tail', 'parts-zed-large-torso']);
+    // The base is one pack whatever it holds; each kind here is within the size.
+    for (const pack of packs.slice(1)) expect(pack.bytes.byteLength, pack.name).toBeLessThanOrEqual(HELD.pieceMax);
     // The base: every block that is no part, and the part the stand-in line names. Each other pack: its slot's (its kind's) parts, in the file's order.
     expect(packs.map((p) => blockLines(text(p.bytes)))).toEqual([
-      ['scaffold zed/a/large origin=0,0', 'fallback zed zed/torso/fallback/large/v0', 'part zed/torso/fallback/large/v0'],
+      ['scaffold zed/a/large origin=0,0', 'fallback zed zed/torso/fallback/large/v0', 'part zed/torso/fallback/large/v0', 'scaffold zed/b/large origin=0,0'],
+      ['part zed/eyes/eye/large/v0'],
       ['part zed/head/h0/large/v0', 'part zed/head/h0/large/v1'],
       ['part zed/head/h1/large/v0'],
       ['part zed/tail/t0/large/v0', 'part zed/tail/t1/large/v0'],
@@ -235,7 +241,8 @@ describe('planPacks', () => {
     const packs = planPacks(files({ 'parts/zed/large.txt': noted }), HELD);
     expect(text(named(packs, 'parts-zed-large-base').bytes).startsWith('# drawn by hand\nscaffold zed/a/large')).toBe(true);
     // The file's last block is the last of its pack, as it is the last of the file: nothing is added to it.
-    expect(text(named(packs, 'parts-zed-large-tail').bytes)).toBe(`${TIER_BLOCKS[5]}${TIER_BLOCKS[9]!.slice(0, -1)}`);
+    expect(text(named(packs, 'parts-zed-large-base').bytes).endsWith(TIER_BLOCKS.at(-1)!.slice(0, -1))).toBe(true);
+    expect(text(named(packs, 'parts-zed-large-tail').bytes)).toBe(`${TIER_BLOCKS[5]}${TIER_BLOCKS[9]}`);
     expect(packs.reduce((sum, p) => sum + p.bytes.byteLength, 0)).toBe(size(noted));
   });
 
@@ -243,7 +250,8 @@ describe('planPacks', () => {
     const packs = partsOf(planPacks(files(SET), HELD));
     expect(named(packs, 'parts-shared').provides).toEqual({ shared: true });
     expect(named(packs, 'parts-zed-small').provides).toEqual({ families: [{ family: 'zed', tier: 'small', scaffolds: ['a'], slots: { torso: ['a'] } }] });
-    expect(named(packs, 'parts-zed-large-base').provides).toEqual({ families: [{ family: 'zed', tier: 'large', fallback: true, scaffolds: ['a'], slots: { torso: ['fallback'] } }] });
+    expect(named(packs, 'parts-zed-large-base').provides).toEqual({ families: [{ family: 'zed', tier: 'large', fallback: true, scaffolds: ['a', 'b'], slots: { torso: ['fallback'] } }] });
+    expect(named(packs, 'parts-zed-large-eyes').provides).toEqual({ families: [{ family: 'zed', tier: 'large', slots: { eyes: ['eye'] } }] });
     expect(named(packs, 'parts-zed-large-head-h0').provides).toEqual({ families: [{ family: 'zed', tier: 'large', slots: { head: ['h0'] } }] });
     expect(named(packs, 'parts-zed-large-tail').provides).toEqual({ families: [{ family: 'zed', tier: 'large', slots: { tail: ['t0', 't1'] } }] });
     // A growth file: its forms by tier, small before large; the stamps are the growth family's back parts.
@@ -253,7 +261,8 @@ describe('planPacks', () => {
     expect(named(packs, 'parts-growth-stamps').provides).toEqual({ families: [{ family: 'growth', tier: 'small', slots: { back: ['fruit'] } }] });
     // A species' own scaffold, parts and colours come with its key; a stand-in its file also holds is listed.
     expect(named(packs, 'species-zed-wolf').provides).toEqual({ species: ['wolf'] });
-    expect(named(packs, 'species-alpha-bee').provides).toEqual({ species: ['bee'], families: [{ family: 'earth-alpha', tier: 'medium', fallback: true, slots: { torso: ['fallback'] } }] });
+    expect(named(packs, 'species-alpha-bee').provides).toEqual({ species: ['bee'], families: [
+      { family: 'earth-alpha', tier: 'medium', fallback: true, slots: { torso: ['fallback'] } }, { family: 'zed', tier: 'medium', slots: { back: ['crest-bee'] } }] });
 
     // Proved by reading the packs back with the game's parser: each thing the whole catalogue holds is provided by
     // the pack whose text defines it, and by no other.
@@ -289,7 +298,7 @@ describe('planPacks', () => {
       expect(providers((p) => lists(p, (f) => f.family === family && f.tier === tier && f.fallback === true)), key).toEqual([holder(`fallback ${family} ${target}`)]);
       counted++;
     }
-    expect(counted).toBe(3 + 23 + 6 + 2);
+    expect(counted).toBe(3 + 25 + 7 + 2);
     // And nothing is provided that the catalogue does not hold.
     for (const pack of packs) {
       for (const key of pack.provides?.species ?? []) expect(whole.species.has(key), `${pack.name} ${key}`).toBe(true);

@@ -196,6 +196,88 @@ function checkGrowth(catalogue: Catalogue): { faults: string[]; line: string } {
   return { faults, line: `art packs: ${met.size} of ${wanted.length} growth forms by tier and alternate met, and ${borne.size} of ${siteCount} mark sites bearing a mark, in ${walked} seeds` };
 }
 
+type Provides = NonNullable<PackEntry['provides']>;
+const TELL = '\u0000';
+
+/**
+ * The faults of what parts packs are said to provide, found without the build tool's code: each pack's own text is
+ * read by the game's parser (after the shared packs, as the game reads it), and every kind of part, scaffold,
+ * stand-in and species it holds must be provided, by the manifest's words, by that pack and by no other; and nothing
+ * is provided that no pack holds. `packs` are the parts packs in the manifest's order. A species' key provides its own
+ * scaffold (`<family>/<key>/<tier>`) and its own parts (of its line's family and tier, their kind `<key>` or ending
+ * `-<key>`). A pack that cannot be read so is passed over here: the tool's own check names it.
+ */
+export function providedOnce(packs: ReadonlyArray<{ name: string; text: string; provides?: Provides | undefined }>): string[] {
+  const holders = new Map<string, Set<string>>();
+  const providers = new Map<string, Set<string>>();
+  const note = (map: Map<string, Set<string>>, what: string, pack: string): void => { map.set(what, (map.get(what) ?? new Set()).add(pack)); };
+  const part = (family: string, slot: string, kind: string, tier: string): string => ['the parts', `${family}/${slot}/${kind}/${tier}`, 'are'].join(TELL);
+  const scaffold = (family: string, name: string, tier: string): string => ['the scaffold', `${family}/${name}/${tier}`, 'is'].join(TELL);
+  const standIn = (family: string, tier: string): string => ['the stand-in of', `${family} ${tier}`, 'is'].join(TELL);
+  const speciesOf = (key: string): string => ['the species', key, 'is'].join(TELL);
+
+  // What each text holds: read after the shared packs before it (a shared pack) or after them all (any other).
+  const shared = catalogueReader();
+  const sharedTexts: string[] = [];
+  const species = new Map<string, Species>();
+  const held: { name: string; parts: { family: string; slot: string; kind: string; tier: string }[]; scaffolds: { family: string; name: string; tier: string }[] }[] = [];
+  const take = (name: string, before: Catalogue, after: Catalogue): void => {
+    const fresh = <T>(now: ReadonlyMap<string, T>, earlier: ReadonlyMap<string, T>): [string, T][] => [...now].filter(([key]) => !earlier.has(key));
+    const parts = fresh(after.parts, before.parts).map(([, one]) => one);
+    const scaffolds = fresh(after.scaffolds, before.scaffolds).map(([id, one]) => ({ family: one.family, name: id.split('/')[1]!, tier: one.tier }));
+    for (const one of parts) note(holders, part(one.family, one.slot, one.kind, one.tier), name);
+    for (const one of scaffolds) note(holders, scaffold(one.family, one.name, one.tier), name);
+    for (const [key] of fresh(after.fallbacks, before.fallbacks)) note(holders, standIn(key.slice(0, key.lastIndexOf('/')), key.slice(key.lastIndexOf('/') + 1)), name);
+    for (const [key, one] of fresh(after.species, before.species)) { note(holders, speciesOf(key), name); species.set(key, one); }
+    held.push({ name, parts, scaffolds });
+  };
+  for (const pack of packs.filter((one) => one.provides?.shared === true)) {
+    const before = shared.catalogue();
+    try { shared.add(pack.text); } catch { continue; }
+    sharedTexts.push(pack.text);
+    take(pack.name, before, shared.catalogue());
+  }
+  const base = shared.catalogue();
+  for (const pack of packs.filter((one) => one.provides?.shared !== true)) {
+    const reader = catalogueReader();
+    try {
+      for (const text of sharedTexts) reader.add(text);
+      reader.add(pack.text);
+    } catch { continue; }
+    take(pack.name, base, reader.catalogue());
+  }
+
+  // What each pack provides, by the manifest's words alone.
+  for (const pack of packs) {
+    for (const key of pack.provides?.species ?? []) note(providers, speciesOf(key), pack.name);
+    for (const family of pack.provides?.families ?? []) {
+      if (family.fallback === true) note(providers, standIn(family.family, family.tier), pack.name);
+      for (const name of family.scaffolds ?? []) note(providers, scaffold(family.family, name, family.tier), pack.name);
+      for (const [slot, kinds] of Object.entries(family.slots ?? {})) for (const kind of kinds) note(providers, part(family.family, slot, kind, family.tier), pack.name);
+    }
+  }
+  // A species' key provides what is its own, wherever a text holds it: by the species' line, read from the texts.
+  const ownerOf = (family: string, tier: string, word: string): string[] => {
+    const one = species.get(word);
+    return one === undefined || one.family !== family || one.tier !== tier ? [] : packs.filter((pack) => (pack.provides?.species ?? []).includes(word)).map((pack) => pack.name);
+  };
+  for (const { parts, scaffolds } of held) {
+    for (const one of parts) for (const owner of ownerOf(one.family, one.tier, one.kind.slice(one.kind.lastIndexOf('-') + 1))) note(providers, part(one.family, one.slot, one.kind, one.tier), owner);
+    for (const one of scaffolds) for (const owner of ownerOf(one.family, one.tier, one.name)) note(providers, scaffold(one.family, one.name, one.tier), owner);
+  }
+
+  const faults: string[] = [];
+  const said = (names: Set<string> | undefined): string => (names === undefined ? 'no pack' : [...names].sort().join(' and '));
+  for (const what of [...new Set([...holders.keys(), ...providers.keys()])].sort()) {
+    const [holds, provides] = [holders.get(what), providers.get(what)];
+    const right = holds !== undefined && provides !== undefined && holds.size === 1 && provides.size === 1 && [...holds][0] === [...provides][0];
+    if (right) continue;
+    const [noun, id, verb] = what.split(TELL) as [string, string, string];
+    faults.push(`${noun} ${id} ${verb} held by ${said(holds)} and provided by ${said(provides)}`);
+  }
+  return faults;
+}
+
 /** Checks the manifest at `manifestPath` and what of it is in `packsDir`. Never throws for a fault of the art. */
 export async function checkArtPacks({ manifestPath, packsDir }: { manifestPath: string; packsDir: string }): Promise<ArtPacksReport> {
   const lines: string[] = [];
@@ -225,8 +307,10 @@ export async function checkArtPacks({ manifestPath, packsDir }: { manifestPath: 
   const parts = textsOf('parts');
   // What each present parts pack is said to provide is what its text holds, read after the shared packs alone: the
   // game asks for a pack by what the manifest says of it. Held only while every shared pack is there to read after.
+  // Twice over: by the build tool's own check, and, when every pack is here, by a walk that shares none of its code
+  // (providedOnce): each thing held is provided by the one pack that holds it.
   const sharedListed = listed.filter((pack) => pack.provides?.shared === true);
-  if (sharedListed.every((pack) => present.some((held) => held.name === pack.name))) manifest.push(...providesFaults(parts, catalogueReader).map((fault) => `pack manifest: ${fault}`));
+  if (sharedListed.every((pack) => present.some((held) => held.name === pack.name))) manifest.push(...[...providesFaults(parts, catalogueReader), ...(lacking.length === 0 ? providedOnce(parts) : [])].map((fault) => `pack manifest: ${fault}`));
   if (parts.length === 0) {
     lines.push('art packs: no parts pack is present: no species and no growth form is composed');
   } else {

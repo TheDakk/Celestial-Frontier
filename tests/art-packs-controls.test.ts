@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { testGrowthPackText, testInterfacePiecesText, testInterfaceSheetText, testPartsText, testSceneKitText, testSpeciesPackText } from '@cf/art-testparts';
 import { buildPacks } from '../tools/build-packs.mjs';
-import { checkArtPacks } from './support/art-packs';
+import { checkArtPacks, providedOnce } from './support/art-packs';
 import type { ArtPacksReport } from './support/art-packs';
 import { poseSweepBudget } from './support/budget';
 
@@ -122,8 +122,11 @@ describe('the check of the art packs, on packs built from the placeholder art', 
     // As built it says the four species of the file, and the check has no fault (the first test of this file).
     expect((JSON.parse(readFileSync((await built(ART())).manifestPath, 'utf8')) as { packs: Listed[] }).packs.map((pack) => pack.provides?.species ?? [])).toEqual([[], ['albatross', 'aloe', 'seaurchin', 'snail'], [], []]);
     // A species left out: the game would never ask this pack for the snail.
-    expect(await lied((packs) => { species(packs).provides!.species = ['albatross', 'aloe', 'seaurchin']; })).toEqual([
-      expect.stringMatching(/^pack manifest: pack species-avian-albatross: it is said to provide \{"species":\["albatross","aloe","seaurchin"\].* and its text holds \{"species":\["albatross","aloe","seaurchin","snail"\]/)]);
+    const left = await lied((packs) => { species(packs).provides!.species = ['albatross', 'aloe', 'seaurchin']; });
+    expect(left[0]).toMatch(/^pack manifest: pack species-avian-albatross: it is said to provide \{"species":\["albatross","aloe","seaurchin"\].* and its text holds \{"species":\["albatross","aloe","seaurchin","snail"\]/);
+    // And by the walk that shares none of the tool's code: the snail and what is its own are provided by no pack.
+    expect(left).toContain('pack manifest: the species snail is held by species-avian-albatross and provided by no pack');
+    expect(left).toContain('pack manifest: the scaffold gastropod/snail/medium is held by species-avian-albatross and provided by no pack');
     // A species it does not hold: the game would ask it for a wolf it cannot give.
     expect((await lied((packs) => { species(packs).provides!.species!.push('wolf'); }))[0]).toMatch(/^pack manifest: pack species-avian-albatross: it is said to provide .*"wolf"/);
     // A kind of part moved to another pack's entry: said of both packs, and of the two that now provide it.
@@ -134,6 +137,40 @@ describe('the check of the art packs, on packs built from the placeholder art', 
     });
     expect(moved.some((fault) => fault.startsWith('pack manifest: pack species-avian-albatross: it is said to provide '))).toBe(true);
     expect(moved.some((fault) => /^pack manifest: the parts .* is said to be provided by parts-shared and species-avian-albatross: by one pack alone$/.test(fault))).toBe(true);
+  });
+
+  it('each thing the packs hold is provided by the one pack whose text holds it: read from the texts by the game\'s parser, with none of the tool\'s code', async () => {
+    type Provides = { shared?: true; species?: string[]; families?: { family: string; tier: string; fallback?: true; scaffolds?: string[]; slots?: Record<string, string[]> }[] };
+    const at = await built({ ...ART(), 'parts/growth/forms.txt': testGrowthPackText() });
+    const listed = (JSON.parse(readFileSync(at.manifestPath, 'utf8')) as { packs: { name: string; kind: string; file: string; provides?: Provides }[] }).packs.filter((pack) => pack.kind === 'parts');
+    const packs = (change: (provides: Record<string, Provides>) => void = () => {}): { name: string; text: string; provides: Provides }[] => {
+      const copy = listed.map((pack) => ({ name: pack.name, text: readFileSync(join(at.packsDir, pack.file), 'utf8'), provides: structuredClone(pack.provides ?? {}) }));
+      const before = JSON.stringify(copy.map((pack) => pack.provides));
+      change(Object.fromEntries(copy.map((pack) => [pack.name, pack.provides])));
+      if (before !== '' && change.length > 0 && JSON.stringify(copy.map((pack) => pack.provides)) === before) throw new Error('nothing planted');
+      return copy;
+    };
+    expect(providedOnce(packs())).toEqual([]);
+    // The fixture has what the planted faults need: a pack with several scaffolds of one family and tier.
+    const growth = (provides: Record<string, Provides>): NonNullable<Provides['families']>[number] => provides['parts-growth-forms']!.families!.find((family) => (family.scaffolds ?? []).length > 1)!;
+    expect(growth(Object.fromEntries(packs().map((pack) => [pack.name, pack.provides]))).scaffolds!.length).toBeGreaterThan(1);
+    // The last scaffold of a list dropped: nothing provides it.
+    let dropped = '';
+    const lost = providedOnce(packs((provides) => { const family = growth(provides); dropped = `growth/${family.scaffolds!.pop()!}/${family.tier}`; }));
+    expect(lost).toEqual([`the scaffold ${dropped} is held by parts-growth-forms and provided by no pack`]);
+    // A kind listed by a pack that does not hold it; a kind no pack holds; a stand-in claimed; a species moved.
+    expect(providedOnce(packs((provides) => { provides['species-avian-albatross']!.families!.push({ family: 'growth', tier: 'small', slots: { torso: ['broad-tree'] } }); })))
+      .toEqual(['the parts growth/torso/broad-tree/small are held by parts-growth-forms and provided by parts-growth-forms and species-avian-albatross']);
+    expect(providedOnce(packs((provides) => { growth(provides).slots!['torso']!.push('oak'); }))[0]).toMatch(/^the parts growth\/torso\/oak\/\w+ are held by no pack and provided by parts-growth-forms$/);
+    expect(providedOnce(packs((provides) => { growth(provides).fallback = true; }))[0]).toMatch(/^the stand-in of growth \w+ is held by no pack and provided by parts-growth-forms$/);
+    expect(providedOnce(packs((provides) => { provides['parts-growth-forms']!.species = [provides['species-avian-albatross']!.species!.pop()!]; })))
+      .toContain('the species snail is held by species-avian-albatross and provided by parts-growth-forms');
+    // A species' own parts are provided by its key, and only where the family and the tier are its own: with the
+    // species' key gone its parts and its scaffold are provided by no pack.
+    const orphaned = providedOnce(packs((provides) => { provides['species-avian-albatross']!.species = provides['species-avian-albatross']!.species!.filter((key) => key !== 'albatross'); }));
+    expect(orphaned).toContain('the species albatross is held by species-avian-albatross and provided by no pack');
+    expect(orphaned).toContain('the scaffold avian/albatross/medium is held by species-avian-albatross and provided by no pack');
+    expect(orphaned.some((fault) => /^the parts avian\/torso\/albatross\/medium are held by species-avian-albatross and provided by no pack$/.test(fault))).toBe(true);
   });
 
   it('a species without a pose its template requires, without a ramp of its own, or with another eye count than its head has places for, is named', async () => {
