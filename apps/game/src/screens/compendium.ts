@@ -27,7 +27,7 @@ import {
   COMPENDIUM_WORDS, CompendiumVirtualList, DEFAULT_CODEX_LIST_VIEW_V1, codexChipPressV1, codexChipsFilteringV1, codexChipsShownV1, codexEntryMatchesV1, codexShelfOfV1, compareCodexEntriesV1, compendiumPage,
   creatureProgression, shelveCodexRowsV1, woundOf, type CodexListViewV1, type CompendiumPage, type CompendiumReturnState,
 } from '../compendium';
-import { button, capturePanelRefillFocus, kitScale, localizeElement, mountScrollCue, translate, type LocaleId, type Toast } from '../ui';
+import { button, capturePanelRefillFocus, kitScale, localizeElement, mountScrollCue, onSheetChange, translate, type LocaleId, type Toast } from '../ui';
 import { FIELD_NOTES_FOLD, specimenCard } from './compendium-detail';
 import { chosenIn, emptyWords, galleryShown, galleryView, type GalleryView } from './compendium-gallery';
 import type { SpecimenFoot, SpecimenScene } from './compendium-scene';
@@ -277,7 +277,9 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
         const restoreFocus = capturePanelRefillFocus(root, FOCUS_KEYS);
         // A gallery hidden behind the card that stands in its place has no size to be drawn at: it is drawn on the way back.
         if (!(pane === 'gallery' && gallery !== null && selected !== null && narrowNow())) drawPane(list?.captureState() ?? null);
+        const at = cardPane.scrollTop;
         drawCard();
+        cardPane.scrollTop = at;
         restoreFocus();
       };
       /** From the gallery to the list, or back: the focus goes to the way back, or to the key that led away. */
@@ -365,7 +367,9 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
       drawPane(null);
       drawCard();
       // The Compendium shows what is stored: a species caught while it is open joins its shelf.
-      const stops = [ctx.bus.on('save:committed', redraw), ctx.bus.on('creature:catalogue', redraw), ctx.bus.on('scene:kits', redraw)];
+      const stops = [ctx.bus.on('save:committed', redraw), ctx.bus.on('creature:catalogue', redraw), ctx.bus.on('scene:kits', redraw),
+        // Another sheet came into use: the head, the list's kept tabs and everything drawn are drawn again from it.
+        onSheetChange(() => { if (!live) return; sheetHead.redraw(); listTabs.redraw(); redraw(); })];
       return () => {
         live = false;
         sample = null;

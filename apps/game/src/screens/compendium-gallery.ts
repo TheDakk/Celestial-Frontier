@@ -255,7 +255,9 @@ export function galleryView(first: GalleryModel, ports: GalleryPorts, on: Galler
     // A tile that left holds no picture: its specimen and its skins give their pixels up.
     release(_, gone) { for (const canvas of gone.querySelectorAll('canvas')) [canvas.width, canvas.height] = [0, 0]; },
   });
-  const stopSheet = onSheetChange(() => { if (!disposed) drawTiles(); });
+  // Another sheet came into use (the interface pack is the last to load): everything here that was drawn from the
+  // old one is drawn again, the kept rows of tabs too.
+  const stopSheet = onSheetChange(() => { if (disposed) return; tabRows.redraw(); refresh(); });
 
   const onClick = (event: Event): void => {
     const pressed = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-gt], [data-gallery]') : null;

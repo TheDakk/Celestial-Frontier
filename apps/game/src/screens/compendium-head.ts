@@ -18,6 +18,8 @@ export interface CompendiumHead {
   readonly back: HTMLElement;
   /** Shows the way back, or takes it out of sight. */
   showBack(shown: boolean): void;
+  /** Draws the title and the way back's mark again: another sheet came into use. */
+  redraw(): void;
   dispose(): void;
 }
 
@@ -40,7 +42,7 @@ export function compendiumHead(panel: Element | null, locale: LocaleId, toGaller
   back.addEventListener('click', toGallery);
   panel?.querySelector('.codex-title-keys')?.replaceChildren(back);
   const view = back.ownerDocument.defaultView;
-  const plate = panel?.querySelector<HTMLElement>('.codex-title-row > .kit-title') ?? null;
+  let plate = panel?.querySelector<HTMLElement>('.codex-title-row > .kit-title') ?? null;
   /** The title at the largest whole multiple, from its own down to one, at which no word of it is wider than its
    *  plate. On a short sheet (where the list's note stands after its rows) it is lettered smaller still where that
    *  keeps the way back on the plate's row: there a row of the head is worth more than the size of its letters. */
@@ -65,6 +67,18 @@ export function compendiumHead(panel: Element | null, locale: LocaleId, toGaller
   return {
     back,
     showBack(shown) { back.style.display = shown ? '' : 'none'; fitTitle(); },
+    redraw() {
+      // The title's row is made again (the chrome may already have made one, without the way back), and the way back
+      // seated in it; the close control's mark is the sheet's own to draw again (ui/panels.ts).
+      const fresh = compendiumTitle(locale);
+      const held = back.ownerDocument.activeElement === back;
+      panel?.querySelector('.codex-title-row')?.replaceWith(fresh);
+      plate = fresh.isConnected ? fresh.querySelector<HTMLElement>('.kit-title') : plate;
+      back.querySelector(':scope > .icon')?.replaceWith(icon('back', { decorative: true }));
+      if (fresh.isConnected) fresh.querySelector('.codex-title-keys')!.replaceChildren(back);
+      if (held) back.focus({ preventScroll: true });
+      fitTitle();
+    },
     dispose() {
       sized?.disconnect();
       for (const one of worn) one.remove();
