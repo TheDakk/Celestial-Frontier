@@ -54,7 +54,7 @@ import { hashInt, mulberry32 } from '@cf/domain-rand';
 import { TEMPLATE_NAMES, buildTimeline, restingAction, type TemplateName } from '@cf/motion';
 import { regionHasFauna } from './profile';
 import { boxOf, fits, placedAt, rectAt, waterUnder, type Box, type Placed, type Standing } from './room';
-import { PLACEMENT_RULE, deepSetting, hasFlightPicture, residentClass, residentMedia, residentSetting, standsInWater, type Genome, type ResidentClass, type ResidentSetting } from './setting';
+import { PLACEMENT_RULE, deepSetting, hasFlightPicture, residentClass, residentMedia, residentSetting, type Genome, type ResidentClass, type ResidentSetting } from './setting';
 
 export { PLACEMENT_RULE, hasFlightPicture, mediaOf, mediaSetting, residentClass, residentMedia, residentSetting, standsInWater } from './setting';
 export type { Genome, ResidentClass, ResidentSetting } from './setting';
@@ -246,34 +246,23 @@ export function planResidents(input: Readonly<{
   };
   /** Each animal the landing meets takes a free place of its own setting, until the view holds its count. `met` are
    *  the animals in the order it meets them; `settingOf` says where each lives, given whether a shore place is free. */
-  const wadesOrSwims = (genome: Genome): boolean => standsInWater(genome, input.catalogue);
   const bySetting = (count: number, draw: () => number, met: readonly Genome[], settingOf: (genome: Genome, shore: boolean) => ResidentSetting): Resident[] => {
     // On a bank the water must be liquid for a place in it to be free; the deep and the reef are water whatever the world's is.
     const wet = liquid || !banked;
     const free: Record<ResidentSetting, SceneSlot[]> = { land: [...of('ground')], water: wet ? [...of('water')] : [], shore: wet ? [...of('shore')] : [], air: [...of('air')] };
     // Decided once for the landing, from the places free as it opens: when every shore place is taken a further
     // animal of the shore is passed over (none stands in another setting), and with no shore place free at all
-    // (a kit that marks none, a frozen or dry river) each stands on the ground.
+    // (a kit that marks none, a frozen or dry river) an animal of both the ground and the water by its own media
+    // stands on the ground; a body of the water that stands on a surface is of the shore alone, and is passed over.
     const shore = free.shore.length > 0;
     const stood: Resident[] = [];
     const [lacking, taken, crowded] = [new Set<string>(), new Set<string>(), [] as string[]];
     for (const genome of met) {
       if (stood.length >= count) break;
       const setting = settingOf(genome, shore);
-      // A body of the water that stands on a surface is of the shore, and where no shore place is free or has room
-      // for it, of the water as a swimmer sits: it is not passed over while the water has a place.
-      const settings: readonly ResidentSetting[] = setting === 'shore' && wadesOrSwims(genome) ? ['shore', 'water'] : [setting];
-      let resident: Resident | undefined;
-      let last = setting;
-      for (const tried of settings) {
-        last = tried;
-        if (free[tried].length === 0) continue;
-        resident = take(genome, free[tried], 'animal', tried, draw);
-        if (resident !== undefined) break;
-      }
-      if (resident !== undefined) stood.push(resident);
-      else if (free[last].length === 0) (of(SETTING_PLACES[last]).length === 0 ? lacking : taken).add(`places:${SETTING_PLACES[last]}`);
-      else crowded.push(`room:${life.cls === 'aqua' && last === 'land' ? 'floor' : last}`);
+      if (free[setting].length === 0) { (of(SETTING_PLACES[setting]).length === 0 ? lacking : taken).add(`places:${SETTING_PLACES[setting]}`); continue; }
+      const resident = take(genome, free[setting], 'animal', setting, draw);
+      if (resident === undefined) crowded.push(`room:${life.cls === 'aqua' && setting === 'land' ? 'floor' : setting}`); else stood.push(resident);
     }
     gaps.push(...[...new Set([...lacking, ...(stood.length < count ? taken : [])])].sort(), ...crowded);
     return farToNear(stood);

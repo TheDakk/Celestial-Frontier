@@ -45,8 +45,8 @@ describe('the setting rule, over a long run of generated animals', () => {
         if (drawn.aquatic && !stands) { expect(now, `seed ${seed}`).not.toContain('ground'); limbless += 1; }
         if (drawn.family === 'fish') expect(now[0], `seed ${seed}`).toBe('water');
         if (drawn.aquatic && stands) { expect(now.slice(0, 2), `seed ${seed}`).toEqual(['ground', 'water']); limbed += 1; families.add(drawn.family); }
-        // A body of the water is never stood on dry ground: at the shore, or in the water where no shore place is free.
-        if (drawn.aquatic) { expect(residentSetting(genome, true, false), `seed ${seed}`).toBe(stands ? 'shore' : 'water'); expect(residentSetting(genome, false, false)).toBe('water'); }
+        // A body of the water is never stood on dry ground: one that stands on a surface is of the shore (passed over where no shore place is free), any other of the water.
+        if (drawn.aquatic) for (const shore of [true, false]) expect(residentSetting(genome, shore, false), `seed ${seed}`).toBe(stands ? 'shore' : 'water');
         if (!drawn.aquatic) for (const shore of [true, false]) expect(residentSetting(genome, shore, false)).toBe('land');
         if (!drawn.aquatic) expect(now, `seed ${seed}`).not.toContain('water');
         if (!drawn.aquatic && !drawn.airborne) expect(now).toEqual(['ground']);

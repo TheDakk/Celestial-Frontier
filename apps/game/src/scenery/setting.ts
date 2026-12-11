@@ -82,7 +82,7 @@ const mediaByGenes = (genome: Genome): readonly FaunaMedium[] => readGenes(genom
 
 /**
  * Whether a creature is of the water and drawn on a body that stands on a surface: bottom life in the deep, and on a
- * bank of the shore or, with no shore place free, in the water; never on dry ground. A generated creature: its
+ * bank of the shore alone (with no shore place free it is passed over); never on dry ground. A generated creature: its
  * aquatic body stands (`standsOnSurface`). A named species: its profile says the water ALONE and the picture its
  * pack draws is of a body that stands (`speciesStandsOnSurface`: a starfish, a coral, a clam, a prawn); the packs
  * are read from `catalogue`, and without it or without the species' pack the profile alone is read. A named species
@@ -121,15 +121,16 @@ export function mediaSetting(media: readonly FaunaMedium[], shore: boolean, flie
 }
 
 /**
- * The setting a creature lives in. A body of the water that stands on a surface (`standsInWater`) lives at the shore
- * where the scene has a free shore place, else in the water. Any other is read from its media (`residentMedia`): one of both the ground and the water lives
+ * The setting a creature lives in. A body of the water that stands on a surface (`standsInWater`) lives at the shore,
+ * whether or not the scene has a free shore place (the planner passes it over where there is none). Any other is read from its media (`residentMedia`): one of both the ground and the water lives
  * at the shore where the scene has a free shore place (`shore`), else on the ground; any other lives in the first
  * medium, but that one of the air with no flight picture (`flies` false) lives in the air only when its media hold
  * nothing else: also of the ground, it is on the ground; else also of the water, in the water.
  */
 export function residentSetting(genome: Genome, shore: boolean, flies: boolean = hasFlightPicture(genome), catalogue?: Pick<Catalogue, 'species'>): ResidentSetting {
-  // A body of the water that stands on a surface: the shore, else the water as a swimmer sits; never dry ground.
-  if (standsInWater(genome, catalogue)) return shore ? 'shore' : 'water';
+  // A body of the water that stands on a surface is of the shore alone: with no shore place free it is passed over,
+  // never stood on dry ground and never sat in open water as a swimmer is.
+  if (standsInWater(genome, catalogue)) return 'shore';
   return mediaSetting(residentMedia(genome), shore, flies);
 }
 

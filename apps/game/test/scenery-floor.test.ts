@@ -115,14 +115,14 @@ describe('who stands on the sea floor', () => {
       expect(where([urchin!, clam!])).toEqual(['Clam water', 'Sea Urchin water']);
       expect(where([urchin!, clam!], { species: new Map() } as unknown as Catalogue)).toEqual(['Clam water', 'Sea Urchin water']);
     }
-    // On a bank: at the shore where a shore place is free, else in the water as a swimmer sits; never on the ground.
+    // On a bank: of the shore, whether or not a shore place is free (with none it is passed over); never of the water as a swimmer, never on the ground.
     for (const one of [urchin!, coral!, clam!, prawn!]) {
-      expect([residentSetting(one, true, false, catalogue), residentSetting(one, false, false, catalogue)], String(one['_earthName'])).toEqual(['shore', 'water']);
+      expect([residentSetting(one, true, false, catalogue), residentSetting(one, false, false, catalogue)], String(one['_earthName'])).toEqual(['shore', 'shore']);
       expect([residentSetting(one, true), residentSetting(one, false)]).toEqual(['water', 'water']);
     }
     for (const one of [carp!, beluga!, octopus!, eel!]) expect([residentSetting(one, true, false, catalogue), residentSetting(one, false, false, catalogue)]).toEqual(['water', 'water']);
-    // A generated creature drawn for the water that stands on a surface, likewise: the shore, else the water.
-    for (const one of [crab(), urchinOf()]) expect([residentSetting(one, true), residentSetting(one, false)]).toEqual(['shore', 'water']);
+    // A generated creature drawn for the water that stands on a surface, likewise: of the shore.
+    for (const one of [crab(), urchinOf()]) expect([residentSetting(one, true), residentSetting(one, false)]).toEqual(['shore', 'shore']);
     // No animal of the land changes, whatever its picture is drawn on: a Platypus and a Seal are of the shore or the ground, a Civet and a Land Snail of the ground.
     for (const [name, shore, bare] of [['Platypus', 'shore', 'land'], ['Seal', 'shore', 'land'], ['Civet', 'land', 'land'], ['Land Snail', 'land', 'land']] as const) {
       expect([residentSetting(named(name), true, false, catalogue), residentSetting(named(name), false, false, catalogue)], name).toEqual([shore, bare]);
@@ -132,39 +132,43 @@ describe('who stands on the sea floor', () => {
     }
   });
 
-  it('on a bank with no shore place a creature of the water that stands on a surface takes a water place, and none takes dry ground', () => {
+  it('on a bank with no shore place a creature of the water that stands on a surface is passed over and `places:shore` is said: it is not stood on the ground, nor in open water as a swimmer', () => {
     const land = slotsOf('land');
     expect(land.shore ?? []).toEqual([]);
     const [c, u, g] = [crab(), urchinOf(), grazer()];
     for (let salt = 1; salt <= 20; salt++) {
       const stood = plan('land', [c, u, g], { salt });
-      const where = new Map(stood.residents.map((one) => [one.genome['seed'], one]));
-      for (const one of [c, u]) {
-        expect(where.get(one['seed'])!.setting, `salt ${salt}`).toBe('water');
-        expect(land.water.map(at)).toContain(at(where.get(one['seed'])!.place));
-      }
-      expect(where.get(g['seed'])!.setting).toBe('land');
+      expect(stood.residents.map((one) => [one.genome['seed'], one.setting]), `salt ${salt}`).toEqual([[g['seed'], 'land']]);
+      // The kit marks no shore place: said once, whether or not the view filled.
+      expect(stood.gaps).toEqual(['places:shore']);
     }
-    // Under ice there is no water to be in: they are passed over, as any swimmer is; not stood on the ground.
-    const iced = plan('land', [c, u, g], { water: 'frozen' });
-    expect(iced.residents.map((one) => [one.genome['seed'], one.setting])).toEqual([[g['seed'], 'land']]);
+    // A swimmer still swims there, and a land animal alone says nothing.
+    expect(plan('land', [fish(), g]).residents.map((one) => one.setting).sort()).toEqual(['land', 'water']);
+    expect(plan('land', [g]).gaps).toEqual([]);
   });
 
-  it('with the shore places taken, a creature of the water that stands on a surface takes a water place: it is not passed over, and never stands on the ground', () => {
+  it('with the shore places taken the next that stands on a surface is passed over, as any animal of the shore is; under ice no shore place is free', () => {
     const land = slotsOf('land');
     const shore = { name: 'shore0', kind: 'shore' as const, x: 60, ground: 195 };
     const [a, b, c] = [crab(), urchinOf(), crab()];
     for (let salt = 1; salt <= 20; salt++) {
       const stood = plan('land', [a, b, c], { salt, places: { ...land, shore: [shore] } });
-      // One at the shore, the next two on the two water places: three stand, none on a ground place, nothing is said.
-      expect(stood.residents.map((one) => one.setting).sort(), `salt ${salt}`).toEqual(['shore', 'water', 'water']);
-      expect(stood.gaps).toEqual([]);
-      for (const one of stood.residents) expect(land.ground.map(at)).not.toContain(at(one.place));
+      // One at the shore; the other two are passed over: none in the water, none on a ground place. The view is short, so the kind that ran out is told.
+      expect(stood.residents.map((one) => one.setting), `salt ${salt}`).toEqual(['shore']);
+      expect(stood.gaps).toEqual(['places:shore']);
+      // With land animals to fill the view, the shore's being taken is no gap.
+      const full = plan('land', [a, b, c, grazer(), grazer(), grazer()], { salt, places: { ...land, shore: [shore] } });
+      expect(full.residents).toHaveLength(3);
+      expect(full.residents.filter((one) => one.setting === 'shore').length).toBeLessThanOrEqual(1);
+      for (const one of full.residents) expect(['land', 'shore']).toContain(one.setting);
+      expect(full.gaps).toEqual([]);
     }
-    // An animal of both the ground and the water by its own media (a Platypus) is of the shore or passed over, as before: it is no swimmer.
+    const iced = plan('land', [a, b, grazer()], { water: 'frozen', places: { ...land, shore: [shore] } });
+    expect(iced.residents.map((one) => one.setting)).toEqual(['land']);
+    // An animal of both the ground and the water by its own media (a Platypus) is as it was: with no shore place free it stands on the ground.
     const platypus = (): Genome => animal({ loco: 0, habitat: 1, body: 0, _earthName: 'Platypus' });
-    const two = plan('land', [platypus(), platypus(), platypus(), platypus()], { places: { ...land, shore: [shore] } });
-    expect(two.residents.map((one) => one.setting)).toEqual(['shore']);
+    expect(plan('land', [platypus()], { water: 'frozen', places: { ...land, shore: [shore] } }).residents.map((one) => one.setting)).toEqual(['land']);
+    expect(plan('land', [platypus(), platypus()], { places: { ...land, shore: [shore] } }).residents.map((one) => one.setting)).toEqual(['shore']);
   });
 
   it('a floor animal passed over for room says `room:floor`, a swimmer `room:water`', () => {
