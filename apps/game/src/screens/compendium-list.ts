@@ -7,11 +7,11 @@
    header with its count and its hybrids (15288-15306), and a row (`spCard` 15250-15282). */
 import { creatureCondition } from '../care';
 import {
-  COMPENDIUM_WORDS, CONDITION_HUES, codexChipsShownV1, codexEmptyNoteV1, codexShelfLabelV1, rarestPage, rowModifiers, rowOrigin, specimenArt, woundOf,
+  COMPENDIUM_WORDS, CONDITION_HUES, codexEmptyNoteV1, codexShelfLabelV1, rarestPage, rowModifiers, rowOrigin, specimenArt, woundOf,
   type CodexListViewV1, type CodexShelfHeaderV1, type CompendiumPage,
 } from '../compendium';
 import { icon, label, listRow } from '../ui';
-import { countsLine, filterTabs } from './compendium-gallery';
+import { countsLine } from './compendium-gallery';
 import { el } from './dom';
 
 /** The room a row gives its specimen, in the kit's art pixels: a medium picture's own size, so a small or a medium
@@ -45,10 +45,10 @@ export function chipAlone(tops: readonly number[]): string | null {
   return lines.size > 1 && [...lines.values()].includes(1) ? `a chip stands alone on a line of its row: its ${tops.length} chips stand ${[...lines.values()].join(' and ')} to a line` : null;
 }
 
-/** What stands above the rows of a filled list: the two rows of tabs (after training), the note with the rarest
- *  find, the heading, and the words of a sifting that shows nothing. `words` puts the tabs' words in the page's
- *  language; the caller does the same for the rest. */
-export function listHead(at: { view: CodexListViewV1; all: readonly CompendiumPage[]; shown: number; tutDone: boolean; words(source: string): string }): HTMLElement[] {
+/** What stands above the rows of a filled list, under the two rows of tabs (which the screen keeps): the note with
+ *  the rarest find, the heading, and the words of a sifting that shows nothing. In English: the caller puts them in
+ *  the page's language. */
+export function listHead(at: { view: CodexListViewV1; all: readonly CompendiumPage[]; shown: number }): HTMLElement[] {
   const { view, all } = at;
   const rarest = rarestPage(all);
   const rarestLine = rarest === null || rarest.rarity === null ? [] : [el('span', { class: 'codex-rarest' }, COMPENDIUM_WORDS.rarest, ' ', data(`${rarest.rarity.name} ${rarest.name}`))];
@@ -57,7 +57,6 @@ export function listHead(at: { view: CodexListViewV1; all: readonly CompendiumPa
   const heading = countsLine(view, all, at.shown);
   heading.classList.add('codex-heading');
   return [
-    ...(codexChipsShownV1({ tutDone: at.tutDone, species: all.length }) ? [el('div', { class: 'codex-tabs' }, ...filterTabs(view, at.words))] : []),
     el('p', { class: 'kit-words codex-note' }, COMPENDIUM_WORDS.note, ' ', ...rarestLine),
     heading,
     ...(none === null ? [] : [el('p', { class: 'kit-words codex-empty', 'data-sel': 'codex-none', 'data-l10n-skip': true }, none)]),

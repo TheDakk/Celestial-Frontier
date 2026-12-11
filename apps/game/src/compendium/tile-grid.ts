@@ -271,7 +271,8 @@ export class CompendiumTileGrid {
     // A line composed with two counts: data, like every other such line.
     place.dataset['l10nSkip'] = '';
     place.textContent = this.placeWords(index);
-    tile.setAttribute('aria-describedby', place.id);
+    // What the tile's maker already says of it is kept, its place said after.
+    tile.setAttribute('aria-describedby', [tile.getAttribute('aria-describedby'), place.id].filter(Boolean).join(' '));
     tile.style.position = 'absolute';
     // In the document in the order of the grid, so Tab walks it in that order.
     let next: number | null = null;

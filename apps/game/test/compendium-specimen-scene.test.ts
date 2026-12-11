@@ -92,6 +92,27 @@ describe('the scene of a species\' home world', () => {
     expect([specimenScene(deps, JUPITER, SIZE)!.kit, calls.length]).toEqual(['coral', 3]);
   });
 
+  it('keeps the scenes of the eight worlds last shown, and composes an older one again when it is asked for', () => {
+    const kits = kitsOf(...ROUTES);
+    const { calls, compose } = counted();
+    const deps = { kits: () => kits, compose };
+    // Ten worlds that differ by their seed alone.
+    const worlds = Array.from({ length: 10 }, (_, i) => ({ ...MARS, planet: { ...MARS.planet, seed: 9000 + i } }));
+    for (const one of worlds) specimenScene(deps, one, SIZE);
+    expect(calls.length).toBe(10);
+    // The last eight are kept; the first two were let go.
+    for (const one of worlds.slice(2)) specimenScene(deps, one, SIZE);
+    expect(calls.length).toBe(10);
+    specimenScene(deps, worlds[0]!, SIZE);
+    expect(calls.length).toBe(11);
+    // Shown again, a world is among the last shown: world 3, used above, outlives world 2 as others come.
+    specimenScene(deps, worlds[3]!, SIZE);
+    specimenScene(deps, worlds[1]!, SIZE);
+    expect(calls.length).toBe(12);
+    specimenScene(deps, worlds[3]!, SIZE);
+    expect(calls.length).toBe(12);
+  });
+
   it('is cut to the size asked about the first ground place of the cut, a little ground kept under the feet', () => {
     const kits = kitsOf(...ROUTES);
     let ground = { x: -1, ground: -1 };

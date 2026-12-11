@@ -5,13 +5,13 @@
    kit button, at its end. */
 /* The plate is a line taller than the plain title it replaces where its words wrap (a long language on a phone): the
    head gives up its own padding for it, so the list under it opens with a species in sight as before. */
-#panel-compendium > .sheet-head { border-bottom: 0; margin-bottom: var(--cf-space-1); padding-top: var(--cf-space-1); padding-bottom: calc(var(--cf-space-1) / 2); }
+#panel-compendium > .sheet-head { border-bottom: 0; margin-bottom: calc(4 * var(--kit-px)); padding-top: calc(4 * var(--kit-px)); padding-bottom: calc(2 * var(--kit-px)); }
 .codex-title-row { display: flex; align-items: center; gap: calc(6 * var(--kit-px)); min-width: 0; }
 .codex-title-row > .kit-title { min-width: 0; }
 .codex-title-keys { flex: none; display: inline-flex; }
 
 /* One of the gallery and the list stands where the card does not; on a narrow sheet the card stands in their place. */
-.codex-gallery-pane { flex: 1 1 300px; min-width: 0; min-height: 0; display: flex; }
+.codex-gallery-pane { flex: 1 1 calc(300 * var(--kit-px)); min-width: 0; min-height: 0; display: flex; }
 .codex[data-pane="gallery"] .codex-list, .codex[data-pane="list"] .codex-gallery-pane { display: none; }
 [data-panel-w="narrow"] .codex[data-view="detail"] .codex-gallery-pane { display: none; }
 
@@ -19,13 +19,17 @@
    list key and the grid of tiles. */
 .codex-gallery { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: calc(4 * var(--kit-px)); }
 .codex-gallery-head { flex: none; display: flex; flex-direction: column; gap: calc(4 * var(--kit-px)); }
-.codex-gallery-head > .codex-gallery-count { display: flex; flex-wrap: wrap; justify-content: space-between; gap: calc(4 * var(--kit-px)) calc(12 * var(--kit-px)); margin: calc(4 * var(--kit-px)) 0; }
+.codex-gallery-head > .codex-tabs { margin-bottom: 0; }
+.codex-tabs:empty { display: none; }
+.codex-gallery-head .codex-gallery-count { display: flex; flex-wrap: wrap; justify-content: space-between; gap: calc(4 * var(--kit-px)) calc(12 * var(--kit-px)); margin: calc(4 * var(--kit-px)) 0; }
 .codex-gallery-main { flex: 1 1 auto; min-height: 0; display: flex; gap: calc(8 * var(--kit-px)); }
 .codex-gallery-main > .kit-scroll { flex: 1 1 0; min-width: 0; }
 /* The window's column, beside the grid on a sheet that is not narrow; the card, when it is open, stands there in its place. */
 .codex-gallery-side { flex: 0 1 46%; min-width: 0; overflow-y: auto; overscroll-behavior: contain; --sheet-pad: 0px; }
 .codex-gallery:not([data-window="beside"]) .codex-gallery-side, .codex[data-view="detail"] .codex-gallery-side { display: none; }
-.codex-gallery .kit-scroll-body { position: relative; overscroll-behavior: contain; --sheet-pad: 0px; }
+/* The area keeps no anchor of the browser's own: where the window above the grid changes its height, the gallery
+   itself moves the view by as much (not every browser anchors a scroll). */
+.codex-gallery .kit-scroll-body { position: relative; overscroll-behavior: contain; overflow-anchor: none; --sheet-pad: 0px; }
 .codex-gallery-keys { display: flex; flex-wrap: wrap; align-items: center; gap: calc(6 * var(--kit-px)); margin-bottom: calc(6 * var(--kit-px)); }
 .codex-gallery-none > .kit-words { margin-top: 0; }
 .codex-grid { position: relative; }
@@ -85,8 +89,7 @@
 .codex-mods em { padding: 0 calc(3 * var(--kit-px)); border: var(--kit-px) solid var(--cf-color-border); font-style: normal; }
 
 /* The specimen card, from the kit: the way back (where the card stands in place of the list), its title, the
-   specimen in the window of its home scene, its name, its world, its stats as rows, its lines, its Field notes. */
-#panel-compendium:not([data-panel-w="narrow"]) .codex-back { display: none; }
+   specimen in the window of its home scene (the way back is shown beside the list or the gallery too: there it closes the card), its name, its world, its stats as rows, its lines, its Field notes. */
 .codex-back { margin-bottom: calc(6 * var(--kit-px)); }
 .codex-card { display: flex; flex-direction: column; gap: calc(6 * var(--kit-px)); }
 .codex-title { margin: 0; }

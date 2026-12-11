@@ -15,7 +15,7 @@ import {
   columnsFor, compareCodexEntriesV1, rarestPage, rowOrigin, shelveCodexRowsV1, specimenArt, woundOf, type CodexListViewV1, type CompendiumPage,
 } from '../compendium';
 import {
-  LABEL_TRACKING, button, capturePanelRefillFocus, currentSheet, hideVisually, icon, kitScale, label, localizeElement, mountScrollCue, onSheetChange, scrollArea, tab, tabs, tile, translate, wornPiece,
+  LABEL_TRACKING, button, capturePanelRefillFocus, currentSheet, hideVisually, icon, kitScale, label, localizeElement, mountScrollCue, onSheetChange, scrollArea, skin, tab, tabs, tile, translate, wornPiece,
   type LocaleId,
 } from '../ui';
 import { el } from './dom';
@@ -30,7 +30,7 @@ export const TILE_WIDE = 240;
 /** The art pixels between two tiles. */
 export const TILE_GAP = 6;
 /** The words of the gallery that the list does not have. */
-export const GALLERY_WORDS = Object.freeze({ kinds: 'Filter by kind', rarities: 'Filter by rarity', list: 'Compendium list', back: 'Back to the gallery' });
+export const GALLERY_WORDS = Object.freeze({ kinds: 'Filter by kind', rarities: 'Filter by rarity', list: 'Compendium list', back: 'Back to the gallery', again: 'Press again to open its field notes' });
 /** The art pixels above and below a tile's name, and at its sides (kit.css, `.kit-tile-name`). */
 const NAME_PAD = Object.freeze({ block: 15, inline: 12 });
 
@@ -65,6 +65,11 @@ export interface GalleryView {
   readonly el: HTMLElement;
   /** Draws the gallery for a model (the one it was made with, when none is given), keeping the focus and the scroll. */
   refresh(model?: GalleryModel): void;
+  /** Another specimen is chosen: the two tiles' state and the window change, and nothing else is made again. The
+   *  tiles stay where they are in the view, whatever the window's new height. */
+  choose(id: string): void;
+  /** Gives the focus to a species' tile without scrolling; false when it is not among those shown. */
+  focusTile(id: string): boolean;
   /** Where the grid stands and which tile has the focus; and back to it. */
   capture(): unknown;
   restore(state: unknown): void;
@@ -90,6 +95,32 @@ export function filterTabs(view: CodexListViewV1, words: (source: string) => str
     tabs(words(GALLERY_WORDS.kinds), ...CODEX_KINGDOM_CHIPS_V1.map(([kind, text, mark]) => keyed(tab(words(text), { chosen: view.kingdom === kind, ...(mark === null ? {} : { icon: mark }) }), 'data-ck', kind))),
     tabs(words(GALLERY_WORDS.rarities), ...CODEX_RARITY_CHIPS_V1.map(([floor, text]) => keyed(tab(words(text), { chosen: view.rarityFloor === floor }), 'data-cr', String(floor)))),
   ];
+}
+/** The sifting's two rows of tabs, kept: shown for another sifting, a row stays the element it was (and scrolled
+ *  sideways as it was), only a tab whose state changed is made again, and the chosen one is brought into view. */
+export function filterTabsView(words: (source: string) => string): { readonly el: HTMLElement; show(view: CodexListViewV1 | null): void } {
+  const host = el('div', { class: 'codex-tabs' });
+  let drawn: CodexListViewV1 | null = null;
+  return {
+    el: host,
+    show(view) {
+      if (view === null) { host.replaceChildren(); drawn = null; return; }
+      const fresh = filterTabs(view, words);
+      if (drawn === null || host.childElementCount !== fresh.length) host.replaceChildren(...fresh);
+      else if (drawn.kingdom !== view.kingdom || drawn.rarityFloor !== view.rarityFloor) {
+        [...host.children].forEach((row, r) => [...row.children].forEach((old) => {
+          const made = fresh[r]!.children[0]!;
+          // Each fresh tab is taken in turn; one whose state is the old one's is let go.
+          if (made.getAttribute('aria-pressed') === old.getAttribute('aria-pressed')) { made.remove(); return; }
+          const held = old.ownerDocument.activeElement === old;
+          old.replaceWith(made);
+          if (held) (made as HTMLElement).focus({ preventScroll: true });
+          if (made.getAttribute('aria-pressed') === 'true') (made as HTMLElement).scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+        }));
+      }
+      drawn = view;
+    },
+  };
 }
 /** The list's heading, its two counts at the two ends of a line; a reader meets it whole, the dot between them. */
 export function countsLine(view: CodexListViewV1, pages: readonly CompendiumPage[], shown: number): HTMLElement {
@@ -130,11 +161,18 @@ export function oneLine(name: string, room: number, scale: number): string {
   return end;
 }
 
+let hints = 0;
+
 export function galleryView(first: GalleryModel, ports: GalleryPorts, on: GalleryOn, windowOf?: GalleryWindow): GalleryView {
   let model = first;
   let shown: CompendiumPage[] = [];
   const words = (source: string): string => translate(COMPENDIUM_CATALOG, ports.locale, source);
-  const head = el('div', { class: 'codex-gallery-head' });
+  const tabRows = filterTabsView(words);
+  const counts = el('div', { class: 'codex-gallery-counts' });
+  const head = el('div', { class: 'codex-gallery-head' }, tabRows.el, counts);
+  /** What a reader is told of the chosen tile, beside its name and its place. */
+  const hint = el('span', { id: `codex-tile-hint-${++hints}`, 'data-l10n-skip': true }, words(GALLERY_WORDS.again));
+  hideVisually(hint);
   const windowPlace = el('div', { class: 'codex-gallery-window' });
   const keys = el('div', { class: 'codex-gallery-keys' });
   const none = el('div', { class: 'codex-gallery-none' });
@@ -145,12 +183,14 @@ export function galleryView(first: GalleryModel, ports: GalleryPorts, on: Galler
   // beside the grid, in a column of its own, on any other.
   const side = el('div', { class: 'codex-gallery-side' });
   const empty = el('div', { class: 'codex-gallery-empty' });
-  const root = el('div', { class: 'codex-gallery' }, head, el('div', { class: 'codex-gallery-main' }, area.el, side), empty);
+  const root = el('div', { class: 'codex-gallery' }, head, el('div', { class: 'codex-gallery-main' }, area.el, side), empty, hint);
   const narrowSheet = (): boolean => root.closest('[data-panel-w="narrow"]') !== null;
   const pixel = (): number => { const ratio = root.ownerDocument.defaultView?.devicePixelRatio || 1; return kitScale(ratio) / ratio; };
   /** On a narrow sheet the window's stage gives up rows of its head, down to its least, until a whole row of tiles
    *  is in view under it as the gallery opens. */
+  let rowHigh = 0;
   const fitWindow = (rowHeight: number): void => {
+    rowHigh = rowHeight;
     windowPlace.style.setProperty('--codex-window-give', '0');
     if (windowPlace.parentElement !== area.body || windowPlace.childElementCount === 0) return;
     const over = gridBody.offsetTop + rowHeight - area.body.clientHeight;
@@ -212,6 +252,7 @@ export function galleryView(first: GalleryModel, ports: GalleryPorts, on: Galler
     const marks = { unseen: !model.seen.includes(page.id), scout: model.scoutId === page.id, wound: wound.h > 0 ? wound.label : null };
     const made = tile(oneLine(page.name, nameRoom, nameScale), specimenArt(ports.picture(page.genome), { w: artRoom, h: TILE_ART.h }), { chosen: page.id === model.chosenId });
     made.classList.add('codex-tile');
+    if (page.id === model.chosenId) made.setAttribute('aria-describedby', hint.id);
     made.dataset['gt'] = page.id;
     // Its words are composed here, in the player's language.
     made.setAttribute('data-l10n-skip', '');
@@ -238,12 +279,47 @@ export function galleryView(first: GalleryModel, ports: GalleryPorts, on: Galler
     const pressed = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-gt], [data-gallery]') : null;
     if (pressed === null || !root.contains(pressed)) return;
     const { gt } = pressed.dataset;
-    if (gt !== undefined) on.choose(gt);
+    // The chosen tile pressed again opens its card: the window may be far out of sight above a long grid.
+    if (gt !== undefined) { if (gt === model.chosenId) on.openCard(gt); else on.choose(gt); }
     else if (pressed.dataset['gallery'] === 'list') on.openList();
     else if (pressed.dataset['gallery'] === 'card' && model.chosenId !== null) on.openCard(model.chosenId);
     else if (pressed.dataset['gallery'] === 'travel' && model.chosenId !== null) on.travel(model.chosenId);
   };
   root.addEventListener('click', onClick);
+
+  /** The window of the chosen specimen, in its place. With `keep`, on a narrow sheet, the view moves by as much as
+   *  the grid did under the window's new height: what was pressed stays under the finger. */
+  function drawWindow(keep: boolean): void {
+    const chosen = model.chosenId !== null && shown.some((page) => page.id === model.chosenId);
+    const narrow = narrowSheet();
+    if (narrow && windowPlace.parentElement !== area.body) area.body.prepend(windowPlace);
+    else if (!narrow && windowPlace.parentElement !== side) side.replaceChildren(windowPlace);
+    root.dataset['window'] = chosen && windowOf !== undefined ? (narrow ? 'above' : 'beside') : 'none';
+    // The window's room: as wide as its place; its height the scene's own shape beside the grid, lower above it.
+    const wide = roomNow(narrow);
+    const shownWindow = chosen ? windowOf?.(model, on, { w: wide, h: narrow ? Math.round(wide * 0.44) : Math.round(wide * 9 / 16) }) ?? null : null;
+    const before = gridBody.offsetTop;
+    windowPlace.replaceChildren(...(shownWindow === null ? [] : [shownWindow]));
+    roomMade = shownWindow === null ? null : wide;
+    if (!keep || !narrow) return;
+    fitWindow(rowHigh);
+    const moved = gridBody.offsetTop - before;
+    if (moved !== 0) area.body.scrollTop += moved;
+  }
+  /** A tile's state as chosen or not: what it says, the piece it wears, and what a reader is told a press does. */
+  const mark = (made: HTMLElement, chosen: boolean): void => {
+    made.setAttribute('aria-pressed', String(chosen));
+    made.querySelector(':scope > canvas.kit-skin')?.replaceWith(skin(chosen ? 'tile-chosen' : 'tile-rest'));
+    const told = (made.getAttribute('aria-describedby') ?? '').split(' ').filter((id) => id !== '' && id !== hint.id);
+    made.setAttribute('aria-describedby', [...(chosen ? [hint.id] : []), ...told].join(' '));
+  };
+  function choose(id: string): void {
+    if (disposed || id === model.chosenId) return;
+    const was = model.chosenId;
+    model = { ...model, chosenId: id };
+    for (const made of gridBody.querySelectorAll<HTMLElement>('[data-gt]')) if (made.dataset['gt'] === was || made.dataset['gt'] === id) mark(made, made.dataset['gt'] === id);
+    drawWindow(true);
+  }
 
   function refresh(next: GalleryModel = model): void {
     if (disposed) return;
@@ -253,20 +329,9 @@ export function galleryView(first: GalleryModel, ports: GalleryPorts, on: Galler
     area.el.style.display = filled ? '' : 'none';
     empty.replaceChildren(...(filled ? [] : [emptyWords(ports.locale)]));
     shown = filled ? galleryShown(model.pages, model.view) : [];
-    head.replaceChildren(...(!filled ? [] : [
-      ...(codexChipsShownV1({ tutDone: model.tutDone, species: model.pages.length }) ? filterTabs(model.view, words) : []),
-      countsLine(model.view, model.pages, shown.length),
-    ]));
-    const chosen = model.chosenId !== null && shown.some((page) => page.id === model.chosenId);
-    const narrow = narrowSheet();
-    if (narrow && windowPlace.parentElement !== area.body) area.body.prepend(windowPlace);
-    else if (!narrow && windowPlace.parentElement !== side) side.replaceChildren(windowPlace);
-    root.dataset['window'] = chosen && windowOf !== undefined ? (narrow ? 'above' : 'beside') : 'none';
-    // The window's room: as wide as its place; its height the scene's own shape beside the grid, lower above it.
-    const wide = roomNow(narrow);
-    const shownWindow = chosen ? windowOf?.(model, on, { w: wide, h: narrow ? Math.round(wide * 0.44) : Math.round(wide * 9 / 16) }) ?? null : null;
-    windowPlace.replaceChildren(...(shownWindow === null ? [] : [shownWindow]));
-    roomMade = shownWindow === null ? null : wide;
+    tabRows.show(filled && codexChipsShownV1({ tutDone: model.tutDone, species: model.pages.length }) ? model.view : null);
+    counts.replaceChildren(...(filled ? [countsLine(model.view, model.pages, shown.length)] : []));
+    drawWindow(false);
     const listKey = keyed(keyed(button(words(COMPENDIUM_WORDS.title), { icon: 'list' }), 'data-gallery', 'list'), 'aria-label', words(GALLERY_WORDS.list));
     // Beside the list key, the rarest find, as the list's note names it (LEGACY 15234-15236).
     const rarest = rarestPage(model.pages);
@@ -289,6 +354,8 @@ export function galleryView(first: GalleryModel, ports: GalleryPorts, on: Galler
   return {
     el: root,
     refresh,
+    choose,
+    focusTile: (id) => grid.focusIndex(shown.findIndex((page) => page.id === id)),
     capture: () => grid.capture(),
     restore: (state) => grid.restore(state),
     dispose() {

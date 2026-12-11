@@ -69,6 +69,8 @@ function homeRegion(world: SceneWorld): string | null {
   return largestShare((world.planet.earth ? earthLandingComposition() : biomeComposition(world.planet, world.band)) ?? []);
 }
 
+/** How many worlds' scenes are kept for a set of kits: three planes of 480 by 270 each. */
+export const KEPT_WORLDS = 8;
 const kept = new WeakMap<SceneKits, Map<string, Composed | null>>();
 
 function composed(deps: SpecimenSceneDeps, world: SceneWorld): Composed | null {
@@ -80,7 +82,12 @@ function composed(deps: SpecimenSceneDeps, world: SceneWorld): Composed | null {
   const card = landingCard(world.rows);
   const key = JSON.stringify([world.planet, world.band, regionKey, route, card]);
   const held = ofKits.get(key);
-  if (held !== undefined) return held;
+  if (held !== undefined) {
+    // Shown again: it is the last shown.
+    ofKits.delete(key);
+    ofKits.set(key, held);
+    return held;
+  }
   // The landing's own scene of this world, asked for the day and for the water its card says, whatever the hour.
   const scene = landingScene({ planet: world.planet, band: world.band, regionKey, route, worldName: world.name, rows: world.rows, seconds: 0, stage: 'wide' });
   const request = { ...scene.request, light: 'day' as const, water: card.water };
@@ -93,6 +100,8 @@ function composed(deps: SpecimenSceneDeps, world: SceneWorld): Composed | null {
     made = { kit: found.kit, standIn: found.gap !== null, regionKey: request.regionKey, route, layers, place: first === null ? null : { x: first.x, ground: first.ground } };
   }
   ofKits.set(key, made);
+  // The scenes of the worlds last shown are kept, and no more: the oldest is let go.
+  if (ofKits.size > KEPT_WORLDS) ofKits.delete(ofKits.keys().next().value!);
   return made;
 }
 

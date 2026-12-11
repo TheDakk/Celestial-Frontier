@@ -310,6 +310,87 @@ describe('the gallery by itself', () => {
     plain.view.dispose();
   });
 
+  it('a tile chosen changes the two tiles and the window, and nothing else: no tile, tab or skin is made again, and no picture asked', () => {
+    const pages = beasts(6);
+    const made: string[] = [];
+    const page = alone(pages, {}, (model) => { made.push(String(model.chosenId)); return Object.assign(document.createElement('div'), { className: 'test-window', textContent: String(model.chosenId) }); });
+    const order = galleryShown(pages, DEFAULT_CODEX_LIST_VIEW_V1);
+    const [tiles, tabs, skins, asked] = [page.tiles(), [...page.view.el.querySelectorAll('.kit-tab, .kit-tabs')], page.tiles().map((tile) => tile.querySelector('canvas.specimen-art')), page.pictures.length];
+    page.tiles()[3]!.focus();
+    page.view.choose(order[3]!.id);
+    expect(page.tiles().every((tile, i) => tile === tiles[i])).toBe(true);
+    expect([...page.view.el.querySelectorAll('.kit-tab, .kit-tabs')].every((part, i) => part === tabs[i])).toBe(true);
+    expect([page.tiles().every((tile, i) => tile.querySelector('canvas.specimen-art') === skins[i]), page.pictures.length - asked]).toEqual([true, 0]);
+    // The two tiles say and wear the change; the window is the chosen one's; the focus has not moved.
+    expect(page.tiles().map((tile) => tile.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false', 'true', 'false', 'false']);
+    expect(page.tiles().map((tile) => tile.querySelector(':scope > canvas.kit-skin')!.getAttribute('data-piece'))).toEqual(['tile-rest', 'tile-rest', 'tile-rest', 'tile-chosen', 'tile-rest', 'tile-rest']);
+    expect([made, page.view.el.querySelector('.test-window')!.textContent, document.activeElement === tiles[3]]).toEqual([[pages[0]!.id, order[3]!.id], order[3]!.id, true]);
+    // A tile made later (scrolled to) is made for the choice as it stands.
+    page.view.refresh();
+    expect(page.tiles().map((tile) => tile.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false', 'true', 'false', 'false']);
+    // Pressed again, the chosen tile asks for its card; another asks to be chosen.
+    page.tiles()[3]!.click();
+    page.tiles()[1]!.click();
+    expect(page.heard).toEqual([`card ${order[3]!.id}`, `choose ${order[1]!.id}`]);
+    page.view.dispose();
+  });
+
+  it('the pressed tile keeps its place in the view when the window above it changes its height', () => {
+    const pages = beasts(8);
+    let top = 500;
+    const page = alone(pages, {}, () => document.createElement('div'));
+    const sheet = document.createElement('div');
+    sheet.dataset['panelW'] = 'narrow';
+    document.body.append(sheet);
+    sheet.append(page.view.el);
+    // The grid starts where the window above it ends: 500 down, and 536 once the next species' window is drawn.
+    Object.defineProperty(page.view.el.querySelector('.codex-grid')!, 'offsetTop', { configurable: true, get: () => top });
+    page.view.refresh();
+    page.scroller().scrollTop = 900;
+    const order = galleryShown(pages, DEFAULT_CODEX_LIST_VIEW_V1);
+    const windowPlace = page.view.el.querySelector('.codex-gallery-window')!;
+    const swap = windowPlace.replaceChildren.bind(windowPlace);
+    windowPlace.replaceChildren = (...nodes: Array<Node | string>): void => { swap(...nodes); top = 536; };
+    page.view.choose(order[2]!.id);
+    // 36 more above the grid: the view is 36 further down, so every tile stands where it stood.
+    expect(page.scroller().scrollTop).toBe(936);
+    // And 66 fewer for the next species: 66 back.
+    windowPlace.replaceChildren = (...nodes: Array<Node | string>): void => { swap(...nodes); top = 470; };
+    page.view.choose(order[3]!.id);
+    expect(page.scroller().scrollTop).toBe(870);
+    page.view.dispose();
+  });
+
+  it('a row of tabs is kept across a choice: its sideways scroll stays, only the two tabs that changed are made again, and the chosen one is brought into view', () => {
+    const page = alone(beasts(3));
+    const seen: Element[] = [];
+    Element.prototype.scrollIntoView = function scrollIntoView(this: Element): void { seen.push(this); };
+    try {
+      const [kinds, floors] = [...page.view.el.querySelectorAll<HTMLElement>('.kit-tabs')] as [HTMLElement, HTMLElement];
+      const before = [...page.view.el.querySelectorAll<HTMLElement>('.kit-tab')];
+      kinds.scrollLeft = 140;
+      floors.scrollLeft = 30;
+      page.view.el.querySelector<HTMLElement>('[data-ck="Microbe"]')!.focus();
+      page.view.refresh({ ...page.model, view: { kingdom: 'Microbe', rarityFloor: 0 } });
+      const after = [...page.view.el.querySelectorAll<HTMLElement>('.kit-tab')];
+      expect([[...page.view.el.querySelectorAll('.kit-tabs')][0] === kinds, [...page.view.el.querySelectorAll('.kit-tabs')][1] === floors, kinds.scrollLeft, floors.scrollLeft]).toEqual([true, true, 140, 30]);
+      // Of nine tabs two are new: All and Microbes of the kinds.
+      expect(after.map((tab, i) => tab === before[i])).toEqual([false, true, true, true, false, true, true, true, true]);
+      expect([after[4]!.getAttribute('aria-pressed'), after[0]!.getAttribute('aria-pressed'), document.activeElement === after[4], seen.includes(after[4]!)]).toEqual(['true', 'false', true, true]);
+    } finally { delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView; }
+    page.view.dispose();
+  });
+
+  it('a choice that is not among the species shown is given no window', () => {
+    const pages = [compendiumPage(held('Frog')[1]), compendiumPage(farPlant(7)[1])];
+    const asked: Array<string | null> = [];
+    const frogOnly = { kingdom: 'Fauna', rarityFloor: 0 } as const;
+    // The flora is chosen, and the sifting shows the fauna alone.
+    const page = alone(pages, { view: frogOnly, chosenId: pages[1]!.id }, (model) => { asked.push(model.chosenId); return document.createElement('div'); });
+    expect([asked, page.view.el.querySelector('.codex-gallery-window')!.childElementCount, page.view.el.dataset['window'], page.tiles().map((tile) => tile.getAttribute('aria-pressed'))]).toEqual([[], 0, 'none', ['false']]);
+    page.view.dispose();
+  });
+
   it('the list key is a kit button named for the list, and says it was pressed', () => {
     const page = alone(beasts(2));
     const listKey = page.view.el.querySelector<HTMLButtonElement>('[data-gallery="list"]')!;

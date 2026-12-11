@@ -24,12 +24,12 @@
 import type { CodexEntry, SaveStateV2 } from '@cf/persistence';
 import { creatureCondition, type MissionPageWay } from '../care';
 import {
-  COMPENDIUM_WORDS, CompendiumVirtualList, DEFAULT_CODEX_LIST_VIEW_V1, codexChipPressV1, codexChipsFilteringV1, codexEntryMatchesV1, codexShelfOfV1, compareCodexEntriesV1, compendiumPage,
+  COMPENDIUM_WORDS, CompendiumVirtualList, DEFAULT_CODEX_LIST_VIEW_V1, codexChipPressV1, codexChipsFilteringV1, codexChipsShownV1, codexEntryMatchesV1, codexShelfOfV1, compareCodexEntriesV1, compendiumPage,
   creatureProgression, shelveCodexRowsV1, woundOf, type CodexListViewV1, type CompendiumPage, type CompendiumReturnState,
 } from '../compendium';
 import { TEXT_SIZE_PX, button, capturePanelRefillFocus, icon, kitScale, localizeElement, mountScrollCue, skin, titlePlate, translate, type LocaleId, type Toast } from '../ui';
 import { FIELD_NOTES_FOLD, specimenCard } from './compendium-detail';
-import { GALLERY_WORDS, chosenIn, emptyWords, galleryShown, galleryView, type GalleryView } from './compendium-gallery';
+import { GALLERY_WORDS, chosenIn, emptyWords, filterTabsView, galleryShown, galleryView, type GalleryView } from './compendium-gallery';
 import type { SpecimenFoot, SpecimenScene } from './compendium-scene';
 import { compendiumWindow, specimenFrame } from './compendium-window';
 import { chipAlone, listArrangement, listHead, pageRow, shelfRow } from './compendium-list';
@@ -170,6 +170,8 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
       let gallery: GalleryView | null = null;
       /** Where the gallery stood when a card took its place. */
       let galleryReturn: unknown = null;
+      /** Whether the open card was opened by a press of its tile, not by the window's button. */
+      let fromTile = false;
       // The sheet changed its width class, so its panes changed their size with nothing in them changing: the rows
       // in view and the cues at the panes' feet are judged again.
       const panes = [scroller, listPane, cardPane];
@@ -186,6 +188,8 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
       /** Where the list stood when a card took its place: it stands there again on the way back. */
       let returnTo: CompendiumReturnState | null = null;
       const words = (source: string): string => translate(COMPENDIUM_CATALOG, ports.locale, source);
+      const listTabs = filterTabsView(words);
+      const narrowNow = (): boolean => root.closest('[data-panel-w="narrow"]') !== null;
       const pages = (): CompendiumPage[] => state().codex.map(([, entry]) => compendiumPage(entry));
 
       function drawList(keep: CompendiumReturnState | null): void {
@@ -194,6 +198,7 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
         list?.dispose();
         list = null;
         if (all.length === 0) {
+          listTabs.show(null);
           head.replaceChildren(emptyWords(ports.locale));
           scroller.replaceChildren();
           scroller.hidden = true;
@@ -201,8 +206,13 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
         }
         scroller.hidden = false;
         const shown = all.filter((page) => codexEntryMatchesV1(page, view)).sort(compareCodexEntriesV1);
-        head.replaceChildren(...listHead({ view, all, shown: shown.length, tutDone: now.tutDone, words }));
-        localizeElement(head, COMPENDIUM_CATALOG, ports.locale);
+        // The tabs' rows are kept as they stand (their sideways scroll with them); what follows them is made again.
+        listTabs.show(codexChipsShownV1({ tutDone: now.tutDone, species: all.length }) ? view : null);
+        const under = listHead({ view, all, shown: shown.length });
+        for (const part of under) localizeElement(part, COMPENDIUM_CATALOG, ports.locale);
+        if (listTabs.el.parentElement !== head) head.replaceChildren(listTabs.el);
+        while (head.lastChild !== listTabs.el) head.lastChild!.remove();
+        head.append(...under);
         const items = shelveCodexRowsV1(shown.map((value, sourceIndex): Row => ({ logicalId: value.id, sourceIndex, value })), openShelves, codexChipsFilteringV1(view));
         list = new CompendiumVirtualList<CompendiumPage | null>({
           scroller,
@@ -258,7 +268,17 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
         const model = { pages: all, view, seen: now.seenSp, scoutId: now.scoutId, tutDone: now.tutDone, chosenId: chosen };
         if (gallery === null) {
           gallery = galleryView(model, ports, {
-            choose(id) { chosen = id; redraw(); },
+            choose(id) {
+              // Only the choice changes: the gallery marks its two tiles and draws the window, and nothing else.
+              chosen = id;
+              gallery?.choose(id);
+              // Beside the gallery, an open card follows the tile pressed, as it followed a row pressed: the page is seen.
+              if (selected === null || selected === id) return;
+              selected = id;
+              drawCard();
+              ctx.bus.emit('compendium:specimen', { id });
+              ports.seen(id);
+            },
             openList() { showPane('list'); },
             openCard: show,
             travel(id) { travelTo(pages().find((one) => one.id === id)); },
@@ -286,7 +306,8 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
       const redraw = (): void => {
         if (!live) return;
         const restoreFocus = capturePanelRefillFocus(root, FOCUS_KEYS);
-        drawPane(list?.captureState() ?? null);
+        // A gallery hidden behind the card that stands in its place has no size to be drawn at: it is drawn on the way back.
+        if (!(pane === 'gallery' && gallery !== null && selected !== null && narrowNow())) drawPane(list?.captureState() ?? null);
         drawCard();
         restoreFocus();
       };
@@ -307,6 +328,7 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
       const show = (id: string): void => {
         returnTo = list?.captureState() ?? null;
         galleryReturn = gallery?.capture() ?? null;
+        fromTile = root.ownerDocument.activeElement?.closest('[data-gt]') != null || (pane === 'gallery' && root.querySelector('[data-gallery="card"]') === null);
         selected = id;
         redraw();
         ctx.bus.emit('compendium:specimen', { id });
@@ -321,8 +343,10 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
         drawPane(keep);
         if (pane === 'gallery') {
           gallery?.restore(galleryReturn);
-          // From a card the window's button opened, the focus goes back to that button.
-          if (!frame.contains(root.ownerDocument.activeElement)) root.querySelector<HTMLElement>('[data-gallery="card"]')?.focus();
+          // The focus goes back to what opened the card: the tile pressed a second time, or the window's button.
+          if (!frame.contains(root.ownerDocument.activeElement) && !(fromTile && chosen !== null && gallery?.focusTile(chosen) === true)) {
+            root.querySelector<HTMLElement>('[data-gallery="card"]')?.focus();
+          }
         }
         else if (keep === null || keep.focusedLogicalId === null) list?.focusFirst();
       };
@@ -363,7 +387,9 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
         if (carded) backToList(); else showPane('gallery');
       };
       root.addEventListener('click', onClick);
-      root.addEventListener('keydown', onKey);
+      // Heard on the whole sheet: the way back and the close control stand in its head, outside the body.
+      const keyed: HTMLElement = root.closest<HTMLElement>('.panel') ?? root;
+      keyed.addEventListener('keydown', onKey);
       drawPane(null);
       drawCard();
       // The Compendium shows what is stored: a species caught while it is open joins its shelf.
@@ -381,7 +407,7 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
         toGallery.remove();
         for (const stop of stops) stop();
         root.removeEventListener('click', onClick);
-        root.removeEventListener('keydown', onKey);
+        keyed.removeEventListener('keydown', onKey);
         body.classList.remove('codex-open');
         frame.remove();
       };

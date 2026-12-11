@@ -65,8 +65,10 @@ describe('the chosen specimen\'s window', () => {
 
   it('a tile chosen changes the window to its species; Field notes opens that species\' card, and the way back returns to the button', async () => {
     const page = await withCompendium({ codex: [civet(), frog()], gallery: true, scenes: KITS });
+    // The Frog is chosen as the gallery opens (it stands first); a press of the chosen tile would open its card.
+    page.tile('Civet').click();
     page.tile('Frog').click();
-    expect([text(windowOf(page), '.kit-window-title'), chosen(page)]).toEqual(['Frog', ['Frog']]);
+    expect([text(windowOf(page), '.kit-window-title'), chosen(page), page.card()]).toEqual(['Frog', ['Frog'], null]);
     page.tile('Civet').click();
     expect(text(windowOf(page), '.kit-window-title')).toBe('Civet');
     const notes = page.q('[data-gallery="card"]');
@@ -115,7 +117,7 @@ describe('the chosen specimen\'s window', () => {
       codex: [civet(), frog()], gallery: true,
       scenes: new Promise((resolve) => { kitsArrive = resolve; }), parts: new Promise((resolve) => { partsArrive = resolve; }),
     });
-    page.tile('Frog').click();
+    // The Frog, which stands first, is the chosen one.
     const scroller = page.q<HTMLElement>('.codex-gallery .kit-scroll-body');
     scroller.scrollTop = 41;
     page.tile('Frog').focus();
