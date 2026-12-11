@@ -220,7 +220,7 @@ export function sceneWater(layers: SceneLayers): { readonly first: number; reado
 
 export interface SceneFrame {
   readonly w: number; readonly h: number; readonly pixels: Uint16Array; readonly colours: readonly number[];
-  /** `clip:<name>` for each picture some drawn part of which fell outside the scene and was dropped, each once. */
+  /** `clip:<name>` for each animal some drawn part of which fell outside the scene and was dropped, each once. */
   readonly gaps: readonly string[];
 }
 
@@ -312,9 +312,10 @@ export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: Sce
     const wade = wet === null ? 0 : setting === 'water' ? swimRows(tall, waterUnder({ last: wet.last, covered }, left, right, one.ground, tall)) : wadeRows(tall, 'shore');
     const swims = wet !== null && setting === 'water';
     const wake = wet === null || swims ? null : wakeCells(w, one, input.seed);
-    // Cut by the scene's edge: said, for the planner stands nothing where it does not fit (`room.ts`).
+    // An animal cut by the scene's edge: said, for the planner stands none where it does not fit (`room.ts`). A plant
+    // at the frame's side is framing, as it always was.
     const top = y0 + one.ground + wade - y1;
-    if (left < 0 || right >= w || top < 0 || one.ground + (swims ? wade : 0) >= h) clipped.add(`clip:${one.name ?? 'unnamed'}`);
+    if (one.kind === 'animal' && (left < 0 || right >= w || top < 0 || one.ground + (swims ? wade : 0) >= h)) clipped.add(`clip:${one.name ?? 'unnamed'}`);
     for (let py = y0; py <= y1; py++) {
       const y = py + one.ground + wade - y1;
       if (y < 0 || y >= h) continue;

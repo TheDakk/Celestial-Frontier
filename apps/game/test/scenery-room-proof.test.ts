@@ -82,7 +82,7 @@ describe(`room, over a long run of worlds: ${WORLDS} by consecutive seeds on eve
       it(`${source}, ${route} ${stage}: no stood box runs into another on its row or hides more than a third of one behind it, none leaves the scene`, () => {
         const count = { before: 0, after: 0, some: { before: 0, after: 0 }, passed: new Map<string, number>(), crowded: 0, cut: 0, painted: 0 };
         const nothingFits: number[] = [];
-        let [swimmers, shallow] = [0, 0];
+        let [swimmers, shallow, plants] = [0, 0, 0];
         for (let seed = 1; seed <= WORLDS; seed++) {
           const roster = rosterOf(seed);
           const { kit, composed, layers } = scene(route, stage, seed);
@@ -115,7 +115,7 @@ describe(`room, over a long run of worlds: ${WORLDS} by consecutive seeds on eve
             return true;
           };
           const wrong = (plan: typeof plain): number => {
-            const rects = [...plan.residents, ...plan.flora].flatMap((one) => { const rect = rectOf(one); return rect === null ? [] : [{ ...rect, ground: one.place.ground }]; });
+            const rects = plan.residents.flatMap((one) => { const rect = rectOf(one); return rect === null ? [] : [{ ...rect, ground: one.place.ground }]; });
             let bad = 0;
             rects.forEach((a, i) => {
               if (a.x0 < 0 || a.y0 < 0 || a.x1 >= size.w || a.y1 >= size.h) bad += 1;
@@ -125,6 +125,9 @@ describe(`room, over a long run of worlds: ${WORLDS} by consecutive seeds on eve
           };
           // The outcome: with room nothing is over another or out of the scene; without it, some are (counted).
           expect(wrong(roomy), `${source} ${route} ${stage} seed ${seed}`).toBe(0);
+          // Plants are not part of room: every one stands where it stood.
+          expect(roomy.flora, `${source} ${route} ${stage} seed ${seed}`).toEqual(plain.flora);
+          plants += roomy.flora.length;
           // A swimmer is in the water it is drawn in: no row of it past the band's last, no pixel of it under the ground plane.
           for (const one of roomy.residents) {
             if (!banked || one.setting !== 'water' || layers.water === null) continue;
@@ -182,7 +185,7 @@ describe(`room, over a long run of worlds: ${WORLDS} by consecutive seeds on eve
         // The share of worlds with a resident is not below today's by more than the worlds where nothing fits.
         expect(count.some.after).toBe(count.some.before - nothingFits.length);
         const passed = [...count.passed].sort().map(([gap, n]) => `${gap} ${n}`).join(', ') || 'none';
-        lines.push(`  ${source}, ${route} ${stage}: residents stood ${count.before} > ${count.after}; worlds with a resident ${count.some.before} > ${count.some.after} of ${WORLDS}; passed over: ${passed}; worlds that were crowded or cut before ${count.crowded}${route === 'land' || route === 'island' ? `; swimmers in the water ${swimmers}, ${shallow} of them shown above their back for want of depth` : ''}`
+        lines.push(`  ${source}, ${route} ${stage}: residents stood ${count.before} > ${count.after}; worlds with a resident ${count.some.before} > ${count.some.after} of ${WORLDS}; plants ${plants}, as before; passed over: ${passed}; worlds where animals were crowded or cut before ${count.crowded}${route === 'land' || route === 'island' ? `; swimmers in the water ${swimmers}, ${shallow} of them shown above their back for want of depth` : ''}`
           + (count.painted > 0 ? `; painted ${count.painted}, cut by the frame before ${count.cut}, after 0` : '')
           + (nothingFits.length > 0 ? `; nothing fits on ${nothingFits.length} worlds (seeds ${nothingFits.slice(0, 12).join(' ')}${nothingFits.length > 12 ? ' ...' : ''})` : ''));
       });

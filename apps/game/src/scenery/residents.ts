@@ -28,14 +28,14 @@
    too (it stands on a surface: `setting.ts`) on the kit's ground places, the sea floor; a swimmer on its water places; and the sea plants rooted on the bed on its flora places. A deck stands
    the animals whose media hold the air. Under the legacy rule all three are as the legacy game has them.
 
-   ROOM is an IMPROVEMENT on the legacy game (`room.ts`), for every resident under either placement rule: given each
-   species' drawn box and the scene's size, a resident takes the first free place of its kind where its box is wholly
-   in the scene and in the way of no box already stood (`inTheWay`: things at different depths may overlap, but none
-   runs into another on its row or hides more than a third of one behind it), animals first and then plants; with no such place it is passed
-   over and `room:<setting>` (a plant: `room:flora`; on the sea floor: `room:floor`) is said, once for each passed over. Not given the boxes, the
-   planner stands each on the next free place, as before. A swimmer is never passed over for shallow water alone: it
-   sits as deep as the water allows (`swimRows`), on the free water place that holds the most of it, and is passed
-   over only where no place would hold a third of it.
+   ROOM is an IMPROVEMENT on the legacy game (`room.ts`), of placement by setting and of animals only: given each
+   species' drawn box and the scene's size, an animal takes a free place of its kind where its box is wholly in the
+   scene and in the way of no animal already stood (`inTheWay`); with no such place it is passed over and
+   `room:<setting>` (on the sea floor `room:floor`) is said, once for each passed over. Plants are not part of it,
+   either way: each stands on its flora place as it always has, and the painter draws all far to near. Under the
+   legacy rule, or not given the boxes, each stands on the next free place, as before. A swimmer is never passed
+   over for shallow water alone: it sits as deep as the water allows (`swimRows`), on the free water place that
+   holds the most of it, and is passed over only where no place would hold a third of it.
 
    NEAR BIRDS STAND (the ruling from art trial 0756), for every species, named or generated: no species has a flight
    picture yet, and a flyer at rest on an air place stands feet down in the sky. Until `hasFlightPicture` says a
@@ -151,8 +151,8 @@ export interface ResidentPlan {
   /** `places:<kind>` when the scene marks fewer places than there are residents to stand. Under placement by
    *  setting: a kind the scene marks NO place of, when a species the landing met needed one (the kit lacks them,
    *  and it is said whether or not the view filled); and a kind whose places were all taken or not free, only when
-   *  fewer stand in the end than the view holds. `room:<setting>` (a plant: `room:flora`) for each
-   *  resident passed over because no free place of its kind had room for its drawn box. */
+   *  fewer stand in the end than the view holds. `room:<setting>` for each
+   *  animal passed over because no free place of its kind had room for its drawn box. */
   readonly gaps: readonly string[];
 }
 
@@ -197,7 +197,10 @@ export function planResidents(input: Readonly<{
   const rects: Placed[] = [];
   const banked = route === 'land' || route === 'island';
   const liquid = (input.water ?? 'liquid') === 'liquid';
-  const boxFor = (genome: Genome): Box | null => (input.scene === undefined || input.boxOf === undefined ? null : input.boxOf(genome));
+  // Room is of placement by setting, and of animals: the legacy rule stands its picks as the legacy game did, and a
+  // plant stands on its flora place as it always has (cut by the frame's side, it reads as framing).
+  const roomy = (input.placement ?? PLACEMENT_RULE) === 'setting' && input.scene !== undefined && input.boxOf !== undefined;
+  const boxFor = (genome: Genome, as: Resident['kind']): Box | null => (roomy && as === 'animal' ? input.boxOf!(genome) : null);
   /** How a box stands on a place facing one way: the rows of it under the surface (a swimmer's are drawn, and as many
    *  as the water under the place holds); and whether a swimmer is in the water there, a third of it at least. */
   const standing = (box: Box, slot: SceneSlot, setting: ResidentSetting, mirrored: boolean): { how: Standing; swims: boolean } => {
@@ -212,7 +215,7 @@ export function planResidents(input: Readonly<{
   /** Takes the best of `free` with room for the genome out of it, and stands it there; undefined when none has. The
    *  best is the first, but for a swimmer: the one where the most of it is under water. */
   const take = (genome: Genome, free: SceneSlot[], as: Resident['kind'], setting: ResidentSetting, draw: () => number): Resident | undefined => {
-    const box = boxFor(genome);
+    const box = boxFor(genome, as);
     let [at, most] = [box === null ? 0 : -1, -1];
     for (let i = 0; box !== null && i < free.length; i++) {
       // Facing is drawn after the place is taken: a place has room when the box fits facing either way.
@@ -234,7 +237,7 @@ export function planResidents(input: Readonly<{
     for (const genome of genomes) {
       if (free.length === 0) { gaps.push(`places:${kind}`); break; }
       const resident = take(genome, free, as, setting, draw);
-      if (resident === undefined) gaps.push(`room:${as === 'plant' ? 'flora' : setting}`); else stood.push(resident);
+      if (resident !== undefined) stood.push(resident);
     }
     return farToNear(stood);
   };

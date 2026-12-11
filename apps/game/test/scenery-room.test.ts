@@ -3,6 +3,7 @@ import { PIXEL_EYE } from '@cf/art-format';
 import { composeScene, parseSceneKit, standPicture, waterSteps, type ScenePlaces, type SceneSlot } from '@cf/art-scene';
 import { testSceneKitText } from '@cf/art-testparts';
 import rosters from '../../../fixtures/current/rosters.json' with { type: 'json' };
+import recorded from '../../../fixtures/v1/recorded/landing-residents.json' with { type: 'json' };
 import { boxOf, fits, paintScene, placedAt, planResidents, rectAt, sceneLayers, sceneWater, type Box, type Genome, type Rect, type Stood } from '../src/scenery';
 import { worldSweepBudget } from '../../../tests/support/budget';
 
@@ -213,23 +214,48 @@ describe('the planner stands residents only where they have room', () => {
     expect(passed).toBeGreaterThan(0);
   });
 
-  it('a plant never stands over an animal\'s box, nor another plant\'s: it takes the next free flora place, or is passed over with `room:flora`', () => {
-    let [crowded, clear] = [0, 0];
+  it('room is not for plants: every plant asked for stands on its flora place, as before, whatever its box or the animals\'; and no animal loses a place to a plant', () => {
     for (let salt = 1; salt <= 40; salt++) {
-      for (const width of [60, 160]) {
-        const stood = plan([...zoo([width, width, width]), ...plants([width, width])], { salt });
-        const [animals, flora] = [stood.residents.map(rectOf), stood.flora.map(rectOf)];
-        flora.forEach((a, i) => {
-          for (const b of animals) expect(clash(a, b), `salt ${salt} width ${width}`).toBe(false);
-          flora.forEach((b, j) => { if (i < j) expect(clash(a, b)).toBe(false); });
-        });
-        for (const one of stood.flora) expect(places.flora.map(at)).toContain(at(one.place));
-        if (stood.gaps.includes('room:flora')) crowded += 1; else if (stood.flora.length === 2) clear += 1;
-        expect(stood.flora.length + stood.gaps.filter((gap) => gap === 'room:flora').length).toBe(2);
+      for (const width of [60, 160, 400, 900]) {
+        const roster = [...zoo([60, 60, 60]), ...plants([width, width])];
+        const [roomy, plain] = [plan(roster, { salt }), plan(roster, { salt, boxOf: undefined, scene: undefined })];
+        // The plants: the same two, on the same places, facing the same way, as with no boxes given.
+        expect(roomy.flora, `salt ${salt} width ${width}`).toEqual(plain.flora);
+        expect(roomy.flora).toHaveLength(2);
+        expect(roomy.gaps.filter((gap) => gap === 'room:flora')).toEqual([]);
+        // The animals: as they stand with no plant in the roster at all.
+        expect(roomy.residents).toEqual(plan(zoo([60, 60, 60]), { salt }).residents);
       }
     }
-    expect(crowded).toBeGreaterThan(0);
-    expect(clear).toBeGreaterThan(0);
+    // A plant wider than the scene still stands; the three animals are who they were.
+    const wide = plan([...zoo([10, 10, 10]), ...plants([2000, 2000])]);
+    expect([wide.residents.length, wide.flora.length, wide.gaps]).toEqual([3, 2, []]);
+  });
+
+  it('under the legacy rule room does not apply at all: with boxes of any size the plan is the plan without them, on every route, and the recorded picks stand', () => {
+    const giant = (): Box => ({ w: 300, h: 200, left: 149 });
+    let stood = 0;
+    for (const world of WORLDS) for (const route of ['land', 'island', 'reef', 'abyss', 'deck'] as const) for (const stage of ['wide', 'tall'] as const) for (const salt of [1, 2, 3]) {
+      const scene = composeScene(parseSceneKit(testSceneKitText(route)), { worldSeed: 133, regionKey: 'temperate', route, stage, light: 'day', vegetation: true, water: 'liquid' });
+      const base = { roster: world.roster, planetSeed: 133, salt, route, regionKey: null, sizeClass: stage === 'wide' ? 'wide' : 'compact', places: scene.slots, vegetation: true, placement: 'legacy' } as const;
+      const size = stage === 'wide' ? SCENE : { w: 292, h: 400 };
+      const boxed = planResidents({ ...base, scene: size, band: { first: 0, last: size.h - 1 }, boxOf: giant });
+      expect(boxed, `${world.name} ${route} ${stage} ${salt}`).toEqual(planResidents(base));
+      expect(boxed.gaps.filter((gap) => gap.startsWith('room:'))).toEqual([]);
+      stood += boxed.residents.length;
+    }
+    expect(stood).toBeGreaterThan(500);
+    // The recording itself, through the planner with boxes: who stands on a wide land landing are the old game's first three.
+    const picks = (recorded as unknown as { cases: Array<{ group: string; roster: string; seed: number; salt: number; name?: string; genomes?: Genome[]; output: { land: number[]; flora: number[] } }> }).cases;
+    const listed = new Map(picks.filter((one) => one.group === 'roster').map((one) => [one.name!, one.genomes!]));
+    let held = 0;
+    for (const one of picks.filter((pick) => pick.group === 'pick')) {
+      const old = planResidents({ roster: listed.get(one.roster)!, planetSeed: one.seed, salt: one.salt, route: 'land', regionKey: null, sizeClass: 'wide', places, vegetation: true, placement: 'legacy', scene: SCENE, band: { first: 171, last: 199 }, boxOf: giant });
+      expect(old.residents.map((r) => r.genome['seed']).sort(), `${one.roster} ${one.seed} ${one.salt}`).toEqual([...one.output.land].sort());
+      expect(old.flora.map((r) => r.genome['seed']).sort()).toEqual([...one.output.flora].sort());
+      held += 1;
+    }
+    expect(held).toBeGreaterThan(400);
   });
 
   it('a swimmer is never dropped for shallow water: it takes the place where most of it is under, and is passed over only when not a third of it can be under water anywhere', () => {
@@ -330,6 +356,8 @@ describe('the painter says what the frame cuts', () => {
     expect(gaps([one(470, 100, 'right'), one(100, 10, 'top'), one(100, 100, 'in'), one(100, 280, 'bottom')])).toEqual(['clip:top', 'clip:right', 'clip:bottom']);
     // Unnamed, it is still said; twice the same is said once.
     expect(gaps([one(5, 100), one(5, 120)])).toEqual(['clip:unnamed']);
+    // A plant may be cut by the frame's side, as it always was: that reads as framing, and is no gap.
+    expect(gaps([{ ...one(5, 100, 'fern'), kind: 'plant' }, one(100, 100, 'in')])).toEqual([]);
     // A swimmer given as one of the deep is checked too.
     expect(paintScene(layers, kit, 'day', 'reef', { swimmers: [one(2, 100, 'fish')], stood: [], falling: null, seed: 133, ms: 0 }).gaps).toEqual(['clip:fish']);
   });
