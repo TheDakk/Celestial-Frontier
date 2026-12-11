@@ -92,11 +92,14 @@ describe('the specimen card', () => {
     expect(page.card()!.querySelector('[data-sel="codex-extremophile"]')).toBeNull();
   });
 
-  it('where the list stands beside the card, on a wide view, Escape closes the Compendium at once', async () => {
+  it('where the card stands beside the list, on a wide view, Escape leaves the card where it is: from the list it goes to the gallery, and from the gallery it closes the Compendium at once', async () => {
     pretendSize(900, 4000);
     try {
       const page = await withCard('Civet', { codex: [civet(), held('Frog')], width: 1280 });
       expect(document.getElementById('panel-compendium')!.dataset.panelW).toBe('broad');
+      // The card was opened from the list: the list gives way to the gallery it was opened from, the card stays.
+      const first = key(page.q('[data-codex="notes"]'), 'Escape');
+      expect([first.defaultPrevented, page.panels.openId(), page.q<HTMLElement>('.codex').dataset.pane, page.card() !== null]).toEqual([true, 'compendium', 'gallery', true]);
       const escape = key(page.q('[data-codex="notes"]'), 'Escape');
       expect([escape.defaultPrevented, page.panels.openId()]).toEqual([false, null]);
     } finally { pretendSize(400, 4000); }

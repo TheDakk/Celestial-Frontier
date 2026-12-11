@@ -1,0 +1,42 @@
+/* The Compendium built from the interface kit: its gallery of specimen tiles. Every length is counted in the kit's
+   art pixels (--kit-px). The list of rows and the specimen card keep the look shell.css gives them. */
+
+/* The sheet's head: the title on its plate, beside it the list's way back to the gallery, and the close control, a
+   kit button, at its end. */
+/* The plate is a line taller than the plain title it replaces where its words wrap (a long language on a phone): the
+   head gives up its own padding for it, so the list under it opens with a species in sight as before. */
+#panel-compendium > .sheet-head { border-bottom: 0; margin-bottom: var(--cf-space-1); padding-top: var(--cf-space-1); padding-bottom: calc(var(--cf-space-1) / 2); }
+.codex-title-row { display: flex; align-items: center; gap: calc(6 * var(--kit-px)); min-width: 0; }
+.codex-title-row > .kit-title { min-width: 0; }
+.codex-title-keys { flex: none; display: inline-flex; }
+
+/* One of the gallery and the list stands where the card does not; on a narrow sheet the card stands in their place. */
+.codex-gallery-pane { flex: 1 1 300px; min-width: 0; min-height: 0; display: flex; }
+.codex[data-pane="gallery"] .codex-list, .codex[data-pane="list"] .codex-gallery-pane { display: none; }
+[data-panel-w="narrow"] .codex[data-view="detail"] .codex-gallery-pane { display: none; }
+
+/* The gallery: the tabs and the counts stay; under them one area scrolls, with the chosen specimen's window, the
+   list key and the grid of tiles. */
+.codex-gallery { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: calc(4 * var(--kit-px)); }
+.codex-gallery-head { flex: none; display: flex; flex-direction: column; gap: calc(4 * var(--kit-px)); }
+.codex-gallery-head > .codex-gallery-count { display: flex; flex-wrap: wrap; justify-content: space-between; gap: calc(4 * var(--kit-px)) calc(12 * var(--kit-px)); margin: calc(4 * var(--kit-px)) 0; }
+.codex-gallery > .kit-scroll { flex: 1 1 auto; }
+.codex-gallery .kit-scroll-body { position: relative; overscroll-behavior: contain; --sheet-pad: 0px; }
+.codex-gallery-keys { display: flex; flex-wrap: wrap; align-items: center; gap: calc(6 * var(--kit-px)); margin-bottom: calc(6 * var(--kit-px)); }
+.codex-gallery-none > .kit-words { margin-top: 0; }
+.codex-grid { position: relative; }
+/* The words of an empty Compendium scroll where the sheet is short for them. */
+.codex-gallery-empty { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; --sheet-pad: 0px; }
+.codex-gallery-empty:empty { display: none; }
+
+/* A tile: of one size, its name on one line (cut with an ellipsis where it is longer), its marks in its top corners. */
+.kit.codex-tile .kit-tile-name { overflow: hidden; }
+.kit.codex-tile .kit-tile-name > .kit-label { flex-wrap: nowrap; overflow: hidden; }
+.kit.codex-tile .kit-tile-name > .kit-label-device { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kit.codex-tile > .codex-tile-unseen {
+  position: absolute; left: calc(9 * var(--kit-px)); top: calc(9 * var(--kit-px)); width: calc(6 * var(--kit-px)); height: calc(6 * var(--kit-px));
+  background: var(--cf-color-accent-gold); pointer-events: none;
+}
+.kit.codex-tile > .codex-tile-marks {
+  position: absolute; right: calc(8 * var(--kit-px)); top: calc(8 * var(--kit-px)); display: flex; gap: calc(4 * var(--kit-px)); pointer-events: none;
+}

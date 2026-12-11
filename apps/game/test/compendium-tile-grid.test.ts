@@ -332,6 +332,27 @@ describe('the Compendium tile grid', () => {
     page.grid.dispose();
   });
 
+  it('refresh with a count makes each tile of the new count once, and keeps the focus only on a tile that is still one', () => {
+    const page = pageOf(1500, 2);
+    page.tile(7)!.focus();
+    page.made.length = 0;
+    page.grid.refresh(8);
+    expect([page.made, page.shown(), document.activeElement === page.tile(7), page.body.style.height]).toEqual([range(0, 8), range(0, 8), true, '430px']);
+    expect(document.getElementById(page.tile(7)!.getAttribute('aria-describedby')!)!.textContent).toBe('Item 8 of 8');
+    page.made.length = 0;
+    page.grid.refresh(6);
+    expect([page.made, page.shown(), document.activeElement === document.body]).toEqual([range(0, 6), range(0, 6), true]);
+    page.grid.dispose();
+  });
+
+  it('focusIndex gives a tile the focus where the view is, holding it when it is out of view', () => {
+    const page = pageOf(1500, 2);
+    expect([page.grid.focusIndex(900), page.shown(), document.activeElement === page.tile(900), page.scroller.scrollTop]).toEqual([true, [...range(0, 10), 900], true, 0]);
+    expect([page.grid.focusIndex(2), page.shown(), document.activeElement === page.tile(2)]).toEqual([true, range(0, 10), true]);
+    expect([page.grid.focusIndex(1500), page.grid.focusIndex(-1), document.activeElement === page.tile(2)]).toEqual([false, false, true]);
+    page.grid.dispose();
+  });
+
   it('answers a burst of scrolls in one frame, and not before it', () => {
     const page = pageOf(1500, 2);
     for (const top of [1000, 20_000, 41_250]) { page.scroller.scrollTop = top; page.scroller.dispatchEvent(new Event('scroll')); }

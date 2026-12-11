@@ -116,6 +116,8 @@ export const COMPENDIUM_CATALOG: StringCatalog = catalog('compendium', [...new S
   'XP', '— care and challenge feed it: first tastes, unions and new lineages · duels +8 · conquests +20 · guardians +60',
   COMPENDIUM_WORDS.notes.key, COMPENDIUM_WORDS.notes.tip, COMPENDIUM_WORDS.extremophile,
   'Size', 'Diet', 'Behavior', 'Habitat', 'Temperament', 'Senses', 'Reproduction', 'Lifespan', 'Metabolism', 'Glow', 'Generation',
+  // The gallery: the names of its two rows of tabs, and of its list key.
+  'Filter by kind', 'Filter by rarity', 'Compendium list', 'Back to the gallery',
   // The way back to a species' world, and its notice.
   COMPENDIUM_WORDS.travel.tip, COMPENDIUM_WORDS.travel.title, COMPENDIUM_WORDS.travel.returning, COMPENDIUM_WORDS.travel.where,
   // The way to the Missions screen, and the row of the creature's own mission.

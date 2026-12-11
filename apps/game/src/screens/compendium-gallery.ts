@@ -1,0 +1,260 @@
+/* The Compendium's gallery, the view it opens in: the kinds and the rarity floor as two rows of tabs, the counts, the
+   list key, and every species shown as a tile of one size in a windowed grid, the chosen one pressed. All of it is
+   built from the kit's parts and measured in the kit's art pixels. The gallery holds no state of the game: it draws
+   the model it is given and says what was pressed. Above the grid is a place for the chosen specimen's window, filled
+   by whoever is given it.
+
+   The sifting is the list's (LEGACY celestial-frontier.html, v1.8.9, `_codexTabs` 15436-15449), the order the list's
+   (15232), the counts its heading (15242-15244), the empty words its own (15223-15226, 15245-15248). A tile carries
+   what a row's name line carries (`spCard` 15250-15282): the name, the dot of a page not yet opened, the scout's mark
+   and the wound's. The gallery itself is new: the legacy game has the list alone. */
+import { drawText, fontDraws } from '@cf/art-interface';
+import { creatureCondition } from '../care';
+import {
+  CODEX_KINGDOM_CHIPS_V1, CODEX_RARITY_CHIPS_V1, COMPENDIUM_WORDS, CompendiumTileGrid, codexChipsShownV1, codexEmptyNoteV1, codexEntryMatchesV1, codexHeadingV1,
+  columnsFor, compareCodexEntriesV1, rowOrigin, shelveCodexRowsV1, specimenArt, woundOf, type CodexKingdomV1, type CodexListViewV1, type CodexRarityFloorV1, type CompendiumPage,
+} from '../compendium';
+import {
+  LABEL_TRACKING, button, capturePanelRefillFocus, currentSheet, hideVisually, icon, kitScale, label, localizeElement, mountScrollCue, onSheetChange, scrollArea, tab, tabs, tile, translate, wornPiece,
+  type LocaleId,
+} from '../ui';
+import { el } from './dom';
+import { COMPENDIUM_CATALOG } from './strings';
+
+/** The room a tile gives its specimen, in the kit's art pixels: its height always, and its width in the narrowest
+ *  tile there is (the columns are counted by it). A wider tile gives its specimen all the width it has. */
+export const TILE_ART = Object.freeze({ w: 128, h: 108 });
+/** The art pixels between two tiles. */
+export const TILE_GAP = 6;
+/** The words of the gallery that the list does not have. */
+export const GALLERY_WORDS = Object.freeze({ kinds: 'Filter by kind', rarities: 'Filter by rarity', list: 'Compendium list', back: 'Back to the gallery' });
+/** The art pixels above and below a tile's name, and at its sides (kit.css, `.kit-tile-name`). */
+const NAME_PAD = Object.freeze({ block: 15, inline: 12 });
+
+export interface GalleryModel {
+  /** Every page held. */
+  readonly pages: readonly CompendiumPage[];
+  /** The sifting: the list's own. */
+  readonly view: CodexListViewV1;
+  /** The pages whose card has been opened. */
+  readonly seen: readonly string[];
+  readonly scoutId: string | null;
+  readonly tutDone: boolean;
+  /** The chosen specimen: one of those shown, or null when none is. */
+  readonly chosenId: string | null;
+}
+export interface GalleryPorts {
+  /** A canvas with the species painted on it at rest. Asked only for a tile that is drawn. */
+  picture(genome: Readonly<Record<string, unknown>>): HTMLCanvasElement;
+  locale: LocaleId;
+}
+export interface GalleryOn {
+  choose(id: string): void;
+  kind(kind: CodexKingdomV1): void;
+  rarity(floor: CodexRarityFloorV1): void;
+  openList(): void;
+  openCard(id: string): void;
+  travel(id: string): void;
+}
+/** Who fills the place above the grid: the chosen specimen's window, for a model with a specimen chosen. */
+export type GalleryWindow = (model: GalleryModel, on: GalleryOn) => HTMLElement | null;
+export interface GalleryView {
+  readonly el: HTMLElement;
+  /** Draws the gallery for a model (the one it was made with, when none is given), keeping the focus and the scroll. */
+  refresh(model?: GalleryModel): void;
+  /** Where the grid stands and which tile has the focus; and back to it. */
+  capture(): unknown;
+  restore(state: unknown): void;
+  dispose(): void;
+}
+
+/** The pages a sifting shows, in the order the list has them with every shelf open: shelf by shelf, and on a shelf
+ *  rarest first, then hybrids, then kind, then name. */
+export function galleryShown(pages: readonly CompendiumPage[], view: CodexListViewV1): CompendiumPage[] {
+  const rows = pages.filter((page) => codexEntryMatchesV1(page, view)).sort(compareCodexEntriesV1).map((value) => ({ value }));
+  return shelveCodexRowsV1(rows, new Set(), true).flatMap((item) => (item.type === 'entry' ? [item.row.value] : []));
+}
+
+/** The chosen specimen among those shown: the one last chosen while it is shown, else the first, else none. */
+export const chosenIn = (shown: readonly CompendiumPage[], chosen: string | null): string | null =>
+  (shown.some((page) => page.id === chosen) ? chosen : shown[0]?.id ?? null);
+
+/** What an empty Compendium says (LEGACY 15223-15226): the list's words and the gallery's. */
+export function emptyWords(locale: LocaleId): HTMLElement {
+  const { head, how, after } = COMPENDIUM_WORDS.empty;
+  const words = el('div', { class: 'codex-empty', 'data-sel': 'codex-empty' },
+    el('p', {}, head),
+    el('p', {}, `${how[0]} `, icon('paw', { decorative: true }), el('b', {}, how[1]), ` ${how[2]} `, icon('flora', { decorative: true }), el('b', {}, how[3]), ` ${how[4]}`),
+    el('p', {}, after));
+  localizeElement(words, COMPENDIUM_CATALOG, locale);
+  return words;
+}
+
+/** A name as one line of at most `room` art pixels at a label's scale: cut, with an ellipsis, where it is longer.
+ *  A name the display face cannot letter is left whole: it is set in the device face, which the stylesheet cuts. */
+export function oneLine(name: string, room: number, scale: number): string {
+  const { font } = currentSheet();
+  const tracking = LABEL_TRACKING.tight;
+  const lettered = (text: string): string | null => (fontDraws(font, text.toUpperCase()) ? text.toUpperCase() : fontDraws(font, text) ? text : null);
+  const wide = (text: string): number => {
+    const parts = (lettered(text) ?? '').split(/\s+/).filter((part) => part !== '');
+    return scale * parts.reduce((sum, part, i) => sum + drawText(font, part, { glyphs: [], icons: [], elements: [] }, tracking).w + (i === 0 ? 0 : font.space + 2 * tracking), 0);
+  };
+  if (lettered(name) === null || wide(name) <= room) return name;
+  const end = fontDraws(font, '…') ? '…' : '...';
+  for (let kept = name.length - 1; kept > 0; kept--) {
+    const cut = `${name.slice(0, kept).trimEnd()}${end}`;
+    if (wide(cut) <= room) return cut;
+  }
+  return end;
+}
+
+export function galleryView(first: GalleryModel, ports: GalleryPorts, on: GalleryOn, windowOf?: GalleryWindow): GalleryView {
+  let model = first;
+  let shown: CompendiumPage[] = [];
+  const words = (source: string): string => translate(COMPENDIUM_CATALOG, ports.locale, source);
+  const head = el('div', { class: 'codex-gallery-head' });
+  const windowPlace = el('div', { class: 'codex-gallery-window' });
+  const keys = el('div', { class: 'codex-gallery-keys' });
+  const none = el('div', { class: 'codex-gallery-none' });
+  const gridBody = el('div', { class: 'codex-grid' });
+  const area = scrollArea();
+  area.body.append(windowPlace, keys, none, gridBody);
+  const empty = el('div', { class: 'codex-gallery-empty' });
+  const root = el('div', { class: 'codex-gallery' }, head, area.el, empty);
+  const stopCue = mountScrollCue(empty);
+
+  /** The art pixels a tile's name has and the scale its letters are shown at, as last measured; and the width, in
+   *  art pixels, the tiles in the document were made for. */
+  let nameRoom = 0;
+  let nameScale = 1;
+  let artRoom: number = TILE_ART.w;
+  let wideNow = 0;
+  let madeWide: number | null = null;
+  let again = false;
+  const measure = (): { columns: number; rowHeight: number; gap: number; top: number; tileWidth?: number } => {
+    const ratio = root.ownerDocument.defaultView?.devicePixelRatio || 1;
+    const px = kitScale(ratio) / ratio;
+    const pad = wornPiece('tile-rest').piece.inset;
+    nameScale = Number(root.ownerDocument.documentElement.style.getPropertyValue('--label-scale')) || 1;
+    const high = pad.top + TILE_ART.h + wornPiece('row-rule').piece.h + NAME_PAD.block + currentSheet().font.line * nameScale + pad.bottom;
+    const room = Math.floor(gridBody.clientWidth / px);
+    const columns = columnsFor(room, pad.left + TILE_ART.w + pad.right, TILE_GAP, 2);
+    wideNow = Math.floor((room - (columns - 1) * TILE_GAP) / columns);
+    artRoom = Math.max(1, wideNow - pad.left - pad.right);
+    nameRoom = artRoom - NAME_PAD.inline;
+    // Tiles of another width were made with names cut for it: they are made again, once.
+    if (madeWide !== null && madeWide !== wideNow && !again) {
+      again = true;
+      queueMicrotask(() => { again = false; if (!disposed) drawTiles(); });
+    }
+    return { columns, rowHeight: high * px, gap: TILE_GAP * px, top: gridBody.offsetTop, ...(wideNow > 0 ? { tileWidth: wideNow * px } : {}) };
+  };
+  /** Makes the tiles in view anew; with a count, for that many species. */
+  const drawTiles = (count?: number): void => {
+    madeWide = null;
+    grid.refresh(count);
+    madeWide = wideNow;
+  };
+
+  /** What a reader is told of a tile: what its row's name line and origin say, in words. */
+  const said = (page: CompendiumPage, marks: { unseen: boolean; scout: boolean; wound: string | null }): string => [
+    page.name, ...(page.rarity === null ? [] : [words(page.rarity.name)]), ...(page.hybrid ? [rowOrigin(page)] : [words(rowOrigin(page)), page.from]),
+    ...(marks.unseen ? [words(COMPENDIUM_WORDS.unseen)] : []), ...(marks.scout ? [words(COMPENDIUM_WORDS.scout)] : []), ...(marks.wound === null ? [] : [words(marks.wound)]),
+  ].filter((part) => part !== '').join(' · ');
+
+  const tileOf = (index: number): HTMLButtonElement => {
+    const page = shown[index]!;
+    const wound = creatureCondition(woundOf(page.genome));
+    const marks = { unseen: !model.seen.includes(page.id), scout: model.scoutId === page.id, wound: wound.h > 0 ? wound.label : null };
+    const made = tile(oneLine(page.name, nameRoom, nameScale), specimenArt(ports.picture(page.genome), { w: artRoom, h: TILE_ART.h }), { chosen: page.id === model.chosenId });
+    made.classList.add('codex-tile');
+    made.dataset['gt'] = page.id;
+    // Its words are composed here, in the player's language.
+    made.setAttribute('data-l10n-skip', '');
+    made.setAttribute('aria-label', said(page, marks));
+    if (page.rarity !== null) made.dataset['rarity'] = String(page.rarity.tier);
+    if (marks.unseen) { made.setAttribute('data-unseen', ''); made.append(el('span', { class: 'codex-tile-unseen', 'aria-hidden': 'true' })); }
+    if (marks.scout) made.setAttribute('data-scout', '');
+    if (marks.wound !== null) made.setAttribute('data-wound', marks.wound);
+    if (marks.scout || marks.wound !== null) {
+      made.append(el('span', { class: 'codex-tile-marks', 'aria-hidden': 'true' },
+        marks.scout ? icon('scout', { decorative: true }) : null, marks.wound === null ? null : icon('wound', { decorative: true })));
+    }
+    return made;
+  };
+  let disposed = false;
+  const grid = new CompendiumTileGrid(area.body, gridBody, {
+    measure, tileOf,
+    // A tile that left holds no picture: its specimen and its skins give their pixels up.
+    release(_, gone) { for (const canvas of gone.querySelectorAll('canvas')) [canvas.width, canvas.height] = [0, 0]; },
+  });
+  const stopSheet = onSheetChange(() => { if (!disposed) drawTiles(); });
+
+  const onClick = (event: Event): void => {
+    const pressed = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-gk], [data-gr], [data-gt], [data-gallery]') : null;
+    if (pressed === null || !root.contains(pressed)) return;
+    const { gk, gr, gt } = pressed.dataset;
+    if (gk !== undefined) on.kind(gk as CodexKingdomV1);
+    else if (gr !== undefined) on.rarity(Number(gr) as CodexRarityFloorV1);
+    else if (gt !== undefined) on.choose(gt);
+    else if (pressed.dataset['gallery'] === 'list') on.openList();
+  };
+  root.addEventListener('click', onClick);
+
+  const keyed = <E extends HTMLElement>(made: E, name: string, value: string): E => { made.setAttribute(name, value); return made; };
+  function refresh(next: GalleryModel = model): void {
+    if (disposed) return;
+    model = next;
+    const restoreFocus = capturePanelRefillFocus(root, ['data-gk', 'data-gr', 'data-gallery']);
+    const filled = model.pages.length > 0;
+    area.el.style.display = filled ? '' : 'none';
+    empty.replaceChildren(...(filled ? [] : [emptyWords(ports.locale)]));
+    shown = filled ? galleryShown(model.pages, model.view) : [];
+    // The list's heading, its two counts at the two ends of a line; a reader meets it whole, the dot between them.
+    const counts = codexHeadingV1(model.view, { shown: shown.length, total: model.pages.length, hybrids: model.pages.filter((page) => page.hybrid).length }).split(' · ');
+    const dot = el('span', {}, ' · ');
+    hideVisually(dot);
+    const heading = el('p', { class: 'codex-gallery-count', 'data-sel': 'codex-heading', 'data-l10n-skip': true },
+      ...counts.flatMap((count, i) => [...(i === 0 ? [] : [dot.cloneNode(true)]), label(count, { tone: i === 0 ? 'cyan' : 'dim' })]));
+    head.replaceChildren(...(!filled ? [] : [
+      ...(codexChipsShownV1({ tutDone: model.tutDone, species: model.pages.length }) ? [
+        tabs(words(GALLERY_WORDS.kinds), ...CODEX_KINGDOM_CHIPS_V1.map(([kind, text, mark]) => keyed(tab(words(text), { chosen: model.view.kingdom === kind, ...(mark === null ? {} : { icon: mark }) }), 'data-gk', kind))),
+        tabs(words(GALLERY_WORDS.rarities), ...CODEX_RARITY_CHIPS_V1.map(([floor, text]) => keyed(tab(words(text), { chosen: model.view.rarityFloor === floor }), 'data-gr', String(floor)))),
+      ] : []),
+      heading,
+    ]));
+    const chosen = model.chosenId !== null && shown.some((page) => page.id === model.chosenId);
+    const shownWindow = chosen ? windowOf?.(model, on) ?? null : null;
+    windowPlace.replaceChildren(...(shownWindow === null ? [] : [shownWindow]));
+    const listKey = keyed(keyed(button(words(COMPENDIUM_WORDS.title), { icon: 'list' }), 'data-gallery', 'list'), 'aria-label', words(GALLERY_WORDS.list));
+    keys.replaceChildren(...(filled ? [listKey] : []));
+    const note = filled ? codexEmptyNoteV1(model.view, shown.length) : null;
+    none.replaceChildren(...(note === null ? [] : [el('p', { class: 'codex-empty kit-words', 'data-sel': 'codex-none', 'data-l10n-skip': true }, note)]));
+    // The focus is a species', not a place's: where the order moved under it, it goes with its species.
+    const focused = root.ownerDocument.activeElement instanceof HTMLElement && gridBody.contains(root.ownerDocument.activeElement)
+      ? root.ownerDocument.activeElement.closest<HTMLElement>('[data-gt]')?.dataset['gt'] ?? null : null;
+    drawTiles(shown.length);
+    if (focused !== null && root.ownerDocument.activeElement?.closest<HTMLElement>('[data-gt]')?.dataset['gt'] !== focused) {
+      grid.focusIndex(shown.findIndex((page) => page.id === focused));
+    }
+    restoreFocus();
+  }
+
+  return {
+    el: root,
+    refresh,
+    capture: () => grid.capture(),
+    restore: (state) => grid.restore(state),
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      stopSheet();
+      stopCue();
+      root.removeEventListener('click', onClick);
+      grid.dispose();
+      area.dispose();
+      root.remove();
+    },
+  };
+}

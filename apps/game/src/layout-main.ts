@@ -30,6 +30,7 @@ import kitReef from '../../../packages/art-testparts/src/scene-test-reef.txt?raw
 import './shell.css';
 import './landing.css';
 import './kit.css';
+import './compendium-kit.css';
 
 declare global {
   interface Window {

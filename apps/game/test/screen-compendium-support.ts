@@ -52,6 +52,8 @@ export interface CompendiumOptions {
   /** The parts packs the page loads; the placeholder pack when left out. */
   readonly parts?: Promise<readonly string[]>;
   readonly partsNames?: readonly string[] | Promise<readonly string[]>;
+  /** Left in the gallery, the view the Compendium opens in: without this the list is opened, where one can be. */
+  readonly gallery?: boolean;
 }
 
 /** A page on a stored expedition past its training, Earth's biosphere scanned, holding these pages, with the
@@ -77,8 +79,19 @@ export async function withCompendium(options: CompendiumOptions = {}) {
   if (options.closed !== true) button.click();
   const body = (): HTMLElement => document.querySelector<HTMLElement>('#panel-compendium .panel-body')!;
   const q = <E extends HTMLElement = HTMLButtonElement>(selector: string): E => body().querySelector<E>(selector)!;
+  /** Presses the gallery's list key, where the gallery is shown and has one: the list of rows is then the view. */
+  const toList = (): void => { body().querySelector<HTMLElement>('[data-gallery="list"]')?.click(); };
+  if (options.closed !== true && options.gallery !== true) toList();
+  const tiles = (): HTMLButtonElement[] => [...body().querySelectorAll<HTMLButtonElement>('.codex-tile')];
   return Object.assign(page, heard, {
-    button, body, q,
+    button, body, q, toList, tiles,
+    /** The ids of the tiles in the document, in order, and the tile of a species by its name. */
+    tileIds: (): string[] => tiles().map((tile) => tile.dataset['gt']!),
+    tile: (name: string): HTMLButtonElement => {
+      const found = tiles().find((tile) => tile.getAttribute('aria-label')!.startsWith(`${name} · `) || tile.getAttribute('aria-label') === name);
+      if (found === undefined) throw new Error(`the gallery shows no ${name}`);
+      return found;
+    },
     /** The names of the rows shown, in order. */
     rows: (): string[] => [...body().querySelectorAll<HTMLElement>('.codex-row .codex-row-name > [data-l10n-skip]')].map((name) => name.textContent!),
     /** Each shelf shown: its name, whether it is open, and its count. */

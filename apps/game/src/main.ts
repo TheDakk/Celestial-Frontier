@@ -10,6 +10,7 @@ import { browserShellEnv, startShell } from './screens';
 import './shell.css';
 import './landing.css';
 import './kit.css';
+import './compendium-kit.css';
 
 // The composition root: it gathers what the browser gives and hands it to the join of the systems. No
 // system's own code lives here.

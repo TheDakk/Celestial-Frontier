@@ -15,6 +15,9 @@
    The legacy card stood over the page as a box of its own. Here it is part of the Compendium's sheet: beside the
    list where the sheet is broad (a wide view), in place of the list, with a way back, where it is not.
 
+   The Compendium opens in its gallery (`compendium-gallery.ts`), a named improvement: the same species, sifted by
+   the same choices, as tiles. The list stands behind the gallery's list key with everything it had, and a way back.
+
    Ported from the painted port's Compendium wiring in `main.ts` (`fillCodex`), over the list, chips and shelves of
    `compendium/`. Not carried: its text search and Shelves chip (the legacy game has neither), its fixture rows and
    its memory budgets. */
@@ -25,8 +28,9 @@ import {
   codexEmptyNoteV1, codexEntryMatchesV1, codexHeadingV1, codexShelfLabelV1, codexShelfOfV1, compareCodexEntriesV1, compendiumPage, creatureProgression, rarestPage, rowModifiers, rowOrigin,
   shelveCodexRowsV1, woundOf, type CodexListItemV1, type CodexListViewV1, type CompendiumPage, type CompendiumReturnState,
 } from '../compendium';
-import { TEXT_SIZE_PX, capturePanelRefillFocus, icon, localizeElement, mountScrollCue, translate, type LocaleId, type Toast } from '../ui';
+import { TEXT_SIZE_PX, capturePanelRefillFocus, icon, localizeElement, mountScrollCue, skin, titlePlate, translate, type LocaleId, type Toast } from '../ui';
 import { FIELD_NOTES_FOLD, specimenCard } from './compendium-detail';
+import { GALLERY_WORDS, chosenIn, emptyWords, galleryShown, galleryView, type GalleryView, type GalleryWindow } from './compendium-gallery';
 import { el } from './dom';
 import { badgesAlone } from './missions-fixtures';
 import type { ScreenDef } from './registry';
@@ -60,6 +64,8 @@ export interface CompendiumPorts {
 
 type Row = Readonly<{ logicalId: string; sourceIndex: number; value: CompendiumPage }>;
 const FOCUS_KEYS = ['data-codex', 'data-ck', 'data-cr'] as const;
+/** The two views that stand where the card does not: the gallery of tiles, and the list of rows. */
+type Pane = 'gallery' | 'list';
 const data = (text: string, cls: string | null = null): HTMLElement => el('span', { class: cls, 'data-l10n-skip': true }, text);
 /** The layout check's card of a companion at home, and its mission on the card of one away: the longest row a mission has. */
 const SAMPLE_WAY: MissionPageWay = { creatureId: 'sample', away: null };
@@ -93,9 +99,13 @@ export function chipAlone(tops: readonly number[]): string | null {
   return lines.size > 1 && [...lines.values()].includes(1) ? `a chip stands alone on a line of its row: its ${tops.length} chips stand ${[...lines.values()].join(' and ')} to a line` : null;
 }
 
-export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
-  // The sifting, the shelves opened and the card shown are the session's (LEGACY 15308, 15323).
+/** `windowOf` fills the place above the gallery's grid with the chosen specimen's window; without it the place is empty. */
+export function compendiumScreen(ports: CompendiumPorts, windowOf?: GalleryWindow): ScreenDef {
+  // The sifting, the shelves opened and the card shown are the session's (LEGACY 15308, 15323); so are the view
+  // shown, gallery or list, and the specimen chosen in the gallery.
   let view: CodexListViewV1 = DEFAULT_CODEX_LIST_VIEW_V1;
+  let pane: Pane = 'gallery';
+  let chosen: string | null = null;
   const openShelves = new Set<string>();
   let selected: string | null = null;
   /** The state a fixture of the layout check shows in place of the expedition's. */
@@ -104,13 +114,15 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
   /** What a fixture's card shows of the missions. */
   let sampleWay: MissionPageWay | null = null;
   const wayOf = (pageId: string): MissionPageWay | null => (sample !== null ? sampleWay : ports.missions(pageId));
-  const fixture = (id: string, rows: () => readonly [string, CodexEntry][], pick: string | null, way: MissionPageWay | null = null): ScreenDef['fixtures'][number] => ({
+  const fixture = (id: string, rows: () => readonly [string, CodexEntry][], pick: string | null, way: MissionPageWay | null = null, shows: Pane = 'list'): ScreenDef['fixtures'][number] => ({
     id,
     setup() {
       sampleWay = way;
       const codex = rows();
       sample = { codex: [...codex], seenSp: codex.slice(3).map(([key]) => key), scoutId: codex[1]?.[0] ?? null, tutDone: true, cardExpand: FIELD_NOTES_FOLD };
       view = DEFAULT_CODEX_LIST_VIEW_V1;
+      pane = shows;
+      chosen = null;
       openShelves.clear();
       // A filled Compendium is drawn with every shelf open.
       for (const [, entry] of codex) openShelves.add(codexShelfOfV1(entry));
@@ -146,21 +158,37 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
   return {
     id: 'compendium',
     dock: { icon: 'compendium', label: COMPENDIUM_WORDS.title, count: () => state().codex.length, pressed(open, ctx) { ctx.bus.emit('compendium:open', { open }); } },
-    fixtures: [fixture('compendium-empty', () => [], null), fixture('compendium-nineteen', ports.sample, null), fixture('compendium-detail-civet', ports.sample, 'Civet', SAMPLE_WAY),
-      fixture('compendium-detail-away', ports.sample, 'Civet', { ...SAMPLE_WAY, away: SAMPLE_AWAY })],
-    title: () => el('h2', {}, translate(COMPENDIUM_CATALOG, ports.locale, COMPENDIUM_WORDS.title)),
+    fixtures: [fixture('compendium-empty', () => [], null, null, 'gallery'), fixture('compendium-gallery', ports.sample, null, null, 'gallery'), fixture('compendium-nineteen', ports.sample, null),
+      fixture('compendium-detail-civet', ports.sample, 'Civet', SAMPLE_WAY), fixture('compendium-detail-away', ports.sample, 'Civet', { ...SAMPLE_WAY, away: SAMPLE_AWAY })],
+    // The title on its plate, and beside it the place of the list's way back to the gallery.
+    title: () => el('div', { class: 'codex-title-row' }, titlePlate(translate(COMPENDIUM_CATALOG, ports.locale, COMPENDIUM_WORDS.title), 2), el('span', { class: 'codex-title-keys' })),
     mount(root, ctx) {
       let live = true;
       const head = el('div', { class: 'codex-head' });
       const scroller = el('div', { class: 'codex-rows', role: 'group', 'aria-label': translate(COMPENDIUM_CATALOG, ports.locale, 'Compendium species') });
       const listPane = el('div', { class: 'codex-list' }, head, scroller);
+      const galleryPane = el('div', { class: 'codex-gallery-pane' });
       const cardPane = el('div', { class: 'codex-detail' });
-      const frame = el('div', { class: 'codex', 'data-view': 'list' }, listPane, cardPane);
+      const frame = el('div', { class: 'codex', 'data-view': 'list', 'data-pane': pane }, galleryPane, listPane, cardPane);
       root.append(frame);
+      // The sheet's own close control wears the kit's button while the Compendium is shown, beside its title's plate.
+      const closer = root.closest('.panel')?.querySelector<HTMLElement>(':scope > .sheet-head [data-pnx]') ?? null;
+      const worn = closer === null ? [] : [skin('button-rest', 'rest'), skin('button-pressed', 'pressed'), skin('button-keyboard-focus', 'focus')];
+      closer?.classList.add('kit', 'kit-press', 'kit-button');
+      closer?.prepend(...worn);
+      // The list's way back to the gallery stands in the sheet's head, beside the title: it takes no room from the
+      // rows, and stays in reach while they scroll.
+      const toGallery = el('button', { type: 'button', class: 'kit kit-press kit-button codex-to-gallery', 'data-codex': 'gallery', 'aria-label': translate(COMPENDIUM_CATALOG, ports.locale, GALLERY_WORDS.back) },
+        skin('button-rest', 'rest'), skin('button-pressed', 'pressed'), skin('button-keyboard-focus', 'focus'), icon('back', { decorative: true }));
+      toGallery.addEventListener('click', () => { showPane('gallery'); });
+      root.closest('.panel')?.querySelector('.codex-title-keys')?.replaceChildren(toGallery);
       // The page says the Compendium is open: on a wide view its sheet is broader than the others.
       const body = root.ownerDocument.body;
       body.classList.add('codex-open');
       let list: CompendiumVirtualList<CompendiumPage | null> | null = null;
+      let gallery: GalleryView | null = null;
+      /** Where the gallery stood when a card took its place. */
+      let galleryReturn: unknown = null;
       // The sheet changed its width class, so its panes changed their size with nothing in them changing: the rows
       // in view and the cues at the panes' feet are judged again.
       const panes = [scroller, listPane, cardPane];
@@ -224,14 +252,9 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
         list?.dispose();
         list = null;
         if (all.length === 0) {
-          const { head: empty, how, after } = COMPENDIUM_WORDS.empty;
-          head.replaceChildren(el('div', { class: 'codex-empty', 'data-sel': 'codex-empty' },
-            el('p', {}, empty),
-            el('p', {}, `${how[0]} `, icon('paw', { decorative: true }), el('b', {}, how[1]), ` ${how[2]} `, icon('flora', { decorative: true }), el('b', {}, how[3]), ` ${how[4]}`),
-            el('p', {}, after)));
+          head.replaceChildren(emptyWords(ports.locale));
           scroller.replaceChildren();
           scroller.hidden = true;
-          localizeElement(head, COMPENDIUM_CATALOG, ports.locale);
           return;
         }
         scroller.hidden = false;
@@ -275,16 +298,65 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
         }));
         localizeElement(cardPane, COMPENDIUM_CATALOG, ports.locale);
       }
+      /** The gallery drawn for what is stored now; the choice moves to the first shown when what was chosen is not. */
+      function drawGallery(): void {
+        const now = state();
+        const all = pages();
+        chosen = chosenIn(galleryShown(all, view), chosen);
+        const model = { pages: all, view, seen: now.seenSp, scoutId: now.scoutId, tutDone: now.tutDone, chosenId: chosen };
+        if (gallery === null) {
+          gallery = galleryView(model, ports, {
+            choose(id) { chosen = id; redraw(); },
+            kind(kingdom) { view = Object.freeze({ ...view, kingdom }); redraw(); },
+            rarity(rarityFloor) { view = Object.freeze({ ...view, rarityFloor }); redraw(); },
+            openList() { showPane('list'); },
+            openCard: show,
+            travel(id) { travelTo(pages().find((one) => one.id === id)); },
+          }, windowOf);
+          galleryPane.replaceChildren(gallery.el);
+        }
+        gallery.refresh(model);
+      }
+      /** The view that stands where the card does not: only the one shown is drawn. */
+      function drawPane(keep: CompendiumReturnState | null): void {
+        frame.dataset.pane = pane;
+        toGallery.style.display = pane === 'list' ? '' : 'none';
+        if (pane === 'gallery') {
+          list?.dispose();
+          list = null;
+          head.replaceChildren();
+          scroller.replaceChildren();
+          drawGallery();
+        } else {
+          gallery?.dispose();
+          gallery = null;
+          drawList(keep);
+        }
+      }
       const redraw = (): void => {
         if (!live) return;
         const restoreFocus = capturePanelRefillFocus(root, FOCUS_KEYS);
-        drawList(list?.captureState() ?? null);
+        drawPane(list?.captureState() ?? null);
         drawCard();
         restoreFocus();
+      };
+      /** From the gallery to the list, or back: the focus goes to the way back, or to the key that led away. */
+      function showPane(next: Pane): void {
+        pane = next;
+        drawPane(null);
+        (next === 'list' ? toGallery : root.querySelector<HTMLElement>('[data-gallery="list"]'))?.focus();
+      }
+      const travelTo = (page: CompendiumPage | undefined): void => {
+        if (page === undefined || page.where === null) return;
+        // The Compendium closes, the ship is sent, and the game says where (LEGACY 15341-15345).
+        ports.close();
+        ports.travel(page.where);
+        ports.toast.show(words(COMPENDIUM_WORDS.travel.title), `${words(COMPENDIUM_WORDS.travel.returning)} ${page.from} ${words(COMPENDIUM_WORDS.travel.where)} ${page.name}.`);
       };
 
       const show = (id: string): void => {
         returnTo = list?.captureState() ?? null;
+        galleryReturn = gallery?.capture() ?? null;
         selected = id;
         redraw();
         ctx.bus.emit('compendium:specimen', { id });
@@ -296,8 +368,9 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
         selected = null;
         returnTo = null;
         drawCard();
-        drawList(keep);
-        if (keep === null || keep.focusedLogicalId === null) list?.focusFirst();
+        drawPane(keep);
+        if (pane === 'gallery') gallery?.restore(galleryReturn);
+        else if (keep === null || keep.focusedLogicalId === null) list?.focusFirst();
       };
       const onClick = (event: Event): void => {
         const target = event.target instanceof Element ? event.target : null;
@@ -322,24 +395,22 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
           const way = selected === null ? null : wayOf(selected);
           if (way !== null) ports.openMissions(way.creatureId);
         } else if (act === 'travel') {
-          const page = selected === null ? undefined : pages().find((one) => one.id === selected);
-          if (page === undefined || page.where === null) return;
-          // The Compendium closes, the ship is sent, and the game says where (LEGACY 15341-15345).
-          ports.close();
-          ports.travel(page.where);
-          ports.toast.show(words(COMPENDIUM_WORDS.travel.title), `${words(COMPENDIUM_WORDS.travel.returning)} ${page.from} ${words(COMPENDIUM_WORDS.travel.where)} ${page.name}.`);
+          travelTo(selected === null ? undefined : pages().find((one) => one.id === selected));
         }
       };
-      // Escape leaves the card first, where the card stands in place of the list; the sheet closes on the next.
+      // Escape leaves the card first, where the card stands in place of the list or the gallery; then the list, for
+      // the gallery; the sheet closes on the next.
       const onKey = (event: KeyboardEvent): void => {
-        if (event.key !== 'Escape' || selected === null || root.closest('[data-panel-w="narrow"]') === null) return;
+        if (event.key !== 'Escape') return;
+        const carded = selected !== null && root.closest('[data-panel-w="narrow"]') !== null;
+        if (!carded && pane !== 'list') return;
         event.preventDefault();
         event.stopPropagation();
-        backToList();
+        if (carded) backToList(); else showPane('gallery');
       };
       root.addEventListener('click', onClick);
       root.addEventListener('keydown', onKey);
-      drawList(null);
+      drawPane(null);
       drawCard();
       // The Compendium shows what is stored: a species caught while it is open joins its shelf.
       const stops = [ctx.bus.on('save:committed', redraw), ctx.bus.on('creature:catalogue', redraw)];
@@ -349,6 +420,10 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
         for (const stop of stopCues) stop();
         resized.disconnect();
         list?.dispose();
+        gallery?.dispose();
+        for (const worn1 of worn) worn1.remove();
+        closer?.classList.remove('kit', 'kit-press', 'kit-button');
+        toGallery.remove();
         for (const stop of stops) stop();
         root.removeEventListener('click', onClick);
         root.removeEventListener('keydown', onKey);

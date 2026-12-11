@@ -61,6 +61,7 @@ describe('what enters the Compendium', () => {
     const page = await withCompendium({ sessionSeed: civetSession() });
     const outcome = await tame(page);
     expect(outcome.kind === 'committed' && [outcome.facts.hit, outcome.facts.name]).toEqual([true, 'Civet']);
+    page.toList();
     expect([page.button.textContent, page.shelves(), page.rows(), reveal()]).toEqual(['Compendium1', ['Cave Fauna 1'], [], null]);
     page.shelf('Cave Fauna').click();
     expect([page.shelves(), page.rows(), page.row('Civet').querySelector('.codex-new') !== null]).toEqual([['Cave Fauna+ 1'], ['Civet'], true]);
@@ -117,6 +118,7 @@ describe('what enters the Compendium', () => {
     const scan = await settleBioscanV1({ door: page.loop, charters: stageStarterCharterEventV1 }, { address: home, shown: bioscanFenceV1(page.live, home), codecNow: NOW });
     expect(scan.kind).toBe('committed');
     page.button.click();
+    page.toList();
     const [entry] = (await page.stored()).codex.map(([, one]) => one);
     expect([page.button.textContent, entry!.from, entry!.kind]).toEqual(['Compendium1', 'Paragon site #1', 'Fauna']);
     // A Paragon's page is no catch: the dock's button is not lit for it (LEGACY 14904-14917 calls no `flashCodex`).
@@ -298,6 +300,7 @@ describe('the list', () => {
   it('follows what is stored: a species stored while the Compendium is open joins its shelf and the dock\'s count', async () => {
     const page = await withCompendium({ sessionSeed: civetSession() });
     expect((await tame(page)).kind).toBe('committed');
+    page.toList();
     expect([page.button.textContent, page.shelves(), page.body().querySelector('[data-sel="codex-empty"]')]).toEqual(['Compendium1', ['Cave Fauna 1'], null]);
   });
 
@@ -339,22 +342,25 @@ describe('the list', () => {
     expect(pseudo.panels.openId()).toBeNull();
   });
 
-  it('the page offers four states to the layout check: empty, nineteen species with every shelf open, the Civet\'s card, and its card while it is away on a mission', async () => {
+  it('the page offers five states to the layout check: empty, the gallery of nineteen species, their list with every shelf open, the Civet\'s card, and its card while it is away on a mission', async () => {
     const page = await withCompendium({ closed: true });
     const screen = page.registry.screens().find((one) => one.id === 'compendium')!;
-    expect(screen.fixtures.map((fixture) => fixture.id)).toEqual(['compendium-empty', 'compendium-nineteen', 'compendium-detail-civet', 'compendium-detail-away']);
+    expect(screen.fixtures.map((fixture) => fixture.id)).toEqual(['compendium-empty', 'compendium-gallery', 'compendium-nineteen', 'compendium-detail-civet', 'compendium-detail-away']);
     const ctx = { bus: page.env.bus, sizeClass: () => 'compact' as const, inputMode: () => 'touch' as const };
     const show = (index: number): void => { if (page.panels.openId() !== null) page.button.click(); screen.fixtures[index]!.setup(ctx); page.button.click(); };
     show(0);
     expect([page.button.textContent, page.body().querySelector('[data-sel="codex-empty"]') !== null]).toEqual(['Compendium0', true]);
     show(1);
-    expect([page.button.textContent, page.rows().length, page.rows().includes('Civet'), page.shelves().every((shelf) => shelf.includes('+')), page.card()]).toEqual(['Compendium19', 19, true, true, null]);
+    // The gallery: the nineteen as tiles (as many as its window holds), no row and no card.
+    expect([page.button.textContent, page.q<HTMLElement>('.codex').dataset.pane, page.tiles().length > 0, page.rows(), page.card()]).toEqual(['Compendium19', 'gallery', true, [], null]);
     show(2);
+    expect([page.button.textContent, page.rows().length, page.rows().includes('Civet'), page.shelves().every((shelf) => shelf.includes('+')), page.card(), page.tiles()]).toEqual(['Compendium19', 19, true, true, null, []]);
+    show(3);
     expect([page.rows().length, page.card()!.querySelector('[data-sel="codex-name"]')!.textContent]).toEqual([19, 'Civet']);
     // The card of a companion at home has the way to the missions and no mission; the card of one away, its mission's row.
     const missions = (): Array<string | null> => [page.card()!.querySelector('[data-codex="missions"]')?.textContent ?? null, page.card()!.querySelector('[data-sel="codex-mission"]')?.textContent ?? null];
     expect(missions()).toEqual(['Missions', null]);
-    show(3);
+    show(4);
     expect([page.card()!.querySelector('[data-sel="codex-name"]')!.textContent, ...missions()]).toEqual(['Civet', 'Missions', 'Civet · Prospect (Standard) · Kepler-442 b Meridian — Away — 25 min of play left']);
     // Closed, the Compendium shows the expedition's own pages again.
     page.button.click();
@@ -399,7 +405,7 @@ describe('the list', () => {
     const page = await withCompendium({ closed: true });
     const screen = page.registry.screens().find((one) => one.id === 'compendium')!;
     const ctx = { bus: page.env.bus, sizeClass: () => 'medium' as const, inputMode: () => 'touch' as const };
-    const [empty, nineteen] = screen.fixtures;
+    const [empty, nineteen] = ['compendium-empty', 'compendium-nineteen'].map((id) => screen.fixtures.find((state) => state.id === id));
     const at = (el: Element, top: number, height: number): void => { Object.defineProperty(el, 'getBoundingClientRect', { configurable: true, value: () => ({ top, bottom: top + height, left: 0, right: 300, width: 300, height }) }); };
     empty!.setup(ctx);
     page.button.click();
@@ -456,7 +462,7 @@ describe('the list', () => {
     page.button.click();
     // In the pseudo-locale it is asked at the smallest text and not at the largest (the one known case).
     const long = await withCompendium({ closed: true, search: '?locale=qps-ploc' });
-    const filled = long.registry.screens().find((one) => one.id === 'compendium')!.fixtures[1]!;
+    const filled = long.registry.screens().find((one) => one.id === 'compendium')!.fixtures.find((state) => state.id === 'compendium-nineteen')!;
     filled.setup(ctx);
     long.button.click();
     const sheet = long.body() as HTMLElement;

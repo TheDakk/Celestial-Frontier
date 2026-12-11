@@ -31,6 +31,8 @@ const missionLine = (): string | null => codexPanel().querySelector('[data-sel="
 async function openCard(name: string): Promise<void> {
   if (!open(codexPanel())) codexDock().click();
   codexPanel().querySelector<HTMLElement>('[data-codex="back"]')?.click();
+  // The Compendium opens in its gallery: the rows are behind its list key.
+  codexPanel().querySelector<HTMLElement>('[data-gallery="list"]')?.click();
   for (const shelf of codexPanel().querySelectorAll<HTMLElement>('.codex-shelf[aria-expanded="false"]')) {
     codexPanel().querySelector<HTMLElement>(`.codex-shelf[data-shelf="${shelf.dataset.shelf!}"]`)!.click();
   }

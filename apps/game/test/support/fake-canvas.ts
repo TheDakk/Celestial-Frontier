@@ -2,6 +2,8 @@ import { vi } from 'vitest';
 
 // jsdom has no canvas. These stand in for the 2D context so a test can read what was painted.
 const painted = new WeakMap<HTMLCanvasElement, Array<number | null>>();
+/** The pixels last put on each canvas, as they were put: what a reading of the canvas gives back. */
+const put = new WeakMap<HTMLCanvasElement, { width: number; height: number; data: Uint8ClampedArray }>();
 
 /** Replaces getContext('2d') with a recorder for the rest of the test file. */
 export function recordCanvasPainting(): void {
@@ -22,6 +24,13 @@ export function recordCanvasPainting(): void {
           out.push(a === 0 ? null : (r << 16) | (g << 8) | b);
         }
         painted.set(canvas, out);
+        put.set(canvas, image);
+      },
+      // What was put on the canvas, read back whole; a canvas nothing was put on reads clear.
+      getImageData(x: number, y: number, width: number, height: number): { width: number; height: number; data: Uint8ClampedArray } {
+        if (x !== 0 || y !== 0 || width !== canvas.width || height !== canvas.height) throw new Error('read off the canvas');
+        const image = put.get(canvas);
+        return image !== undefined && image.width === width && image.height === height ? image : { width, height, data: new Uint8ClampedArray(width * height * 4) };
       },
     } as unknown as CanvasRenderingContext2D;
   } as HTMLCanvasElement['getContext']);

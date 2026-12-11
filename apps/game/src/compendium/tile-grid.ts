@@ -131,14 +131,26 @@ export class CompendiumTileGrid {
     for (const [index, { place }] of this.live) place.textContent = this.placeWords(index);
   }
 
-  /** Draws the tiles in view again, each made new, with focus on the tile of the index that had it. */
-  refresh(): void {
+  /** Draws the tiles in view again, each made new, with focus on the tile of the index that had it. With `count`,
+   *  that is how many tiles there are from now on: the tiles are made once, for the new count. */
+  refresh(count?: number): void {
     if (this.disposed) return;
+    if (count !== undefined) this.count = Math.max(0, Math.floor(count) || 0);
     const focused = this.focusedNow();
-    this.focused = focused;
+    this.focused = focused !== null && focused < this.count ? focused : null;
     for (const index of this.held()) this.drop(index);
     this.render();
-    if (focused !== null) this.live.get(focused)?.tile.focus({ preventScroll: true });
+    if (this.focused !== null) this.live.get(this.focused)?.tile.focus({ preventScroll: true });
+  }
+
+  /** Gives the focus to tile `i`, wherever the view is, without scrolling: out of view it is held as the focused
+   *  tile is. False when `i` is no tile. */
+  focusIndex(i: number): boolean {
+    if (this.disposed || !Number.isInteger(i) || i < 0 || i >= this.count) return false;
+    this.focused = i;
+    this.render();
+    this.live.get(i)?.tile.focus({ preventScroll: true });
+    return this.focusedNow() === i;
   }
 
   /** Scrolls, by the least that does it, until the row of tile `i` is in view. */
