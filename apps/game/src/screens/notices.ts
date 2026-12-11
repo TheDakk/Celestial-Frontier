@@ -2,7 +2,7 @@
    it is so. A newer or damaged save stays as it is until the page is reloaded onto something it can write;
    storage that could not be read can be tried again. */
 import type { BootKind, WriteHold } from '../events';
-import { icon, type Toast } from '../ui';
+import { icon, onSheetChange, type Toast } from '../ui';
 import { el } from './dom';
 
 export type HeldNotice = 'newer' | 'damaged' | 'unavailable' | 'reload';
@@ -67,5 +67,7 @@ export function mountNotices(host: HTMLElement, ports: {
   };
 
   draw();
+  // Another sheet came into use: the notice's mark alone is drawn again, so the notice and its button stay the ones they were.
+  onSheetChange(() => { host.querySelector(':scope > .notice > .icon')?.replaceWith(icon('warn', { decorative: true })); });
   return { refresh: draw };
 }

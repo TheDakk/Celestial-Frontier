@@ -6,7 +6,7 @@
    fold of the roster is the session's: open for one place at a time, by the card's id, and not stored (LEGACY
    celestial-frontier.html `_lifeExpanded` 13115, 14281-14288). */
 import type { Descriptor } from '@cf/domain-descriptors';
-import { capturePanelRefillFocus, icon, localizeElement, mountScrollCue, type LocaleId } from '../ui';
+import { capturePanelRefillFocus, icon, localizeElement, mountScrollCue, onSheetChange, type LocaleId } from '../ui';
 import { el } from './dom';
 import { SURVEY_CATALOG } from './strings';
 import { drawSurveyCard, type CardAction, type SurveyCardFacts } from './survey-card';
@@ -81,6 +81,9 @@ export function createSelectionCard(host: HTMLElement, onChange: () => void = ()
     restoreFocus();
     onChange();
   };
+  // Another sheet came into use: the open card's marks (its close mark, its folds' arrows, its danger mark) are the
+  // old sheet's drawings, so it is drawn again. The card lives as long as the map, and so does this.
+  onSheetChange(redraw);
 
   const hide = (restoreFocus = false): void => {
     if (card.hidden) return;

@@ -4,9 +4,13 @@
 // and the counts kept. (The Compendium's own proof is screen-compendium-sheet.test.ts.)
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { iconOrStandIn, type InterfaceSheet } from '@cf/art-interface';
+import type { Descriptor } from '@cf/domain-descriptors';
+import { createMemoryBackend } from '@cf/persistence';
+import { createSelectionCard, type CardPorts } from '../src/screens/selection-card';
+import type { SurveyWorld } from '../src/world';
 import { placeholderSheet, sheetColours, useSheet } from '../src/ui';
 import { held, withCompendium } from './screen-compendium-support';
-import { pretendLayout, pretendSize, settled } from './shell-support';
+import { bootPage, pretendLayout, pretendSize, settled } from './shell-support';
 import { paintedBy, recordCanvasPainting } from './support/fake-canvas';
 
 recordCanvasPainting();
@@ -26,10 +30,10 @@ function packSheet(): { sheet: InterfaceSheet; old: Set<number>; fresh: Set<numb
 }
 const app = (): HTMLElement => document.getElementById('app')!;
 /** Every icon and every heading of the display face on the page still painted in a colour of the old sheet, named. */
-function stale(old: Set<number>, fresh: Set<number>, least: number): string[] {
+function stale(old: Set<number>, fresh: Set<number>, least: number, within: Element = app()): string[] {
   const out: string[] = [];
   let seen = 0;
-  for (const canvas of app().querySelectorAll<HTMLCanvasElement>('.icon > canvas, .sheet-title .display-text canvas')) {
+  for (const canvas of within.querySelectorAll<HTMLCanvasElement>('.icon > canvas, .sheet-title .display-text canvas')) {
     let painted: Array<number | null>;
     try { painted = paintedBy(canvas); } catch { continue; }
     const inks = painted.filter((colour): colour is number => colour !== null);
@@ -84,4 +88,41 @@ describe('the interface sheet arrives after the game is on the screen', () => {
       expect([page.panels.openId(), document.activeElement === close, close.querySelectorAll('.icon').length]).toEqual([id, true, 1]);
     });
   }
+
+  it('the survey card open: its close mark, its folds\' arrows and its danger mark are drawn from the new sheet; the card stays open and the focus where it was', () => {
+    document.body.innerHTML = '<div id="host"></div>';
+    const host = document.getElementById('host')!;
+    const world: SurveyWorld = { grounded: true, known: true, landed: false, biome: null, now: { weather: 'dust', season: null, time: 'day' }, life: { kind: 'undiscovered' } };
+    const ports: CardPorts = {
+      facts: () => ({ atlas: null, world, discover: { label: 'Undiscovered', text: 'land to look', danger: 'hostile air', tip: '' }, rosterLine: null, cardExpand: 1 }),
+      press: vi.fn(), fold: vi.fn(), locale: 'en',
+    };
+    const card = createSelectionCard(host, () => undefined, ports);
+    const place: Descriptor = { title: 'Kepler-442 b', sub: 'Rocky world', planetSeed: 133, logId: 'w1', rows: [['Spectral class', 'Verdant', 'grade'], ['Gravity', '1.1 g', 'env'], ['Air', 'thin', 'env'], ['Mass', '2 Earths']] };
+    card.show(place, null, null);
+    const marks = (): string[] => [...card.el.querySelectorAll('.icon')].map((mark) => mark.closest('[data-survey-close]') !== null ? 'close' : mark.closest('.danger-words') !== null ? 'danger' : mark.closest('[data-fold]') !== null ? 'fold' : 'other');
+    expect(new Set(marks())).toEqual(new Set(['close', 'danger', 'fold']));
+    const before = marks();
+    const close = card.el.querySelector<HTMLElement>('[data-survey-close]')!;
+    close.focus();
+    const { sheet, old, fresh } = packSheet();
+    useSheet(sheet);
+    expect(stale(old, fresh, before.length, host)).toEqual([]);
+    expect([card.open, marks(), document.activeElement === card.el.querySelector('[data-survey-close]')]).toEqual([true, before, true]);
+  });
+
+  it('the notice of a held save: its warning mark is drawn from the new sheet; the notice is the one it was and the focus stays on its button', async () => {
+    const inner = createMemoryBackend();
+    const refuse = (): Promise<never> => Promise.reject(new Error('storage is unavailable'));
+    await bootPage({ backend: { ...inner, get: refuse, keys: refuse } as typeof inner });
+    await settled();
+    const notice = document.querySelector<HTMLElement>('.notices .notice')!;
+    const again = notice.querySelector<HTMLElement>('[data-notice-action="retry"]')!;
+    again.focus();
+    const { sheet, old, fresh } = packSheet();
+    useSheet(sheet);
+    await settled();
+    expect(stale(old, fresh, 1, notice)).toEqual([]);
+    expect([document.querySelector('.notices .notice') === notice, notice.querySelectorAll('.icon').length, document.activeElement === again]).toEqual([true, 1, true]);
+  });
 });
