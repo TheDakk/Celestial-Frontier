@@ -3,6 +3,7 @@
    one of its openers, or inside chrome that declares `data-panel-boundary`. Closing returns the focus to what
    opened the panel. DOM only: no game state. */
 import { icon } from './icon';
+import { onSheetChange } from './sheet-source';
 
 export interface PanelDef {
   id: string;
@@ -60,6 +61,12 @@ export function createPanelManager(doc: Document, options: {
     x.classList.add('panel-close');
     (def.el.querySelector(':scope > .sheet-head') ?? def.el).prepend(x);
   }
+
+  // Another sheet came into use: each close control keeps its place, its focus and whatever a screen dressed it in,
+  // and its mark alone is drawn again.
+  const stopSheet = onSheetChange(() => {
+    for (const def of panels) def.el.querySelector('[data-pnx] > .icon')?.replaceWith(icon('close', { decorative: true }));
+  });
 
   function focusIfRendered(target: HTMLElement | null): boolean {
     if (!target?.isConnected || target.inert || target.getClientRects().length === 0) return false;
@@ -159,6 +166,7 @@ export function createPanelManager(doc: Document, options: {
     toggle,
     openId: () => panels.find(shown)?.id ?? null,
     dispose() {
+      stopSheet();
       doc.removeEventListener('click', onClickCapture, true);
       doc.removeEventListener('click', onClick);
       doc.removeEventListener('pointerdown', onPointerDown);

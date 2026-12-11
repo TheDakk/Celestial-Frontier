@@ -3,7 +3,7 @@
    an entry, one panel per docked screen, the standing notices and the toast. Its arrangement for each size
    class is in the stylesheet, keyed on the root's data-size-class. */
 import { mountPanelContainer, type ResizeObserverLike } from '../layout';
-import { icon, mountScrollCue, type PanelManager } from '../ui';
+import { icon, mountScrollCue, onSheetChange, type PanelManager } from '../ui';
 import { el } from './dom';
 import type { ScreenContext, ScreenDef } from './registry';
 
@@ -111,6 +111,10 @@ export function mountChrome(root: HTMLElement, deps: {
   const toast = el('div', { class: 'toast' });
   root.replaceChildren(bar, stage, notices, dock, toast);
   const disposers: Array<() => void> = [];
+  /** What is drawn from the interface sheet, drawn again: asked each time another sheet comes into use (the
+   *  interface pack is the last to load, after the dock is on the screen). */
+  const fromSheet: Array<() => void> = [];
+  disposers.push(onSheetChange(() => { for (const again of fromSheet) again(); }));
   // The dock's own height, measured where it lies along the foot: what stands over it starts where it begins,
   // however many rows its buttons take.
   const dockWidth = (): void => {
@@ -134,6 +138,9 @@ export function mountChrome(root: HTMLElement, deps: {
     const button = el('button', { type: 'button', class: 'dock-button', 'data-screen': screen.id },
       icon(screen.dock.icon, { decorative: true }), el('span', { class: 'dock-label' }, screen.dock.label), counted);
     if (counted !== null) disposers.push(deps.ctx.bus.on('save:committed', showCount));
+    // The button stays the one it is (the focus and its count with it): only its icon is made again.
+    const mark = screen.dock.icon;
+    fromSheet.push(() => { button.querySelector(':scope > .icon')?.replaceWith(icon(mark, { decorative: true })); });
     // Heard before the panel manager toggles: the press opens the screen when its panel is not the one open.
     const { pressed } = screen.dock;
     if (pressed !== undefined) button.addEventListener('click', () => { pressed(deps.panels.openId() !== screen.id, deps.ctx); });
@@ -144,6 +151,8 @@ export function mountChrome(root: HTMLElement, deps: {
     const panel = el('aside', { class: 'panel', id: `panel-${screen.id}`, 'aria-label': screen.dock.label }, el('header', { class: 'sheet-head' }, title), body);
     root.append(panel);
     let unmount: (() => void) | null = null;
+    // An open panel's title is lettered from the sheet. (A title that holds a control is its screen's own to draw again.)
+    fromSheet.push(() => { if (unmount !== null && screen.title !== undefined && title.querySelector('button') === null) title.replaceChildren(screen.title()); });
     deps.panels.register({
       id: screen.id, el: panel, btns: [button],
       onOpen: () => {

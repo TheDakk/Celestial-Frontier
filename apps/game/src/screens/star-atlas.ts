@@ -29,7 +29,7 @@ import {
   type AtlasActionOutcomeV1, type AtlasChange, type AtlasChart, type AtlasFilter, type AtlasPlace, type AtlasRow, type AtlasView,
 } from '../atlas';
 import { paintPixels } from '../platform/canvas';
-import { PANEL_LAYOUT_EVENT, capturePanelRefillFocus, currentSheet, drawLines, icon, interfaceGaps, localizeElement, translate, type LocaleId, type Toast } from '../ui';
+import { PANEL_LAYOUT_EVENT, capturePanelRefillFocus, currentSheet, drawLines, icon, interfaceGaps, localizeElement, onSheetChange, translate, type LocaleId, type Toast } from '../ui';
 import { el } from './dom';
 import type { ScreenDef } from './registry';
 import { ATLAS_CATALOG } from './strings';
@@ -225,10 +225,13 @@ export function atlasScreen(ports: AtlasPorts): ScreenDef {
       draw();
       // The Atlas shows what is stored: a place charted from the card while it is open joins the list.
       const stop = ctx.bus.on('save:committed', redraw);
+      // Its icons and the chart's words are the sheet's: another sheet in use, they are drawn again.
+      const stopSheet = onSheetChange(redraw);
       return () => {
         live = false;
         sample = null;
         stop();
+        stopSheet();
         root.removeEventListener('click', onClick);
         root.ownerDocument.removeEventListener(PANEL_LAYOUT_EVENT, onLayout);
       };

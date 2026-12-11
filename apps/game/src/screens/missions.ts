@@ -28,7 +28,7 @@ import {
   MISSION_FIRST_PICK, MISSION_LENGTH_NAMES, MISSION_TYPE_NAMES, MISSION_WORDS, missionClaimReason, missionRefusedLine, missionSendReason,
   type CareOutcome, type MissionBoard, type MissionClaimOutcomeV1, type MissionPick, type MissionRecallOutcomeV1, type MissionSendOutcomeV1,
 } from '../care';
-import { capturePanelRefillFocus, icon, localizeElement, translate, type LocaleId } from '../ui';
+import { capturePanelRefillFocus, icon, localizeElement, onSheetChange, translate, type LocaleId } from '../ui';
 import { el } from './dom';
 import { MISSIONS_FIXTURES, missionsArrangement, type MissionsSample } from './missions-fixtures';
 import { badgePieces, disclosurePieces, plain, returnPieces, rowPieces, rowTail, setOutPieces, slotsPieces, type Piece } from './missions-words';
@@ -212,9 +212,12 @@ export function missionsScreen(ports: MissionsPorts): MissionsScreen {
       redrawShown = redraw;
       // The board shows what is stored: a mission that became ready, or one sent or claimed elsewhere, shows at the next save.
       const stop = ctx.bus.on('save:committed', redraw);
+      // Its icons are the sheet's: another sheet in use, they are drawn again.
+      const stopSheet = onSheetChange(redraw);
       return () => {
         live = false;
         stop();
+        stopSheet();
         root.removeEventListener('click', onClick);
         root.removeEventListener('change', onChange);
         if (redrawShown === redraw) redrawShown = () => undefined;

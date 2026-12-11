@@ -31,7 +31,7 @@
    `craftable` is null. */
 import { projectWeeklyCharterBoardV1, type SaveStateV2 } from '@cf/persistence';
 import { chipProgressMoved, guidanceView, objectiveChip, projectStarterCharterBoardV1, type ObjectiveChip } from '../guidance';
-import { PANEL_LAYOUT_EVENT, capturePanelRefillFocus, icon, localizeElement, type LocaleId } from '../ui';
+import { PANEL_LAYOUT_EVENT, capturePanelRefillFocus, icon, localizeElement, onSheetChange, type LocaleId } from '../ui';
 import { el } from './dom';
 import { createNameplate } from './nameplate';
 import type { ScreenDef } from './registry';
@@ -159,7 +159,7 @@ export function hudScreen(ports: HudPorts): ScreenDef {
       const changed = new view.MutationObserver(place);
       changed.observe(root, { attributes: true, attributeFilter: ['data-card', 'data-pair'] });
       doc.addEventListener(PANEL_LAYOUT_EVENT, place);
-      const stops = [ctx.bus.on('save:committed', draw), ctx.bus.on('settings:changed', draw), ctx.bus.on('layout:size-class', place), ctx.bus.on('pack:status', draw)];
+      const stops = [ctx.bus.on('save:committed', draw), ctx.bus.on('settings:changed', draw), ctx.bus.on('layout:size-class', place), ctx.bus.on('pack:status', draw), onSheetChange(draw)];
       return () => {
         refresh = null;
         for (const stop of stops) stop();

@@ -44,7 +44,7 @@ import {
   LANDING_WORDS, landingScene, paintScene, planResidents, residentBox, residentPose, sceneCast, sceneLayers, sceneTint, sceneWater, stoodResident,
   type ColouredPicture, type Genome, type LandingScene, type ResidentPlan, type SceneKits, type SceneLayers, type Stood, type WeatherClock,
 } from '../scenery';
-import { icon, localizeElement, mountScrollCue, type LocaleId } from '../ui';
+import { icon, localizeElement, mountScrollCue, onSheetChange, type LocaleId } from '../ui';
 import { el } from './dom';
 import type { ScreenContext, ScreenDef } from './registry';
 import { LANDING_CATALOG } from './strings';
@@ -394,6 +394,8 @@ export function landingScreen(ports: LandingPorts): LandingScreen {
       ctx.bus.on('landing:arrived', ({ address, regionKey, route, salt }) => { show({ address, regionKey, route, salt }); }),
       ctx.bus.on('layout:size-class', () => { painted = ''; if (open !== null) paint(); }),
       ctx.bus.on('creature:catalogue', () => { painted = ''; }),
+      // Another sheet came into use: the close control's mark is drawn from it.
+      onSheetChange(() => { closer.replaceChildren(icon('close', { decorative: true })); }),
     ];
     const watch = typeof doc.defaultView!.ResizeObserver === 'undefined' ? null : new (doc.defaultView!.ResizeObserver)(fit);
     watch?.observe(view);

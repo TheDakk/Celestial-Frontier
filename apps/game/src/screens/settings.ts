@@ -10,7 +10,7 @@ import type { ExplorerNameOutcomeV1 } from '../explorer';
 import type { UpdateControl } from '../offline';
 import type { AudioAccessibilityModes } from '../sound';
 import {
-  DISPLAY_HEADINGS, capturePanelRefillFocus, displayText, localizeElement, translate,
+  DISPLAY_HEADINGS, capturePanelRefillFocus, displayText, localizeElement, onSheetChange, translate,
   type LocaleId, type Toast,
 } from '../ui';
 import { el, row } from './dom';
@@ -238,6 +238,8 @@ export function settingsScreen(ports: SettingsPorts): ScreenDef {
       const stops = [
         ...(['save:committed', 'save:reload-required', 'save:authority', 'pack:status', 'creature:catalogue', 'creature:gap'] as const).map((type) => ctx.bus.on(type, () => { if (live) drawStatus(); })),
         ...(['protect:persist', 'protect:backup', 'save:held'] as const).map((type) => ctx.bus.on(type, redraw)),
+        // Another sheet came into use (once, when the interface pack loads): the icons of the rows are drawn from it.
+        onSheetChange(redraw),
         ...(ports.update === null ? [] : [ports.update.onChange(() => { if (live) drawStatus(); })]),
       ];
       return () => {
