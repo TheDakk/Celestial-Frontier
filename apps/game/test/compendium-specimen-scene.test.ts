@@ -5,7 +5,7 @@ import { composeScene, shadowWidth } from '@cf/art-scene';
 import { testSceneKitText } from '@cf/art-testparts';
 import { earthLandingComposition, landingSceneRoute } from '@cf/domain-landing';
 import { biomeOf } from '@cf/domain-strays';
-import { readSceneKits } from '../src/scenery';
+import { landingCard, readSceneKits } from '../src/scenery';
 import { homeShare, specimenScene, type SceneWorld } from '../src/screens/compendium-scene';
 import { SOL, solWorld, worldFacts } from './landing-support';
 
@@ -64,6 +64,20 @@ describe('the scene of a species\' home world', () => {
     expect(homeShare([], () => 'land')).toBeNull();
   });
 
+  it('shows no settlement: a world of cities is drawn without them, as it is drawn without its life and its weather', () => {
+    const kits = kitsOf(...ROUTES);
+    // The landing draws a settlement in these four shades by day (scene-picture.ts); the kit has none of them.
+    const SHADES = [0x3b3f4c, 0x676c7a, 0x9a9faa, 0xc9ccd2];
+    const shown = (of: SceneWorld): number[] => {
+      const scene = specimenScene({ kits: () => kits }, of, { w: 480, h: 270 })!;
+      return [...new Set(Array.from(scene.pixels, (value) => scene.colours[value]!))].filter((colour) => SHADES.includes(colour));
+    };
+    const cities = world(SOL.earth, { rows: [['Civilization', 'Type I — planetary'], ['Tech era', 'Information']] });
+    // The landing itself draws this world's settlement: the scene's own card says so.
+    expect(landingCard(cities.rows).era).not.toBe('none');
+    expect([shown(cities), shown(EARTH)]).toEqual([[], []]);
+  });
+
   it('a region with no kit of its own is drawn with the stand-in the landing would take; with no kit loaded there is no scene', () => {
     // Only the reef's kit is loaded: Earth's land is shown with it, as a landing there would be.
     const reefOnly = kitsOf('reef');
@@ -73,6 +87,20 @@ describe('the scene of a species\' home world', () => {
     expect(own.kit).not.toBe(scene.kit);
     const none = readSceneKits([]);
     expect(specimenScene({ kits: () => none }, EARTH, SIZE)).toBeNull();
+  });
+
+  it('a kept scene is one world\'s as its card has it: the same planet with other water on its card is composed for itself, and each is kept', () => {
+    const kits = kitsOf(...ROUTES);
+    const asked: string[] = [];
+    const compose: typeof composeScene = (kit, request) => { asked.push(request.water); return composeScene(kit, request); };
+    const deps = { kits: () => kits, compose };
+    const wet = world(SOL.earth, { rows: [['Water', 'Liquid oceans']] });
+    const frozen = world(SOL.earth, { rows: [['Water', 'Frozen']] });
+    for (const one of [wet, frozen, wet, frozen]) specimenScene(deps, one, SIZE);
+    expect(asked).toEqual(['liquid', 'frozen']);
+    // And another band of the same star is another world.
+    specimenScene(deps, { ...wet, band: `${wet.band}-other` }, SIZE);
+    expect(asked.length).toBe(3);
   });
 
   it('a world asked twice is composed once; when the kits change it is composed again, from the new kits', () => {

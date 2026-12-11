@@ -1,6 +1,6 @@
 /* The scene a chosen specimen stands in, in the Compendium's window: the day scene of its home world, by the
-   landing's own composer and kit choice, with no creature, no plant and no weather in it, cut to the window about
-   the place the specimen stands on.
+   landing's own composer and kit choice, with no creature, no plant, no weather and no settlement in it, cut to the
+   window about the place the specimen stands on.
 
    One scene a world: the region is the world's anchor biome (`biomeOf`), and its route the landing's
    (`landingSceneRoute`). A world with no anchor biome (Earth, to which the legacy game gives none) is shown in the
@@ -102,7 +102,8 @@ function composed(deps: SpecimenSceneDeps, world: SceneWorld): Composed | null {
   let made: Composed | null = null;
   if (found !== null) {
     const cut = (deps.compose ?? composeScene)(found.kit, request);
-    const layers = sceneLayers(cut, { seed: world.planet.seed, light: 'day', aurora: false, era: scene.era, tint: sceneTint(request.regionKey) });
+    // No settlement: the landing's is a stand-in drawn by rule, and a specimen's picture is of the specimen in its land.
+    const layers = sceneLayers(cut, { seed: world.planet.seed, light: 'day', aurora: false, era: 'none', tint: sceneTint(request.regionKey) });
     const first = cut.slots.ground[0] ?? cut.slots[lifePlaces(route)]?.[0] ?? null;
     made = { kit: found.kit, standIn: found.gap !== null, regionKey: request.regionKey, route, layers, place: first === null ? null : { x: first.x, ground: first.ground } };
   }
