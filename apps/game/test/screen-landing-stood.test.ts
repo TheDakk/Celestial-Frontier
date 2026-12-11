@@ -50,6 +50,8 @@ describe('what the landing screen stands', () => {
     const asked = painted.plans.at(-1) as Parameters<typeof planResidents>[0];
     const layers = painted.calls.at(-1)![0] as { w: number; h: number; ground: Uint16Array; water: { first: number; last: number } | null };
     expect(asked.scene).toEqual({ w: layers.w, h: layers.h });
+    // And the packs, for the body each named species is drawn on.
+    expect(asked.catalogue?.species).toBeInstanceOf(Map);
     expect([asked.scene!.w, asked.scene!.h]).toEqual([480, 270]);
     expect(layers.water).not.toBeNull();
     expect([asked.band!.first, asked.band!.last]).toEqual([layers.water!.first, layers.water!.last]);

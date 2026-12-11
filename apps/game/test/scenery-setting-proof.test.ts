@@ -4,7 +4,7 @@ import { _EARTH_NAMES } from '@cf/domain-descriptors';
 import { makeGenome } from '@cf/domain-genome';
 import { locoOf, habOf } from '@cf/domain-speciestraits';
 import { earthFaunaMedia } from '@cf/species-data';
-import { mediaOf, mediaSetting, residentMedia, type Genome } from '../src/scenery';
+import { mediaOf, mediaSetting, residentMedia, residentSetting, type Genome } from '../src/scenery';
 import { CHANGED_LINES, changeLine } from './scenery-setting-support';
 import { worldSweepBudget } from '../../../tests/support/budget';
 
@@ -36,7 +36,7 @@ describe('the setting rule, over a long run of generated animals', () => {
         for (const medium of now) expect(['ground', 'water', 'air']).toContain(medium);
         for (const shore of [true, false]) {
           count.before[shore ? 'shore' : 'bare'][mediaSetting(was, shore, false)] += 1;
-          count.after[shore ? 'shore' : 'bare'][mediaSetting(now, shore, false)] += 1;
+          count.after[shore ? 'shore' : 'bare'][residentSetting(genome, shore, false)] += 1;
         }
         // Where it stands follows the body it is drawn with: a limbless swimmer is never of the ground, a fish least
         // of all; and nothing drawn for the land is of the water.
@@ -45,6 +45,9 @@ describe('the setting rule, over a long run of generated animals', () => {
         if (drawn.aquatic && !stands) { expect(now, `seed ${seed}`).not.toContain('ground'); limbless += 1; }
         if (drawn.family === 'fish') expect(now[0], `seed ${seed}`).toBe('water');
         if (drawn.aquatic && stands) { expect(now.slice(0, 2), `seed ${seed}`).toEqual(['ground', 'water']); limbed += 1; families.add(drawn.family); }
+        // A body of the water is never stood on dry ground: at the shore, or in the water where no shore place is free.
+        if (drawn.aquatic) { expect(residentSetting(genome, true, false), `seed ${seed}`).toBe(stands ? 'shore' : 'water'); expect(residentSetting(genome, false, false)).toBe('water'); }
+        if (!drawn.aquatic) for (const shore of [true, false]) expect(residentSetting(genome, shore, false)).toBe('land');
         if (!drawn.aquatic) expect(now, `seed ${seed}`).not.toContain('water');
         if (!drawn.aquatic && !drawn.airborne) expect(now).toEqual(['ground']);
         if (was.join('+') === now.join('+')) continue;

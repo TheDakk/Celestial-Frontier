@@ -1,5 +1,5 @@
 import { EYE_COUNTS, LIMB_COUNTS } from '@cf/art-format';
-import type { SizeTier, ThemeName } from '@cf/art-format';
+import type { SizeTier, Species, ThemeName } from '@cf/art-format';
 import { EYELESS_HEAD, GENE_LENGTHS, isGuardianScale, marked, wrap } from './resolve';
 import { SIZE_TIER_BY_GENE, stateOf, themeOf } from './states';
 
@@ -36,15 +36,26 @@ export const SHAPES: Readonly<Record<string, readonly string[]>> = Object.freeze
 });
 
 /**
- * The own-animal families whose one drawn shape stands on a surface without legs being asked for (`Body.limbs` is 0
- * for both): the crustacean (a crab, a lobster: the walking legs are part of the shape) and the radial (an anemone,
- * an urchin, a coral, a sea cucumber: it rests on a foot). The tentacled, the serpent and the gelatinous body do not.
+ * The families and templates whose drawn shape stands on a surface without legs being asked for. Of the generated
+ * own-animal families (`Body.limbs` is 0 for both): the crustacean (a crab, a lobster: the walking legs are part of
+ * the shape) and the radial (an anemone, an urchin, a coral, a sea cucumber: it rests on a foot). The tentacled, the
+ * serpent and the gelatinous body do not. Of the named species' templates besides: the gastropod (a snail, a clam:
+ * on its foot).
  */
-export const SURFACE_FAMILIES: readonly string[] = Object.freeze(['crustacean', 'radial']);
+export const SURFACE_FAMILIES: readonly string[] = Object.freeze(['crustacean', 'radial', 'gastropod']);
 
-/** Whether a drawn body stands on a surface: on the legs it asks for, or as its family's own shape does. */
+/** Whether a generated drawn body stands on a surface: on the legs it asks for, or as its family's own shape does. */
 export function standsOnSurface(body: Pick<Body, 'family' | 'limbs'>): boolean {
   return body.limbs > 0 || SURFACE_FAMILIES.includes(body.family);
+}
+
+/**
+ * Whether a named species' picture is of a body that stands on a surface: by the template its pack line holds it to
+ * (its family's unless the line says otherwise). Its `legs` are not read: they are the limbs its picture has, and a
+ * whale's two are flippers.
+ */
+export function speciesStandsOnSurface(species: Pick<Species, 'template'>): boolean {
+  return SURFACE_FAMILIES.includes(species.template);
 }
 
 /** The four-legged torso type by body gene; null for a body with its own animal. */

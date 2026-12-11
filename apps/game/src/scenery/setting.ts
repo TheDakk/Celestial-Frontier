@@ -13,7 +13,8 @@
    species' data, as its drawing is, and are read before the genes.
 
    The legacy game's name tests (`residentClass`) stay for the legacy game's picks and for the legacy rule. */
-import { resolveBody, seedShape, standsOnSurface } from '@cf/art-recipe';
+import type { Catalogue } from '@cf/art-format';
+import { resolveBody, seedShape, speciesKeyOf, speciesStandsOnSurface, standsOnSurface } from '@cf/art-recipe';
 import { habOf, locoOf } from '@cf/domain-speciestraits';
 import { earthFaunaMedia, type FaunaMedium } from '@cf/species-data';
 
@@ -60,17 +61,39 @@ function profileMedia(genome: Genome): readonly FaunaMedium[] | undefined {
   return media !== undefined && media.length > 0 ? media : undefined;
 }
 
-/** The media of a generated creature, from the body it is drawn with (the rule at the head of this file). A genome is
- *  never changed in place, so its answer is kept: a landing asks it of every animal of the roster. */
-const byGenes = new WeakMap<Genome, readonly FaunaMedium[]>();
-function mediaByGenes(genome: Genome): readonly FaunaMedium[] {
+/** What a generated creature's drawn body says (the rule at the head of this file): its media, and whether it is a
+ *  body of the water that stands on a surface. A genome is never changed in place, so its answer is kept: a landing
+ *  asks it of every animal of the roster. */
+interface ByGenes { readonly media: readonly FaunaMedium[]; readonly stands: boolean }
+const byGenes = new WeakMap<Genome, ByGenes>();
+function readGenes(genome: Genome): ByGenes {
   const held = byGenes.get(genome);
   if (held !== undefined) return held;
   const body = resolveBody(genome, seedShape(genome));
+  const stands = body.aquatic && standsOnSurface(body);
   const media: readonly FaunaMedium[] = !body.aquatic ? (body.airborne ? ['air', 'ground'] : ['ground'])
-    : [...(standsOnSurface(body) ? ['ground', 'water'] as const : ['water'] as const), ...(body.airborne ? ['air'] as const : [])];
-  byGenes.set(genome, media);
-  return media;
+    : [...(stands ? ['ground', 'water'] as const : ['water'] as const), ...(body.airborne ? ['air'] as const : [])];
+  const read = { media, stands };
+  byGenes.set(genome, read);
+  return read;
+}
+const mediaByGenes = (genome: Genome): readonly FaunaMedium[] => readGenes(genome).media;
+
+/**
+ * Whether a creature is of the water and drawn on a body that stands on a surface: bottom life in the deep, and on a
+ * bank of the shore or, with no shore place free, in the water; never on dry ground. A generated creature: its
+ * aquatic body stands (`standsOnSurface`). A named species: its profile says the water ALONE and the picture its
+ * pack draws is of a body that stands (`speciesStandsOnSurface`: a starfish, a coral, a clam, a prawn); the packs
+ * are read from `catalogue`, and without it or without the species' pack the profile alone is read. A named species
+ * whose own media hold the ground is an animal of the land or of both, and this does not touch it.
+ */
+export function standsInWater(genome: Genome, catalogue?: Pick<Catalogue, 'species'>): boolean {
+  const own = profileMedia(genome);
+  if (own === undefined) return readGenes(genome).stands;
+  if (own.length !== 1 || own[0] !== 'water' || catalogue === undefined) return false;
+  const key = speciesKeyOf(genome);
+  const species = key === null ? undefined : catalogue.species.get(key);
+  return species !== undefined && speciesStandsOnSurface(species);
 }
 
 /**
@@ -97,12 +120,15 @@ export function mediaSetting(media: readonly FaunaMedium[], shore: boolean, flie
 }
 
 /**
- * The setting a creature lives in, read from its media (`residentMedia`): one of both the ground and the water lives
+ * The setting a creature lives in. A body of the water that stands on a surface (`standsInWater`) lives at the shore
+ * where the scene has a free shore place, else in the water. Any other is read from its media (`residentMedia`): one of both the ground and the water lives
  * at the shore where the scene has a free shore place (`shore`), else on the ground; any other lives in the first
  * medium, but that one of the air with no flight picture (`flies` false) lives in the air only when its media hold
  * nothing else: also of the ground, it is on the ground; else also of the water, in the water.
  */
-export function residentSetting(genome: Genome, shore: boolean, flies: boolean = hasFlightPicture(genome)): ResidentSetting {
+export function residentSetting(genome: Genome, shore: boolean, flies: boolean = hasFlightPicture(genome), catalogue?: Pick<Catalogue, 'species'>): ResidentSetting {
+  // A body of the water that stands on a surface: the shore, else the water as a swimmer sits; never dry ground.
+  if (standsInWater(genome, catalogue)) return shore ? 'shore' : 'water';
   return mediaSetting(residentMedia(genome), shore, flies);
 }
 
@@ -111,9 +137,11 @@ export function residentSetting(genome: Genome, shore: boolean, flies: boolean =
  * floor (its media hold the ground and the water: it stands on a surface there), `water` a swimmer, null not of this
  * landing. A named species is of the deep only when the water is the FIRST of its own media (a Sea Spider, a Carp):
  * a Platypus, a Frog or a Duck goes into the water but does not live under it. A generated creature of the water is,
- * whatever the order of its media.
+ * whatever the order of its media. One of the water drawn on a body that stands on a surface (`standsInWater`: a
+ * named Starfish or Clam, its profile's media the water alone) is of the floor.
  */
-export function deepSetting(genome: Genome): 'land' | 'water' | null {
+export function deepSetting(genome: Genome, catalogue?: Pick<Catalogue, 'species'>): 'land' | 'water' | null {
+  if (standsInWater(genome, catalogue)) return 'land';
   const own = profileMedia(genome);
   const media = own ?? mediaByGenes(genome);
   if (!media.includes('water') || (own !== undefined && media[0] !== 'water')) return null;

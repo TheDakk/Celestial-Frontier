@@ -256,7 +256,7 @@ export function landingScreen(ports: LandingPorts): LandingScreen {
       const plan = composed === null ? { residents: [], flora: [], gaps: [] } : planResidents({
         roster: world.roster, planetSeed: world.planet.seed, salt: open.view.salt, route: scene.route, regionKey: open.view.regionKey,
         sizeClass: ctx.sizeClass(), places: composed.slots, vegetation: scene.request.vegetation, water: scene.request.water,
-        scene: { w: layers!.w, h: layers!.h }, band: sceneWater(layers!), boxOf: (genome) => residentBox(genome, ports.picture),
+        scene: { w: layers!.w, h: layers!.h }, band: sceneWater(layers!), boxOf: (genome) => residentBox(genome, ports.picture), catalogue: ports.catalogue(),
       });
       gaps.push(...(layers?.gaps ?? []), ...plan.gaps);
       drawn = { key, scene, kit: found?.kit ?? null, composed, layers, plan, gaps };

@@ -182,8 +182,8 @@ describe('placement by setting (the named improvement on the legacy game)', () =
       expect(setting(name, false), name).toBe('land');
     }
     // A species with no profile goes by its genes (the hand table of scenery-setting-support.ts): a swimmer or a
-    // walker of a wet home in the water (at the shore when its drawn body has legs), a flyer on the ground at rest, the rest on the land.
-    const stands = (media: string, shore: boolean): string => ({ ground: 'land', 'air+ground': 'land', water: 'water', 'water+air': 'water', 'ground+water': shore ? 'shore' : 'land', 'ground+water+air': shore ? 'shore' : 'land' })[media]!;
+    // walker of a wet home in the water (at the shore when its drawn body stands on a surface and a shore place is free), a flyer on the ground at rest, the rest on the land.
+    const stands = (media: string, shore: boolean): string => ({ ground: 'land', 'air+ground': 'land', water: 'water', 'water+air': 'water', 'ground+water': shore ? 'shore' : 'water', 'ground+water+air': shore ? 'shore' : 'water' })[media]!;
     const met = new Set<string>();
     for (const genome of every.filter((g) => g['kingdom'] === 'fauna')) {
       const names = genome as Record<string, unknown>;

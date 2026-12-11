@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { PIXEL_EYE } from '@cf/art-format';
+import { PIXEL_EYE, type Catalogue } from '@cf/art-format';
 import { composeScene, parseSceneKit, sceneLighting, submergedColour, stoodColours, type ScenePlaces } from '@cf/art-scene';
 import { testSceneKitText } from '@cf/art-testparts';
 import rosters from '../../../fixtures/current/rosters.json' with { type: 'json' };
-import { mediaOf, paintScene, pickFlora, pickResidents, planResidents, sceneCast, sceneLayers, type Genome, type Stood } from '../src/scenery';
+import { mediaOf, paintScene, pickFlora, pickResidents, planResidents, residentSetting, sceneCast, sceneLayers, type Genome, type Stood } from '../src/scenery';
 
 // The sea floor (the plan's rule 6): on the reef and in the deep, under placement by setting, the animals that stand
 // on a surface and live in water take the kit's ground places, swimmers its water places, and the plants rooted on
@@ -17,7 +17,8 @@ const animal = (genes: Genome): Genome => ({ kingdom: 'fauna', seed: next++, ...
 // Movement 0 is grazers, 3 gliders, 4 swimmers; habitat 1 the plains, 10 the open ocean; body 0 is drawn as a fish in
 // the water, 1 as a crab or a lobster, 5 as an insect, 15 as an anemone, an urchin, a coral or a sea cucumber.
 const crab = (): Genome => animal({ loco: 0, habitat: 10, body: 1 });
-const urchin = (): Genome => animal({ loco: 4, habitat: 10, body: 15 });
+const urchinOf = (): Genome => animal({ loco: 4, habitat: 10, body: 15 });
+const urchin = urchinOf;
 const fish = (): Genome => animal({ loco: 4, habitat: 10, body: 0 });
 const flyingFish = (): Genome => animal({ loco: 3, habitat: 10, body: 0 });
 const grazer = (): Genome => animal({ loco: 0, habitat: 1, body: 0 });
@@ -89,6 +90,64 @@ describe('who stands on the sea floor', () => {
       const c = crab();
       expect(plan(route, [platypus, c]).residents.map((one) => [one.genome['seed'], one.setting])).toEqual([[c['seed'], 'land']]);
     }
+  });
+
+  it('the body that is drawn decides for a named species too: one whose profile says the water alone, drawn on a body that stands on a surface, is bottom life in the deep and of the shore on a bank, never on dry ground', () => {
+    const named = (name: string): Genome => animal({ loco: 0, habitat: 1, body: 0, _earthName: name });
+    // The species lines of a pack, as far as the rule reads them: the family, and the template its picture is held to.
+    const species = (family: string, template = family, legs = 0) => ({ family, template, legs });
+    const catalogue = { species: new Map(Object.entries({
+      seaurchin: species('radial'), coral: species('earth-radial', 'radial'), clam: species('gastropod'), prawn: species('crustacean'),
+      carp: species('fish'), beluga: species('quadruped', 'quadruped', 2), octopus: species('earth-tentacled', 'tentacled'), eel: species('serpent'),
+      platypus: species('quadruped', 'quadruped', 4), seal: species('quadruped', 'quadruped', 2), civet: species('quadruped', 'quadruped', 4), landsnail: species('gastropod'),
+    })) } as unknown as Catalogue;
+    const [urchin, coral, clam, prawn, carp, beluga, octopus, eel] = ['Sea Urchin', 'Coral', 'Clam', 'Prawn', 'Carp', 'Beluga', 'Octopus', 'Eel'].map(named) as Genome[];
+    for (const one of [urchin, coral, clam, prawn, carp, beluga, octopus, eel]) expect([...mediaOf(one!)], String(one!['_earthName'])).toEqual(['water']);
+    for (const route of ROUTES) {
+      const places = slotsOf(route);
+      const where = (roster: readonly Genome[], given?: Catalogue) => plan(route, roster, given === undefined ? {} : { catalogue: given }).residents
+        .map((one) => `${String(one.genome['_earthName'])} ${one.setting === 'land' && places.ground.map(at).includes(at(one.place)) ? 'floor' : one.setting}`).sort();
+      // Told the packs: the four that stand on a surface are on the floor; a fish, a whale (its two limbs are flippers), an octopus and an eel swim.
+      expect(where([urchin!, carp!, clam!], catalogue), route).toEqual(['Carp water', 'Clam floor', 'Sea Urchin floor']);
+      expect(where([coral!, prawn!, beluga!], catalogue)).toEqual(['Beluga water', 'Coral floor', 'Prawn floor']);
+      expect(where([octopus!, eel!], catalogue)).toEqual(['Eel water', 'Octopus water']);
+      // Not told them (or a species the packs do not hold), the profile alone is read, as before: all swim.
+      expect(where([urchin!, clam!])).toEqual(['Clam water', 'Sea Urchin water']);
+      expect(where([urchin!, clam!], { species: new Map() } as unknown as Catalogue)).toEqual(['Clam water', 'Sea Urchin water']);
+    }
+    // On a bank: at the shore where a shore place is free, else in the water as a swimmer sits; never on the ground.
+    for (const one of [urchin!, coral!, clam!, prawn!]) {
+      expect([residentSetting(one, true, false, catalogue), residentSetting(one, false, false, catalogue)], String(one['_earthName'])).toEqual(['shore', 'water']);
+      expect([residentSetting(one, true), residentSetting(one, false)]).toEqual(['water', 'water']);
+    }
+    for (const one of [carp!, beluga!, octopus!, eel!]) expect([residentSetting(one, true, false, catalogue), residentSetting(one, false, false, catalogue)]).toEqual(['water', 'water']);
+    // A generated creature drawn for the water that stands on a surface, likewise: the shore, else the water.
+    for (const one of [crab(), urchinOf()]) expect([residentSetting(one, true), residentSetting(one, false)]).toEqual(['shore', 'water']);
+    // No animal of the land changes, whatever its picture is drawn on: a Platypus and a Seal are of the shore or the ground, a Civet and a Land Snail of the ground.
+    for (const [name, shore, bare] of [['Platypus', 'shore', 'land'], ['Seal', 'shore', 'land'], ['Civet', 'land', 'land'], ['Land Snail', 'land', 'land']] as const) {
+      expect([residentSetting(named(name), true, false, catalogue), residentSetting(named(name), false, false, catalogue)], name).toEqual([shore, bare]);
+      // In the deep each is who it was, told the packs or not (a Seal's own media put the water first: it was of the floor already).
+      expect(plan('reef', [named(name)], { catalogue }).residents.map((one) => one.setting), name).toEqual(plan('reef', [named(name)]).residents.map((one) => one.setting));
+      if (name !== 'Seal') expect(plan('reef', [named(name)], { catalogue }).residents, name).toEqual([]);
+    }
+  });
+
+  it('on a bank with no shore place a creature of the water that stands on a surface takes a water place, and none takes dry ground', () => {
+    const land = slotsOf('land');
+    expect(land.shore ?? []).toEqual([]);
+    const [c, u, g] = [crab(), urchinOf(), grazer()];
+    for (let salt = 1; salt <= 20; salt++) {
+      const stood = plan('land', [c, u, g], { salt });
+      const where = new Map(stood.residents.map((one) => [one.genome['seed'], one]));
+      for (const one of [c, u]) {
+        expect(where.get(one['seed'])!.setting, `salt ${salt}`).toBe('water');
+        expect(land.water.map(at)).toContain(at(where.get(one['seed'])!.place));
+      }
+      expect(where.get(g['seed'])!.setting).toBe('land');
+    }
+    // Under ice there is no water to be in: they are passed over, as any swimmer is; not stood on the ground.
+    const iced = plan('land', [c, u, g], { water: 'frozen' });
+    expect(iced.residents.map((one) => [one.genome['seed'], one.setting])).toEqual([[g['seed'], 'land']]);
   });
 
   it('a floor animal passed over for room says `room:floor`, a swimmer `room:water`', () => {

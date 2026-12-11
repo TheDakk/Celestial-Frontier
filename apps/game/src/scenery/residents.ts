@@ -55,7 +55,7 @@ import { regionHasFauna } from './profile';
 import { boxOf, fits, placedAt, rectAt, waterUnder, type Box, type Placed, type Standing } from './room';
 import { PLACEMENT_RULE, deepSetting, hasFlightPicture, residentClass, residentMedia, residentSetting, type Genome, type ResidentClass, type ResidentSetting } from './setting';
 
-export { PLACEMENT_RULE, hasFlightPicture, mediaOf, mediaSetting, residentClass, residentMedia, residentSetting } from './setting';
+export { PLACEMENT_RULE, hasFlightPicture, mediaOf, mediaSetting, residentClass, residentMedia, residentSetting, standsInWater } from './setting';
 export type { Genome, ResidentClass, ResidentSetting } from './setting';
 
 const REST = 'rest';
@@ -183,6 +183,8 @@ export function planResidents(input: Readonly<{
    *  wader's part below takes no room. A swimmer is drawn under water too, as deep as the water under the place
    *  holds; it takes the free place where the most of it is under, and none where less than a third would be. */
   band?: { readonly first: number; readonly last: number; readonly covered?: (x: number, y: number) => boolean } | null | undefined;
+  /** The packs, for the body a named species is drawn on (`standsInWater`). Not given, a named species is read from its profile alone. */
+  catalogue?: Pick<Catalogue, 'species'> | undefined;
 }>): ResidentPlan {
   const { route, places } = input;
   const gaps: string[] = [];
@@ -273,10 +275,10 @@ export function planResidents(input: Readonly<{
   const holds = (genome: Genome, medium: 'ground' | 'water' | 'air'): boolean => residentMedia(genome, 'setting').includes(medium);
   const residents = empty ? []
     : !bySettingRule ? stand(pickResidents(input.roster, input.planetSeed, input.salt, route).slice(0, RESIDENT_COUNT[input.sizeClass]), life.places, 'animal', life.cls === 'aqua' ? 'water' : life.cls, draw)
-      : life.cls === 'land' ? bySetting(count, draw, meetResidents(input.roster, input.planetSeed, input.salt), (genome, shore) => residentSetting(genome, shore, (input.flight ?? hasFlightPicture)(genome)))
+      : life.cls === 'land' ? bySetting(count, draw, meetResidents(input.roster, input.planetSeed, input.salt), (genome, shore) => residentSetting(genome, shore, (input.flight ?? hasFlightPicture)(genome), input.catalogue))
         // The deep and the reef: the animals of the water in the roster's order (the legacy game does not shuffle
         // the deep), one that stands on a surface on the sea floor's ground places, a swimmer on the water places.
-        : life.cls === 'aqua' ? bySetting(count, draw, fauna.filter((genome) => deepSetting(genome) !== null), (genome) => deepSetting(genome) ?? 'water')
+        : life.cls === 'aqua' ? bySetting(count, draw, fauna.filter((genome) => deepSetting(genome, input.catalogue) !== null), (genome) => deepSetting(genome, input.catalogue) ?? 'water')
           // A deck: the animals of the air, in the roster's order, on the air places.
           : bySetting(count, draw, fauna.filter((genome) => holds(genome, 'air')), () => 'air');
   const plants = !input.vegetation ? [] : bySettingRule && life.cls === 'aqua' ? pickSeaFlora(input.roster) : pickFlora(input.roster, route);
