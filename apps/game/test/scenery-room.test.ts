@@ -253,6 +253,16 @@ describe('the planner stands residents only where they have room', () => {
     expect(passed).toBeGreaterThan(0);
   });
 
+  it('a place has room only when the box fits facing either way: at the scene\'s edge an even box that fits one way alone is not stood there', () => {
+    // 40 wide: facing right it reaches 19 columns left of its place, facing left 20.
+    const edge = [{ name: 'g0', kind: 'ground' as const, x: 19, ground: 215 }, { name: 'g1', kind: 'ground' as const, x: 300, ground: 215 }];
+    for (let salt = 1; salt <= 12; salt++) {
+      const stood = plan(zoo([40]), { salt, places: { ...places, ground: edge } });
+      expect(stood.residents.map((one) => at(one.place)), `salt ${salt}`).toEqual(['300,215']);
+      expect(plan(zoo([39]), { salt, places: { ...places, ground: edge } }).residents.map((one) => at(one.place))).toEqual(['19,215']);
+    }
+  });
+
   it('room is not for plants: every plant asked for stands on its flora place, as before, whatever its box or the animals\'; and no animal loses a place to a plant', () => {
     for (let salt = 1; salt <= 40; salt++) {
       for (const width of [60, 160, 400, 900]) {

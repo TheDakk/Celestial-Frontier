@@ -150,6 +150,23 @@ describe('who stands on the sea floor', () => {
     expect(iced.residents.map((one) => [one.genome['seed'], one.setting])).toEqual([[g['seed'], 'land']]);
   });
 
+  it('with the shore places taken, a creature of the water that stands on a surface takes a water place: it is not passed over, and never stands on the ground', () => {
+    const land = slotsOf('land');
+    const shore = { name: 'shore0', kind: 'shore' as const, x: 60, ground: 195 };
+    const [a, b, c] = [crab(), urchinOf(), crab()];
+    for (let salt = 1; salt <= 20; salt++) {
+      const stood = plan('land', [a, b, c], { salt, places: { ...land, shore: [shore] } });
+      // One at the shore, the next two on the two water places: three stand, none on a ground place, nothing is said.
+      expect(stood.residents.map((one) => one.setting).sort(), `salt ${salt}`).toEqual(['shore', 'water', 'water']);
+      expect(stood.gaps).toEqual([]);
+      for (const one of stood.residents) expect(land.ground.map(at)).not.toContain(at(one.place));
+    }
+    // An animal of both the ground and the water by its own media (a Platypus) is of the shore or passed over, as before: it is no swimmer.
+    const platypus = (): Genome => animal({ loco: 0, habitat: 1, body: 0, _earthName: 'Platypus' });
+    const two = plan('land', [platypus(), platypus(), platypus(), platypus()], { places: { ...land, shore: [shore] } });
+    expect(two.residents.map((one) => one.setting)).toEqual(['shore']);
+  });
+
   it('a floor animal passed over for room says `room:floor`, a swimmer `room:water`', () => {
     for (const route of ROUTES) {
       const places = slotsOf(route);

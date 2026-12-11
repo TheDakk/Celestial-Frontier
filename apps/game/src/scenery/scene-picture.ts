@@ -230,7 +230,8 @@ export interface SceneFrame {
  * of `stood` whose setting is the air; then the kit's frame lies over them all. At each of those points `stood` is
  * drawn far to near, creatures and plants together: in the order of the rows they stand on, whatever order they are
  * given in; on one row the plants first, and two of a kind in the order given. (An IMPROVEMENT on the legacy order,
- * creatures then plants, by which a far plant was drawn over a near creature.) Every stood picture's colours pass through `stoodColours` (the light of this kit, light and route,
+ * creatures then plants, by which a far plant was drawn over a near creature.) Every stood picture's colours pass
+ * through `stoodColours` (the light of this kit, light and route,
  * and the scene's own colour for the picture's setting), and its rim is added after, unlit. `ms` moves what falls.
  *
  * Contact, by a picture's setting, with a kit: on the land a shadow is laid on the kit's pixels before the picture is
