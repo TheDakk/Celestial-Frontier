@@ -30,10 +30,12 @@
 /* The area keeps no anchor of the browser's own: where the window above the grid changes its height, the gallery
    itself moves the view by as much (not every browser anchors a scroll). */
 .codex-gallery .kit-scroll-body { position: relative; overscroll-behavior: contain; overflow-anchor: none; --sheet-pad: 0px; }
-/* The list key, and beside it the rarest find: where the line is short its words wrap beside the key, not under it. */
-.codex-gallery-keys { display: flex; align-items: center; gap: calc(6 * var(--kit-px)); margin-bottom: calc(6 * var(--kit-px)); }
-.codex-gallery-keys > .kit-button { flex: none; }
+/* The list key, and beside it the rarest find while it is whole there on one line or two; where it is not (large
+   letters, a long language) the gallery puts it under the key, on a row of its own. It is never cut. */
+.codex-gallery-keys { display: flex; flex-wrap: wrap; align-items: center; gap: calc(4 * var(--kit-px)) calc(6 * var(--kit-px)); margin-bottom: calc(6 * var(--kit-px)); }
+.codex-gallery-keys > .kit-button { flex: none; max-width: 100%; }
 .codex-gallery-keys > .codex-gallery-rarest { flex: 1 1 0; min-width: 0; justify-content: flex-start; }
+.codex-gallery-keys[data-rarest="under"] > .codex-gallery-rarest { flex-basis: 100%; }
 .codex-gallery-none > .kit-words { margin-top: 0; }
 .codex-grid { position: relative; }
 

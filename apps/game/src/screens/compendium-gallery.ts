@@ -197,6 +197,21 @@ export function galleryView(first: GalleryModel, ports: GalleryPorts, on: Galler
     if (over > 0) windowPlace.style.setProperty('--codex-window-give', String(Math.ceil(over / pixel())));
   };
   const stopCue = mountScrollCue(empty);
+  /** The rarest find stands beside the list key while it is whole there on one line or two; where it would be cut,
+   *  squeezed or longer, it goes under the key, on a row of its own. */
+  const seatRarest = (): void => {
+    const line = keys.querySelector<HTMLElement>('.codex-gallery-rarest');
+    if (line === null) return;
+    keys.removeAttribute('data-rarest');
+    const words = [...line.querySelectorAll('canvas')].map((word) => word.getBoundingClientRect());
+    const [box, style] = [line.getBoundingClientRect(), root.ownerDocument.defaultView!.getComputedStyle(line)];
+    // A line of words: each a picture. In the device face (a script the pixel face lacks): the line's own height.
+    const lines = words.length > 0 ? new Set(words.map((word) => Math.round(word.top))).size : Math.round(box.height / (parseFloat(style.lineHeight) || box.height || 1));
+    if (lines > 2 || words.some((word) => word.width > box.width + 0.5) || line.scrollWidth > line.clientWidth + 1 || (box.width < 1 && keys.clientWidth > 0)) keys.setAttribute('data-rarest', 'under');
+  };
+  const view = root.ownerDocument.defaultView;
+  const keysSized = view === null || view.ResizeObserver === undefined ? null : new view.ResizeObserver(seatRarest);
+  keysSized?.observe(keys);
 
   /** The art pixels a tile's name has and the scale its letters are shown at, as last measured; and the width, in
    *  art pixels, the tiles in the document were made for. */
@@ -340,6 +355,7 @@ export function galleryView(first: GalleryModel, ports: GalleryPorts, on: Galler
     rarestLine?.classList.add('codex-gallery-rarest');
     rarestLine?.setAttribute('data-sel', 'codex-gallery-rarest');
     keys.replaceChildren(...(filled ? [listKey, ...(rarestLine === null ? [] : [rarestLine])] : []));
+    seatRarest();
     const note = filled ? codexEmptyNoteV1(model.view, shown.length) : null;
     none.replaceChildren(...(note === null ? [] : [el('p', { class: 'codex-empty kit-words', 'data-sel': 'codex-none', 'data-l10n-skip': true }, note)]));
     // The focus is a species', not a place's: where the order moved under it, it goes with its species.
@@ -364,6 +380,7 @@ export function galleryView(first: GalleryModel, ports: GalleryPorts, on: Galler
       disposed = true;
       stopSheet();
       stopCue();
+      keysSized?.disconnect();
       root.removeEventListener('click', onClick);
       grid.dispose();
       area.dispose();

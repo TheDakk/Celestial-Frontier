@@ -18,6 +18,21 @@ function holdSeen(control: HTMLElement, view: Window): boolean {
   return seen;
 }
 
+/** The rarest find's line beside the list key: never squeezed to nothing, never cut, and beside the key on two lines
+ *  at most (longer, it stands under the key). */
+function rarestWrong(gallery: HTMLElement): string | null {
+  const line = gallery.querySelector<HTMLElement>('.codex-gallery-rarest');
+  const key = gallery.querySelector<HTMLElement>('[data-gallery="list"]');
+  if (line === null || key === null || !key.checkVisibility()) return null;
+  const [box, keyBox, room] = [line.getBoundingClientRect(), key.getBoundingClientRect(), line.parentElement!.getBoundingClientRect()];
+  if (box.width < 2 || box.height < 2) return `the rarest line is squeezed to nothing: ${Math.round(box.width)} by ${Math.round(box.height)} px`;
+  const words = [...line.querySelectorAll('canvas')].map((word) => word.getBoundingClientRect());
+  if (words.some((word) => word.left < box.left - 0.6 || word.right > box.right + 0.6) || line.scrollWidth > line.clientWidth + 1 || box.right > room.right + 0.6) return 'the rarest line is cut: its words run past its box';
+  const lines = new Set(words.map((word) => Math.round(word.top))).size;
+  const beside = box.top < keyBox.bottom - 1 && box.left >= keyBox.right - 1;
+  return beside && lines > 2 ? `the rarest line stands on ${lines} lines beside the list key: past two it goes under the key` : null;
+}
+
 /** The most tiles the gallery may hold at once, however many species there are. */
 export const TILES_AT_MOST = 40;
 
@@ -51,6 +66,8 @@ export function galleryArrangement(root: HTMLElement, sheet: Element | null): st
     if (tabBox !== undefined && (tabBox.left < rowBox.left - 1 || tabBox.right > rowBox.right + 1)) return `a row of tabs hides its chosen tab: ${named(chosen!)}`;
   }
   const areaBox = area.getBoundingClientRect();
+  const rarest = rarestWrong(gallery);
+  if (rarest !== null) return rarest;
   if (area.scrollTop === 0) {
     const first = Math.min(...boxes.map((box) => box.top));
     const rem = parseFloat(view.getComputedStyle(root.ownerDocument.documentElement).fontSize);
