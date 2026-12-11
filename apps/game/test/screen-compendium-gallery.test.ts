@@ -211,6 +211,9 @@ describe('the gallery by itself', () => {
     const marks = (one: CompendiumPage): Array<boolean | number> => [tile(one).hasAttribute('data-unseen'), tile(one).hasAttribute('data-scout'), tile(one).hasAttribute('data-wound'),
       tile(one).querySelectorAll('.codex-tile-unseen').length, tile(one).querySelectorAll('.codex-tile-marks .icon').length];
     expect([marks(civet), marks(frog), marks(hybrid)]).toEqual([[true, true, true, 1, 2], [false, false, false, 0, 0], [false, false, false, 0, 0]]);
+    // A tile carries its own species' rarity as data: the grade its page has, and none for a page with no rarity.
+    expect([civet, frog, hybrid].map((one) => [tile(one).dataset['rarity'], one.rarity!.tier])).toEqual([['2', 2], [String(frog.rarity!.tier), frog.rarity!.tier], ['1', 1]]);
+    expect(new Set([civet, frog, hybrid].map((one) => one.rarity!.tier)).size).toBe(3);
     // The marks are for the eye: the name says them.
     expect([...tile(civet).querySelectorAll('.codex-tile-unseen, .codex-tile-marks')].every((mark) => mark.getAttribute('aria-hidden') === 'true')).toBe(true);
     // One mark alone.

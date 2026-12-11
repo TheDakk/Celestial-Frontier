@@ -103,6 +103,16 @@ describe('the scene of a species\' home world', () => {
     expect(asked.length).toBe(3);
   });
 
+  it('each world\'s scene is asked of the composer with that world\'s own seed, and never with another\'s: two worlds that differ only in their seed are two scenes', () => {
+    const kits = kitsOf(...ROUTES);
+    const asked: number[] = [];
+    const compose: typeof composeScene = (kit, request) => { asked.push(request.worldSeed); return composeScene(kit, request); };
+    const deps = { kits: () => kits, compose };
+    const twin: SceneWorld = { ...MARS, planet: { ...MARS.planet, seed: MARS.planet.seed + 1 } };
+    for (const one of [MARS, twin, JUPITER, MARS, twin]) specimenScene(deps, one, SIZE, { wide: 40, kind: 'animal' });
+    expect(asked).toEqual([MARS.planet.seed, MARS.planet.seed + 1, JUPITER.planet.seed]);
+  });
+
   it('a world asked twice is composed once; when the kits change it is composed again, from the new kits', () => {
     const first = kitsOf('reef');
     let kits = first;

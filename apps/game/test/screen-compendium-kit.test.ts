@@ -80,12 +80,17 @@ describe('the card in the kit', () => {
     const inTile = nativeHash(page.tile('Civet').querySelector<HTMLCanvasElement>('canvas.specimen-art')!);
     const inWindow = nativeHash(page.q<HTMLElement>('[data-sel="codex-window"]').querySelector<HTMLCanvasElement>('canvas.specimen-art')!);
     const frogTile = nativeHash(page.tile('Frog').querySelector<HTMLCanvasElement>('canvas.specimen-art')!);
+    // Each faces as its picture does: none is turned about, stretched or turned round by a style of its own.
+    const turned = (within: Element): string[] => [...within.querySelectorAll<HTMLElement>('canvas.specimen-art, canvas.codex-thumb')].flatMap((art) => [art.style.transform, art.style.scale, art.style.rotate]).filter((value) => value !== '');
+    expect([page.body().querySelectorAll('canvas.specimen-art').length >= 3, turned(page.body())]).toEqual([true, []]);
     page.q('[data-gallery="card"]').click();
+    expect([page.card()!.querySelectorAll('canvas.specimen-art').length, turned(page.card()!)]).toEqual([1, []]);
     const onCard = nativeHash(page.card()!.querySelector<HTMLCanvasElement>('.codex-portrait canvas.specimen-art')!);
     page.q('[data-codex="back"]').click();
     page.toList();
     page.q('[data-ck="Fauna"]').click();
     const inRow = nativeHash(page.row('Civet').querySelector<HTMLCanvasElement>('canvas.codex-thumb')!);
+    expect(turned(page.body())).toEqual([]);
     expect([inWindow, onCard, inRow]).toEqual([inTile, inTile, inTile]);
     // The instrument tells two creatures apart.
     expect(frogTile).not.toBe(inTile);
