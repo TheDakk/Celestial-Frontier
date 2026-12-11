@@ -142,6 +142,7 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
       const win = root.ownerDocument.defaultView!;
       const resized = new win.MutationObserver(() => {
         list?.refreshWindow();
+        seatBack();
         // The window stands above the grid on a narrow sheet and beside it on any other.
         if (pane === 'gallery') gallery?.refresh();
         for (const pane of panes) pane.dispatchEvent(new win.Event('scroll'));
@@ -206,7 +207,9 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
       function drawCard(): void {
         const entry = selected === null ? undefined : state().codex.find(([id]) => id === selected)?.[1];
         frame.dataset.view = entry === undefined ? 'list' : 'detail';
-        if (entry === undefined) { selected = null; cardPane.replaceChildren(); return; }
+        if (entry === undefined) selected = null;
+        seatBack();
+        if (entry === undefined) { cardPane.replaceChildren(); return; }
         const page = compendiumPage(entry);
         const wound = creatureCondition(woundOf(page.genome));
         const back = button(words(COMPENDIUM_WORDS.title), { icon: 'back' });
@@ -250,10 +253,13 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
         }
         gallery.refresh(model);
       }
+      /** The head's way back to the gallery is the list's: it is shown with the list, and never while a card stands in
+       *  the list's place (there the card's own way back is the one way, and returns to the list). */
+      const seatBack = (): void => { sheetHead.showBack(pane === 'list' && !(selected !== null && narrowNow())); };
       /** The view that stands where the card does not: only the one shown is drawn. */
       function drawPane(keep: CompendiumReturnState | null): void {
         frame.dataset.pane = pane;
-        sheetHead.showBack(pane === 'list');
+        seatBack();
         if (pane === 'gallery') {
           list?.dispose();
           list = null;
