@@ -191,6 +191,15 @@ export function eyeHighlightOf(recipe: Pick<Recipe, 'identity'>, catalogue: Cata
 }
 
 /**
+ * The ramps a recipe's picture is shown in, for colourTable: the recipe's own four, its bone ramp (boneRampOf) and its
+ * eye highlight (eyeHighlightOf). The one list the game, the pack checker and every other painter of a creature
+ * picture give colourTable, so a species is painted in the same colours wherever it is drawn.
+ */
+export function shownRamps(recipe: Pick<Recipe, 'identity' | 'ramps'>, catalogue: Catalogue): Recipe['ramps'] & { bone: string; eyeHighlight: number } {
+  return { ...recipe.ramps, bone: boneRampOf(recipe, catalogue), eyeHighlight: eyeHighlightOf(recipe, catalogue) };
+}
+
+/**
  * The recipe of a named species (catalogue line `species`): one fixed look, the same picture everywhere. Its own parts
  * (planSpeciesParts) on scaffold `<family>/<key>/<tier>`, its own ramps (speciesIrisRamp), plain, no shift, no glow, with the
  * template of its species line. No stream is drawn.

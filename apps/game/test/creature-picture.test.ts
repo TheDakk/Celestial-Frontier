@@ -165,6 +165,45 @@ describe('a creature picture', () => {
     }
   });
 
+  it('a species is painted in its own bone colours when it has them and in the shared ones when not; a generated creature keeps the shared ones', () => {
+    // The Civet with the four bone values (l m n o: 21 to 24) drawn across its back, and a palette with the shared bone ramp.
+    const boned = CIVET_PACK.replace('222222222222\n222222222222\n222222222222', '222222222222\n2222lmno2222\n222222222222');
+    expect(boned).not.toBe(CIVET_PACK);
+    const SHARED = [0x101010, 0x202020, 0x303030, 0x404040];
+    const OWN = [0xa00001, 0xb00002, 0xc00003, 0xd00004];
+    const colours = [...SHARED, ...OWN].map((colour, i) => `colour ${100 + i} ${colour.toString(16).padStart(6, '0')}`).join('\n');
+    const shared = `palette\n${colours}\nramp bone 100 101 102 103\n`;
+    const own = `${shared}ramp civet-bone 104 105 106 107\n`;
+    /** The colour painted on each pixel of the picture that holds a bone value, by that value. */
+    const painted = (picture: { buffer: { pixels: Uint8Array }; shown: { pixels: Uint16Array; colours: readonly number[] } }): number[][] =>
+      [21, 22, 23, 24].map((value) => [...new Set([...picture.buffer.pixels].flatMap((p, i) => (p === value ? [picture.shown.colours[picture.shown.pixels[i]!]!] : [])))]);
+
+    for (const [palette, expected] of [[own, OWN], [shared, SHARED]] as const) {
+      const loaded = buildCatalogue([testPartsText(), palette, boned]);
+      expect(loaded.problems).toEqual([]);
+      const picture = createCreaturePictures(loaded.catalogue).picture(civet(), [], 'rest');
+      expect(picture.gaps).toEqual([]);
+      // Every bone value is in the picture, and each is painted in one colour: its place in the ramp.
+      expect(painted(picture)).toEqual(expected.map((colour) => [colour]));
+      // The table a scene lights the picture by says the same.
+      expect(picture.table.slice(21, 25)).toEqual([...expected]);
+    }
+
+    // A generated creature never takes a species' ramp: with both ramps in the palette its picture is the one the art
+    // packages' own rule gives with no bone ramp named, pixel for pixel.
+    const loaded = buildCatalogue([testPartsText(), own, boned]).catalogue;
+    const pictures = createCreaturePictures(loaded);
+    for (const genome of [...mediumFauna.slice(0, 3), plant]) {
+      const recipe = recipeFor(genome, [], loaded);
+      const theme = recipe.theme === null ? undefined : THEME_COLOURS[recipe.theme];
+      const { buffer, shown, table } = pictures.picture(genome, [], 'rest');
+      const plain = colourTable(loaded.palette, { ...recipe.ramps, eyeHighlight: eyeHighlightOf(recipe, loaded) }, theme).table;
+      expect(table).toEqual(plain);
+      const lit = showColours(buffer, plain, { colour: theme ?? 0, percent: theme === undefined ? 0 : recipe.rim });
+      expect([...shown.pixels].map((place) => shown.colours[place]!)).toEqual([...lit].map((colour, i) => (buffer.pixels[i] === 0 ? 0 : colour)));
+    }
+  });
+
   it('the same genome gives the same pixels on a second catalogue built from the same texts', () => {
     const [a, b] = mediumFauna as [Genome, Genome];
     const first = createCreaturePictures(placeholder());

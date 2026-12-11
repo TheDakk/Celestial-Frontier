@@ -2,7 +2,7 @@ import { PIXEL_GLOW, PIXEL_OUTLINE, THEME_COLOURS, TIER_SIZE, colourTable, fallb
 import type { Catalogue, SizeTier } from '@cf/art-format';
 import { compose, showColours } from '@cf/art-compose';
 import type { PixelBuffer } from '@cf/art-compose';
-import { eyeHighlightOf, recipeFor } from '@cf/art-recipe';
+import { recipeFor, shownRamps } from '@cf/art-recipe';
 import type { Recipe } from '@cf/art-recipe';
 import type { GameEvents } from '../events';
 import { createByteCache } from './cache';
@@ -12,7 +12,7 @@ export interface ShownPicture { readonly w: number; readonly h: number; readonly
 export interface CreaturePicture {
   /** The picture in pixel values, shared with every other asker of it: never written to. */
   readonly buffer: PixelBuffer;
-  /** The same picture in its colours: the recipe's ramps on the catalogue's palette, tinted by the creature's theme
+  /** The same picture in its colours: the recipe's ramps on the catalogue's palette (a named species' own bone ramp and eye highlight among them), tinted by the creature's theme
    *  and lit along its rim where the recipe asks for it. A marked tile is shown in two fixed colours. */
   readonly shown: ShownPicture;
   /** The colour (0xRRGGBB) of each pixel value of `buffer`, before any rim: what a scene lights when the picture stands in it. */
@@ -65,7 +65,7 @@ type Colouring = Pick<CreaturePicture, 'shown' | 'table' | 'rim'>;
 /** A composed picture in its colours. */
 function shownComposed(buffer: PixelBuffer, recipe: Recipe, catalogue: Catalogue): Colouring {
   const theme = recipe.theme === null ? undefined : THEME_COLOURS[recipe.theme];
-  const { table } = colourTable(catalogue.palette, { ...recipe.ramps, eyeHighlight: eyeHighlightOf(recipe, catalogue) }, theme);
+  const { table } = colourTable(catalogue.palette, shownRamps(recipe, catalogue), theme);
   const rim = { colour: theme ?? 0, percent: theme === undefined ? 0 : recipe.rim } as const;
   const lit = showColours(buffer, table, rim);
   return { shown: shownAs(buffer, (i) => lit[i] ?? 0), table: Object.freeze(table), rim };

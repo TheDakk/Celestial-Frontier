@@ -34,7 +34,7 @@ registerHooks({
 });
 
 const { parseCatalogueText, fallbackKey, colourTable, EYE_COUNTS, LIMB_COUNTS, TIER_SIZE, LAYER_NAMES, MARK_SLOTS, IRIS_RAMP_COUNT, PATTERN_NAMES, SKIN_NAMES, PIXEL_BONE, PIXEL_CHARS, PIXEL_EYE, PIXEL_EYE_HIGHLIGHT, PIXEL_OUTLINE, BONE_RAMP } = await import('@cf/art-format');
-const { buildRecipe, lacksEssentialPart, buildSpeciesRecipe, speciesIrisRamp, speciesBoneRamp, boneRampOf, eyeHighlightOf, planSpeciesParts, limbKind, EYELESS_HEAD, BACK_KIND_BY_SKIN, bodyOf, routeBody, resolveBody, planBodyParts, eyeKind, OWN_FAMILY_BY_BODY, GENE_LENGTHS, GROWTH_ALTERNATES, GROWTH_FAMILY, GROWTH_FORMS, GROWTH_MARKS, GROWTH_MARK_SITES, GROWTH_TEMPLATE, WING_KINDS } = await import('@cf/art-recipe');
+const { buildRecipe, lacksEssentialPart, buildSpeciesRecipe, speciesIrisRamp, speciesBoneRamp, boneRampOf, eyeHighlightOf, shownRamps, planSpeciesParts, limbKind, EYELESS_HEAD, BACK_KIND_BY_SKIN, bodyOf, routeBody, resolveBody, planBodyParts, eyeKind, OWN_FAMILY_BY_BODY, GENE_LENGTHS, GROWTH_ALTERNATES, GROWTH_FAMILY, GROWTH_FORMS, GROWTH_MARKS, GROWTH_MARK_SITES, GROWTH_TEMPLATE, WING_KINDS } = await import('@cf/art-recipe');
 const { assemble, compose, frameNameFor, paintMarks, poseEntryFor } = await import('@cf/art-compose');
 const { guardianFor, makeGenome } = await import('@cf/domain-genome');
 const { TEMPLATES } = await import('@cf/motion');
@@ -842,7 +842,7 @@ function labOf(colour) {
  * the species' own colour table (its ramps, its bone ramp, its eye highlight; a species has no theme tint).
  */
 function speciesDiffer(recipe, catalogue) {
-  const { table } = colourTable(catalogue.palette, { ...recipe.ramps, bone: boneRampOf(recipe, catalogue), eyeHighlight: eyeHighlightOf(recipe, catalogue) });
+  const { table } = colourTable(catalogue.palette, shownRamps(recipe, catalogue));
   const labs = table.map(labOf);
   return (a, b) => { const p = labs[a]; const q = labs[b]; return p === undefined || q === undefined ? LID_FAR : Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
 }
