@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { composeScene, parseSceneKit, type ScenePlaces } from '@cf/art-scene';
 import { testSceneKitText } from '@cf/art-testparts';
 import rosters from '../../../fixtures/current/rosters.json' with { type: 'json' };
-import { hasFlightPicture, planResidents, residentClass, residentMedia, residentSetting, type Genome } from '../src/scenery';
+import { EX_HABITAT_STATE, EX_LOCO_STATE, HABITAT_STATE, LOCO_STATE } from '@cf/art-recipe';
+import { PLACEMENT_RULE, hasFlightPicture, mediaOf, planResidents, residentClass, residentMedia, residentSetting, type Genome } from '../src/scenery';
+import { CHANGED_LINES, EX_HOMES, EX_MOVES, HOMES, MOVES, ROWS, genomeOf, rowKey } from './scenery-setting-support';
 
 // Placement by setting over whole worlds: the rules read a species' media alone, whatever its origin, and a kit that
 // lacks a kind of place says so.
@@ -20,17 +22,57 @@ const bird = (from: Genome, name: string, seed: number): Genome => ({ ...from, s
 const SALTS = Array.from({ length: 40 }, (_, i) => i + 1);
 
 describe('the media of a species', () => {
-  it('are its profile\'s where its name has one, else its legacy class\'s: a generated flyer is of the air and the ground', () => {
+  it('rule 1: every movement row in every habitat row gives the media the hand table states, in order', () => {
+    expect(ROWS).toHaveLength(18 * 19 + 9 * 9);
+    for (const row of ROWS) expect([...mediaOf(genomeOf(row))].join('+'), rowKey(row.x, row.move, row.home)).toBe(row.media);
+    // No genome is left without a medium, whatever its genes: missing, out of range, not numbers.
+    for (const genome of [{}, { loco: -1, habitat: 400 }, { loco: 'x', habitat: null, x: 1 }, { loco: 2.5, habitat: NaN }]) expect(mediaOf(genome).size).toBeGreaterThan(0);
+    // The three plain cases and the shore, by name.
+    const of = (x: boolean, move: string, home: string): string => ROWS.find((row) => row.x === x && row.move === move && row.home === home)!.media;
+    expect([of(false, 'grazers', 'open grassland plains'), of(false, 'swimmers', 'desert dunes'), of(false, 'gliders', 'desert dunes'), of(false, 'grazers', 'coastal shallows')])
+      .toEqual(['ground', 'water', 'air+ground', 'ground+water']);
+  });
+
+  it('the hand table is the row tables: a walking row is neither aquatic nor airborne, a wet home aquatic, a sky home airborne', () => {
+    for (const [mine, theirs, kinds] of [[MOVES, LOCO_STATE, ['walk', 'swim', 'fly']], [EX_MOVES, EX_LOCO_STATE, ['walk', 'swim', 'fly']], [HOMES, HABITAT_STATE, ['dry', 'wet', 'sky']], [EX_HOMES, EX_HABITAT_STATE, ['dry', 'wet', 'sky']]] as const) {
+      expect(mine.map((row) => row[0])).toEqual(theirs.map((row) => row[0]));
+      mine.forEach((row, i) => expect(row[1], row[0]).toBe(kinds[theirs[i]![1] ? 1 : theirs[i]![2] ? 2 : 0]));
+    }
+  });
+
+  it('rule 2: a name with a profile keeps its profile\'s media whatever its genes; one without goes by rule 1', () => {
+    for (const row of ROWS) {
+      const genome = genomeOf(row);
+      expect([...mediaOf({ ...genome, _earthName: 'Sea Urchin' })]).toEqual(['water']);
+      expect([...mediaOf({ ...genome, _earthName: 'Kingfisher' })]).toEqual(['air', 'ground']);
+      expect([...mediaOf({ ...genome, _earthName: 'Sea Spider' })]).toEqual(['water', 'ground']);
+      expect([...mediaOf({ ...genome, _earthName: 'No Such Animal' })].join('+')).toBe(row.media);
+    }
+  });
+
+  it('the media a landing reads are the rule\'s under placement by setting and the legacy class\'s under the legacy rule', () => {
+    expect(PLACEMENT_RULE).toBe('setting');
     const all = WORLDS.flatMap((world) => fauna(world.roster));
     expect(new Set(all.map(residentClass))).toEqual(new Set(['land', 'aqua', 'air']));
     for (const genome of all) {
       expect(genome['_earthName']).toBeUndefined();
-      expect(residentMedia(genome)).toEqual({ land: ['ground'], aqua: ['water'], air: ['air', 'ground'] }[residentClass(genome)]);
-      // A name with no profile reads the class too; a name with one reads the profile, whatever the genome's class.
-      expect(residentMedia({ ...genome, _earthName: 'No Such Animal' })).toEqual(residentMedia(genome));
-      expect(residentMedia({ ...genome, _earthName: 'Sea Urchin' })).toEqual(['water']);
-      expect(residentMedia({ ...genome, _earthName: 'Kingfisher' })).toEqual(['air', 'ground']);
+      expect(residentMedia(genome)).toEqual([...mediaOf(genome)]);
+      expect(residentMedia(genome, 'setting')).toEqual([...mediaOf(genome)]);
+      expect(residentMedia(genome, 'legacy')).toEqual({ land: ['ground'], aqua: ['water'], air: ['air', 'ground'] }[residentClass(genome)]);
+      // The legacy rule reads a profile too, as it did.
+      expect(residentMedia({ ...genome, _earthName: 'Sea Urchin' }, 'legacy')).toEqual(['water']);
+      expect(residentMedia({ ...genome, _earthName: 'No Such Animal' }, 'legacy')).toEqual(residentMedia(genome, 'legacy'));
     }
+  });
+
+  it('the pairs of rows whose media differ from the legacy class\'s are exactly the hand list', () => {
+    const lines = ROWS.flatMap((row) => {
+      const was = residentMedia(genomeOf(row), 'legacy').join('+');
+      const now = [...mediaOf(genomeOf(row))].join('+');
+      return was === now ? [] : [`${rowKey(row.x, row.move, row.home)}: ${was} > ${now}`];
+    }).sort();
+    expect(lines).toEqual(CHANGED_LINES);
+    expect(new Set(CHANGED_LINES).size).toBe(CHANGED_LINES.length);
   });
 });
 

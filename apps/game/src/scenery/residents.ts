@@ -27,7 +27,7 @@
    picture yet, and a flyer at rest on an air place stands feet down in the sky. Until `hasFlightPicture` says a
    species has one, an animal whose first medium is the air lives in the air only if its media hold nothing else: one
    that is also of the ground stands on the ground at rest, with a shadow; one also of the water and not of the
-   ground is in the water. A generated flyer (the legacy air class) is of the air and the ground.
+   ground is in the water. A generated flyer (an airborne row: `setting.ts`) is of the air and the ground.
    HOW MANY and the alert are the painted port's (`worldlife/residents.ts`): three on a wide or a medium view, one on
    a compact one; each plays the motion kit's `idle` and, every 6 to 14 seconds of its own, `alert`. Under reduced
    motion each stands at rest. */
@@ -36,14 +36,14 @@ import { recipeFor } from '@cf/art-recipe';
 import type { ScenePlaces, SceneSlot, SlotKind } from '@cf/art-scene';
 import type { SceneRoute } from '@cf/domain-landing';
 import { hashInt, mulberry32 } from '@cf/domain-rand';
-import { habOf, locoOf } from '@cf/domain-speciestraits';
 import { TEMPLATE_NAMES, buildTimeline, restingAction, type TemplateName } from '@cf/motion';
-import { earthFaunaMedia, type FaunaMedium } from '@cf/species-data';
 import { regionHasFauna } from './profile';
+import { PLACEMENT_RULE, hasFlightPicture, residentClass, residentSetting, type Genome, type ResidentClass, type ResidentSetting } from './setting';
 
-export type Genome = Readonly<Record<string, unknown>>;
+export { PLACEMENT_RULE, hasFlightPicture, mediaOf, mediaSetting, residentClass, residentMedia, residentSetting } from './setting';
+export type { Genome, ResidentClass, ResidentSetting } from './setting';
+
 const REST = 'rest';
-export type ResidentClass = 'land' | 'aqua' | 'air';
 
 /** How many creatures stand in a scene, by the view (the painted port's desktop 3, phone 1). */
 export const RESIDENT_COUNT = Object.freeze({ compact: 1, medium: 3, wide: 3 });
@@ -62,67 +62,8 @@ export const RESIDENT_ALERT = Object.freeze({ minGapMs: 6000, maxGapMs: 14000 })
  */
 export const FAUNA_FREE_RULE: 'legacy' | 'none' = 'legacy';
 
-/**
- * Where a land or a shore landing stands its residents. `setting`: each in its own setting, drawn from all the
- * world's animals (the improvement; Dakk's rule B of 2026-12-05). `legacy`: the legacy game's, the land class alone
- * and every one on a ground place. Both are built and tested; this line chooses.
- *
- * PLACEMENT ONLY. `legacy` gives the old game's picks on ground places, not the old game's picture: contact (the
- * shadow) and the scene's colour and soft outline are the painter's and apply under either value.
- */
-export const PLACEMENT_RULE: 'setting' | 'legacy' = 'setting';
-/** Where a resident lives in the scene. `shore`: at the near bank's waterline, part in the water. */
-export type ResidentSetting = 'land' | 'water' | 'shore' | 'air';
 /** The kind of place a resident of each setting stands on. */
 const SETTING_PLACES: Readonly<Record<ResidentSetting, SlotKind>> = Object.freeze({ land: 'ground', water: 'water', shore: 'shore', air: 'air' });
-
-/** How a creature gets about, as the legacy landing classes it (11078-11083). */
-export function residentClass(genome: Genome): ResidentClass {
-  const loco = locoOf(genome as Record<string, unknown>);
-  const habitat = habOf(genome as Record<string, unknown>);
-  if (/swim|filter|current/.test(loco) || /open ocean|sea shallows|vent fields/.test(habitat)) return 'aqua';
-  if (/glider|floater|drift/.test(loco) || /cloud decks/.test(habitat)) return 'air';
-  return 'land';
-}
-
-/**
- * Whether a species has a picture of itself in flight, to be shown on an air place. None has one today: every pack
- * holds standing poses only. The flight-shape work switches this on for the species it draws, and nothing else
- * changes then: a flyer with a flight picture lives in the air (`residentSetting`).
- */
-export function hasFlightPicture(_genome: Genome): boolean {
-  return false;
-}
-
-/** The media of each legacy class, for a species with no profile of its own: a flyer is of the air and, at rest, of the ground. */
-const CLASS_MEDIA: Readonly<Record<ResidentClass, readonly FaunaMedium[]>> = Object.freeze({ land: ['ground'], aqua: ['water'], air: ['air', 'ground'] });
-
-/**
- * The media a species lives in, in order: its profile's where its name has one (the Earth animals do), else its
- * legacy class's. The rules that follow read the media alone, the same for every species whatever its origin.
- */
-export function residentMedia(genome: Genome): readonly FaunaMedium[] {
-  const name = genome['_earthName'];
-  const media = typeof name === 'string' ? earthFaunaMedia(name) : undefined;
-  return media !== undefined && media.length > 0 ? media : CLASS_MEDIA[residentClass(genome)];
-}
-
-/** The setting of an animal of these media, in order (at least one): see `residentSetting`. */
-export function mediaSetting(media: readonly FaunaMedium[], shore: boolean, flies: boolean): ResidentSetting {
-  if (media.includes('ground') && media.includes('water')) return shore ? 'shore' : 'land';
-  if (media[0] === 'air' && !flies) return media.includes('ground') ? 'land' : media.includes('water') ? 'water' : 'air';
-  return media[0] === 'ground' || media[0] === undefined ? 'land' : media[0];
-}
-
-/**
- * The setting a creature lives in, read from its media (`residentMedia`): one of both the ground and the water lives
- * at the shore where the scene has a free shore place (`shore`), else on the ground; any other lives in the first
- * medium, but that one of the air with no flight picture (`flies` false) lives in the air only when its media hold
- * nothing else: also of the ground, it is on the ground; else also of the water, in the water.
- */
-export function residentSetting(genome: Genome, shore: boolean, flies: boolean = hasFlightPicture(genome)): ResidentSetting {
-  return mediaSetting(residentMedia(genome), shore, flies);
-}
 
 /** The kind of creature each scene shows, and the kind of place it stands on. */
 const SCENE_LIFE: Readonly<Record<SceneRoute, { readonly cls: ResidentClass; readonly places: SlotKind }>> = Object.freeze({

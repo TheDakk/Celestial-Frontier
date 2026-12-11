@@ -9,6 +9,8 @@ import recorded from '../../../fixtures/v1/recorded/landing-residents.json' with
 import {
   FAUNA_FREE_RULE, PLACEMENT_RULE, RESIDENT_ALERT, hasFlightPicture, mediaSetting, meetResidents, pickFlora, pickResidents, planResidents, regionHasFauna, residentClass, residentPose, residentSetting, type Genome,
 } from '../src/scenery';
+import { habOf, locoOf } from '@cf/domain-speciestraits';
+import { ROWS, rowKey } from './scenery-setting-support';
 
 const earth = (rosters as unknown as { earth: Genome[][] }).earth[0]!;
 const every = [...new Map(Object.values(rosters as unknown as Record<string, Genome[][]>).flat(2).map((g) => [JSON.stringify(g), g])).values()];
@@ -179,13 +181,20 @@ describe('placement by setting (the named improvement on the legacy game)', () =
       expect(setting(name, true), name).toBe('shore');
       expect(setting(name, false), name).toBe('land');
     }
-    // A species with no profile has its legacy class's media (scenery-settings.test.ts): the land class is on the land, the swimmers in the water.
-    expect(new Set(every.filter((g) => g['kingdom'] === 'fauna').map((g) => residentClass(g)))).toEqual(new Set(['land', 'aqua', 'air']));
-    for (const genome of every.filter((g) => g['kingdom'] === 'fauna' && residentClass(g) !== 'air')) {
-      const cls = residentClass(genome);
-      for (const shore of [true, false]) expect(residentSetting(genome, shore)).toBe(cls === 'aqua' ? 'water' : 'land');
-      expect(residentSetting({ ...genome, _earthName: 'No Such Animal' }, true)).toBe(cls === 'aqua' ? 'water' : 'land');
+    // A species with no profile goes by its genes (the hand table of scenery-setting-support.ts): a walker of a wet
+    // home at the shore, a swimmer in the water, a flyer on the ground at rest, the rest on the land.
+    const stands = (media: string, shore: boolean): string => ({ ground: 'land', 'air+ground': 'land', water: 'water', 'water+air': 'water', 'ground+water': shore ? 'shore' : 'land' })[media]!;
+    const met = new Set<string>();
+    for (const genome of every.filter((g) => g['kingdom'] === 'fauna')) {
+      const names = genome as Record<string, unknown>;
+      const row = ROWS.find((one) => one.x === Boolean(genome['x']) && one.move === locoOf(names) && one.home === habOf(names))!;
+      met.add(row.media);
+      for (const shore of [true, false]) {
+        expect(residentSetting(genome, shore), rowKey(row.x, row.move, row.home)).toBe(stands(row.media, shore));
+        expect(residentSetting({ ...genome, _earthName: 'No Such Animal' }, shore)).toBe(stands(row.media, shore));
+      }
     }
+    expect(met).toEqual(new Set(['ground', 'water', 'air+ground', 'ground+water', 'water+air']));
   });
 
   it('near birds stand: with no flight picture a flyer that is also of the ground stands on the ground, and only one of the air alone is in the air', () => {
