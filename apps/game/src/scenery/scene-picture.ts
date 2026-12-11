@@ -306,10 +306,10 @@ export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: Sce
     }
     // In the water: the rows below the surface, which is the place's row.
     const wet = banked && band !== null && (setting === 'water' || setting === 'shore') && one.ground >= band.first && one.ground <= band.last ? band : null;
-    // A swimmer sits as deep as the water under it allows: never past the band's last row or under the ground plane.
+    // A swimmer sits as deep as the water under its own column allows: to the band's last row or the ground plane there.
     const [left, right] = [column(one.mirrored ? x1 : x0), column(one.mirrored ? x0 : x1)];
     const tall = y1 - y0 + 1;
-    const wade = wet === null ? 0 : setting === 'water' ? swimRows(tall, waterUnder({ last: wet.last, covered }, left, right, one.ground, tall)) : wadeRows(tall, 'shore');
+    const wade = wet === null ? 0 : setting === 'water' ? swimRows(tall, waterUnder({ last: wet.last, covered }, one, tall)) : wadeRows(tall, 'shore');
     const swims = wet !== null && setting === 'water';
     const wake = wet === null || swims ? null : wakeCells(w, one, input.seed);
     // An animal cut by the scene's edge: said, for the planner stands none where it does not fit (`room.ts`). A plant

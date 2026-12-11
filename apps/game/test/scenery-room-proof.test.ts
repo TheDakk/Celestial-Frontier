@@ -97,23 +97,18 @@ describe(`room, over a long run of worlds: ${WORLDS} by consecutive seeds on eve
             const wet = banked && layers.water !== null && (one.setting === 'water' || one.setting === 'shore') && one.place.ground >= layers.water.first && one.place.ground <= layers.water.last;
             if (!wet) return rectAt(box, one.place, { mirrored: one.mirrored });
             if (one.setting === 'shore') return rectAt(box, one.place, { mirrored: one.mirrored, sunk: wadeRows(box.h, 'shore') });
-            const across = rectAt(box, one.place, { mirrored: one.mirrored });
-            return rectAt(box, one.place, { mirrored: one.mirrored, sunk: sunkOf(box, across, one.place.ground), below: true });
+            return rectAt(box, one.place, { mirrored: one.mirrored, sunk: sunkOf(box, one.place), below: true });
           };
-          /** The rows of water the scene shows straight under a surface row between two columns: to the band's last row or the ground plane. */
-          const under = (x0: number, x1: number, surface: number): number => {
+          /** The rows of water the scene shows straight under a place, at its own column: to the band's last row or the ground plane. */
+          const under = (place: { x: number; ground: number }): number => {
             let rows = 0;
-            for (let y = surface + 1; y <= layers.water!.last; y++, rows++) for (let x = x0; x <= x1; x++) if (layers.ground[y * layers.w + x] !== 0) return rows;
+            for (let y = place.ground + 1; y <= layers.water!.last && layers.ground[y * layers.w + place.x] === 0; y++) rows += 1;
             return rows;
           };
           /** A swimmer's rows under the surface, by the rule written again here: all but its back (an eighth, 2 at least), or as many as the water holds. */
-          const sunkOf = (box: Box, across: Rect, surface: number): number => Math.min(box.h - Math.min(box.h, Math.max(2, box.h >> 3)), under(across.x0, across.x1, surface));
-          /** Whether the scene shows the band's water on every pixel of a box below the surface row. */
-          const held = (rect: Rect, surface: number): boolean => {
-            if (rect.y1 > layers.water!.last) return false;
-            for (let y = surface + 1; y <= rect.y1; y++) for (let x = rect.x0; x <= rect.x1; x++) if (layers.ground[y * layers.w + x] !== 0) return false;
-            return true;
-          };
+          const sunkOf = (box: Box, place: { x: number; ground: number }): number => Math.min(box.h - Math.min(box.h, Math.max(2, box.h >> 3)), under(place));
+          /** Whether the scene shows the band's water under the place's column down to a box's last row. */
+          const held = (rect: Rect, place: { x: number; ground: number }): boolean => rect.y1 - place.ground <= under(place);
           const wrong = (plan: typeof plain): number => {
             const rects = plan.residents.flatMap((one) => { const rect = rectOf(one); return rect === null ? [] : [{ ...rect, ground: one.place.ground }]; });
             let bad = 0;
@@ -133,7 +128,7 @@ describe(`room, over a long run of worlds: ${WORLDS} by consecutive seeds on eve
             if (!banked || one.setting !== 'water' || layers.water === null) continue;
             swimmers += 1;
             const [box, rect] = [boxFor(one.genome)!, rectOf(one)!];
-            expect(held(rect, one.place.ground), `${source} ${route} ${stage} swimmer of seed ${seed}`).toBe(true);
+            expect(held(rect, one.place), `${source} ${route} ${stage} swimmer of seed ${seed}`).toBe(true);
             // In the water: a third of it at least under the surface; to its back where the water is deep enough.
             const sunk = rect.y1 - one.place.ground;
             expect(sunk * 3, `${source} ${route} ${stage} swimmer of seed ${seed}`).toBeGreaterThanOrEqual(box.h);
@@ -163,7 +158,7 @@ describe(`room, over a long run of worlds: ${WORLDS} by consecutive seeds on eve
                   const fitted = box !== null && [false, true].every((mirrored) => {
                     if (!wet) return fits(box, slot, [], size, { mirrored });
                     if (setting === 'shore') return fits(box, slot, [], size, { mirrored, sunk: wadeRows(box.h, 'shore') });
-                    const sunk = sunkOf(box, rectAt(box, slot, { mirrored }), slot.ground);
+                    const sunk = sunkOf(box, slot);
                     return sunk * 3 >= box.h && fits(box, slot, [], size, { mirrored, sunk, below: true });
                   });
                   expect(fitted, `${source} ${route} ${stage} seed ${seed}`).toBe(false);

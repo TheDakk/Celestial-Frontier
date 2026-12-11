@@ -208,8 +208,7 @@ export function planResidents(input: Readonly<{
     const wet = banked && liquid && (setting === 'water' || setting === 'shore') && band !== null && slot.ground >= band.first && slot.ground <= band.last;
     if (!wet) return { how: { mirrored }, swims: true };
     if (setting !== 'water') return { how: { mirrored, sunk: wadeRows(box.h, 'shore') }, swims: true };
-    const across = rectAt(box, slot, { mirrored });
-    const sunk = swimRows(box.h, waterUnder(band, across.x0, across.x1, slot.ground, box.h));
+    const sunk = swimRows(box.h, waterUnder(band, slot, box.h));
     return { how: { mirrored, sunk, below: true }, swims: inTheWater(box.h, sunk) };
   };
   /** Takes the best of `free` with room for the genome out of it, and stands it there; undefined when none has. The
