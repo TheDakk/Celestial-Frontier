@@ -1,1 +1,299 @@
-{ "format": 1, "packs": [] }
+{
+  "format": 1,
+  "packs": [
+    {
+      "name": "parts-shared",
+      "kind": "parts",
+      "file": "parts-shared.txt",
+      "bytes": 3869,
+      "sha256": "afba2ca2992d6084e2e47e509c5ea731ebc2abd01ed69427bd0cc5b31ca35f85"
+    },
+    {
+      "name": "parts-crustacean-small",
+      "kind": "parts",
+      "file": "parts-crustacean-small.txt",
+      "bytes": 163846,
+      "sha256": "6bd80b0397589d22f58a258dccd7c12ebe1c6fbc111c86fb205bf57901cdeb7f"
+    },
+    {
+      "name": "parts-crustacean-medium",
+      "kind": "parts",
+      "file": "parts-crustacean-medium.txt",
+      "bytes": 902529,
+      "sha256": "327bf5e2073baede325ae950aef4e39f44aaccebdc6ef6c8a2260f94463af063"
+    },
+    {
+      "name": "parts-crustacean-large",
+      "kind": "parts",
+      "file": "parts-crustacean-large.txt",
+      "bytes": 642865,
+      "sha256": "defbd772dcabc52d8e55603fb4fbe5c51cd1edec3478cf2b9b08deb227f7ba2a"
+    },
+    {
+      "name": "parts-fish-small",
+      "kind": "parts",
+      "file": "parts-fish-small.txt",
+      "bytes": 552985,
+      "sha256": "5069549af1b7d84b38e77d886089c74d07461c86329f2bd138c030640ac21696"
+    },
+    {
+      "name": "parts-fish-medium",
+      "kind": "parts",
+      "file": "parts-fish-medium.txt",
+      "bytes": 2156465,
+      "sha256": "1f813a7c9b6d77ae3f513f1dc4d14fc4ae246a87e3ed30065c27ef22c272e1ac"
+    },
+    {
+      "name": "parts-fish-large",
+      "kind": "parts",
+      "file": "parts-fish-large.txt",
+      "bytes": 3803814,
+      "sha256": "37dbbbd6a3e24721823762273d51cf55c1935660e4dd91f457de49d7f49f75f4"
+    },
+    {
+      "name": "parts-gelatinous-small",
+      "kind": "parts",
+      "file": "parts-gelatinous-small.txt",
+      "bytes": 84016,
+      "sha256": "f43d0e12d5493874e30b64814d0eb4b12679152e1a7ac6c1e31374582c4254cd"
+    },
+    {
+      "name": "parts-gelatinous-medium",
+      "kind": "parts",
+      "file": "parts-gelatinous-medium.txt",
+      "bytes": 452663,
+      "sha256": "bcf5ff25ff200f1ace62e5fd9f20a46a6a415fdcef12e6ffd5cdfad5ec3eff9e"
+    },
+    {
+      "name": "parts-gelatinous-large",
+      "kind": "parts",
+      "file": "parts-gelatinous-large.txt",
+      "bytes": 347535,
+      "sha256": "35e1f7486bad9f1853694abca726150eac13d97cd134f42c15c33514a10cfe30"
+    },
+    {
+      "name": "parts-insect-small",
+      "kind": "parts",
+      "file": "parts-insect-small.txt",
+      "bytes": 422150,
+      "sha256": "17739eb82efd10ee2723e6df9b5da0df2f602ca196c76ae1d5779e5cfc951c5c"
+    },
+    {
+      "name": "parts-insect-medium",
+      "kind": "parts",
+      "file": "parts-insect-medium.txt",
+      "bytes": 3037636,
+      "sha256": "0ca986e8a88c8d0cbad5c36ae366404e7865fa7a018d8918429dc896659de83b"
+    },
+    {
+      "name": "parts-insect-large",
+      "kind": "parts",
+      "file": "parts-insect-large.txt",
+      "bytes": 1907720,
+      "sha256": "636a53f8baef8ad84768d74f7682ae9024bec607298210f1f0aea9fe2b4eeffb"
+    },
+    {
+      "name": "parts-quadruped-small",
+      "kind": "parts",
+      "file": "parts-quadruped-small.txt",
+      "bytes": 2406126,
+      "sha256": "51be29146694e50b4c68166dde1277539b740af43d2e200d53507fdd80b2f822"
+    },
+    {
+      "name": "parts-quadruped-medium",
+      "kind": "parts",
+      "file": "parts-quadruped-medium.txt",
+      "bytes": 11516164,
+      "sha256": "a9eda2ff2525749ec076ba2caef0548040e501d139c1a335d0c03b86e364174e"
+    },
+    {
+      "name": "parts-quadruped-large-1",
+      "kind": "parts",
+      "file": "parts-quadruped-large-1.txt",
+      "bytes": 15720879,
+      "sha256": "5edc225e183127800186cae5519ee711a8d18adb60e2f44ab305e1d0b80cb39d"
+    },
+    {
+      "name": "parts-quadruped-large-2",
+      "kind": "parts",
+      "file": "parts-quadruped-large-2.txt",
+      "bytes": 1276258,
+      "sha256": "875037c047fde8e69d0e242068b4d188e014f755a741d720c0fe3a1017e30e14"
+    },
+    {
+      "name": "parts-radial-small",
+      "kind": "parts",
+      "file": "parts-radial-small.txt",
+      "bytes": 18557,
+      "sha256": "7350c645a6a3c389a0176446aa799628f434acc98eebfc143ed15990161ec8ea"
+    },
+    {
+      "name": "parts-radial-medium",
+      "kind": "parts",
+      "file": "parts-radial-medium.txt",
+      "bytes": 1279347,
+      "sha256": "1138f4fd166c3c65fc67d034d08274556913ec62d6e4e9e358e24af1e6b563c8"
+    },
+    {
+      "name": "parts-radial-large",
+      "kind": "parts",
+      "file": "parts-radial-large.txt",
+      "bytes": 167411,
+      "sha256": "d169020df855a4eb09fd502c6a968e181b8aeb1560a12a16b2ec7e091c324379"
+    },
+    {
+      "name": "parts-serpent-small",
+      "kind": "parts",
+      "file": "parts-serpent-small.txt",
+      "bytes": 61390,
+      "sha256": "3d7252ab34f240f31a489275391acb9910af6ba309ac3b29ef3bf0bbe8c042b6"
+    },
+    {
+      "name": "parts-serpent-medium",
+      "kind": "parts",
+      "file": "parts-serpent-medium.txt",
+      "bytes": 679620,
+      "sha256": "e880e3b90a5a12deea279834ca89db5265863ce59c8cc343ab09e57dc3d03e67"
+    },
+    {
+      "name": "parts-serpent-large",
+      "kind": "parts",
+      "file": "parts-serpent-large.txt",
+      "bytes": 477471,
+      "sha256": "6b734633ca4661a65770f3e77b45d131a1b1cbbd4621d3b5178da58892911c9f"
+    },
+    {
+      "name": "parts-tentacled-small",
+      "kind": "parts",
+      "file": "parts-tentacled-small.txt",
+      "bytes": 142211,
+      "sha256": "0503231596387bef30c7058c89cd6ede57b07c7376cc34b1a51b8447ec4edeea"
+    },
+    {
+      "name": "parts-tentacled-medium",
+      "kind": "parts",
+      "file": "parts-tentacled-medium.txt",
+      "bytes": 1082483,
+      "sha256": "bd68cbf0028174933d16bb36cb3192b72626a5c6963f3297594b2b6219d49854"
+    },
+    {
+      "name": "parts-tentacled-large",
+      "kind": "parts",
+      "file": "parts-tentacled-large.txt",
+      "bytes": 1485282,
+      "sha256": "b6c2f802b162336b881bf7de15d8f284daab4a74eca520fa3fd25c0b99930898"
+    },
+    {
+      "name": "parts-growth",
+      "kind": "parts",
+      "file": "parts-growth.txt",
+      "bytes": 1855588,
+      "sha256": "4bdcd98e72603908782ab31c9229af7d1c97f7e6f3c9eb0546e578d56edf1532"
+    },
+    {
+      "name": "species-biped-bird",
+      "kind": "parts",
+      "file": "species-biped-bird.txt",
+      "bytes": 2590373,
+      "sha256": "93b1f4c4245a53b4a924b0b527ecfc17e6bee3bb1e6d6d7b4ef935278377b126"
+    },
+    {
+      "name": "species-crustacean",
+      "kind": "parts",
+      "file": "species-crustacean.txt",
+      "bytes": 678443,
+      "sha256": "8b946e226549a103ba7d291a2c0a22e8d0a2df97c37141af1b0fb1564cc7ea9e"
+    },
+    {
+      "name": "species-fish",
+      "kind": "parts",
+      "file": "species-fish.txt",
+      "bytes": 2203147,
+      "sha256": "fa7ea4b003d0691cafa17b035d2b58539c04aa31ccc67ec71e8f1960919eb056"
+    },
+    {
+      "name": "species-flora",
+      "kind": "parts",
+      "file": "species-flora.txt",
+      "bytes": 250838,
+      "sha256": "b7bdd3fad33dfe5bcf725ad6a634a3e449113daccd36284055e40ed74245483e"
+    },
+    {
+      "name": "species-fungi",
+      "kind": "parts",
+      "file": "species-fungi.txt",
+      "bytes": 34800,
+      "sha256": "1001b8def4f143aafae41609a3c1fe93e26cdb86e7a308b77bd82c969990248e"
+    },
+    {
+      "name": "species-gastropod",
+      "kind": "parts",
+      "file": "species-gastropod.txt",
+      "bytes": 389181,
+      "sha256": "aefd7a947d33105dbd771112dfdbbea91e3ebe25951d75a6c8c0ba5b9c542622"
+    },
+    {
+      "name": "species-gelatinous",
+      "kind": "parts",
+      "file": "species-gelatinous.txt",
+      "bytes": 214480,
+      "sha256": "b35c89ac7b57697e5701c057602c3d64ffc020afc9f9bf34fed7d9765151752c"
+    },
+    {
+      "name": "species-insect",
+      "kind": "parts",
+      "file": "species-insect.txt",
+      "bytes": 1625337,
+      "sha256": "d45d62a0e56265ee1599fa1e4ed7e45edab4ad057a0cacdf69cc8200cf67d3f5"
+    },
+    {
+      "name": "species-microbe",
+      "kind": "parts",
+      "file": "species-microbe.txt",
+      "bytes": 46799,
+      "sha256": "1f997bec1af5c52e7f114a3b5946df6c361e7d93b493732c7a5bfa438c0e5ef4"
+    },
+    {
+      "name": "species-quadruped",
+      "kind": "parts",
+      "file": "species-quadruped.txt",
+      "bytes": 7152860,
+      "sha256": "5e8aa78ca8d3f12ed75d02c29a32452b5d999b8727ded6c758b4209b07ac6882"
+    },
+    {
+      "name": "species-radial",
+      "kind": "parts",
+      "file": "species-radial.txt",
+      "bytes": 236726,
+      "sha256": "a291a85424a418bf22025fe8b3dae53393dce27b98442675acea5199a3abde8c"
+    },
+    {
+      "name": "species-serpent",
+      "kind": "parts",
+      "file": "species-serpent.txt",
+      "bytes": 777051,
+      "sha256": "d05c60eb4e1001654adc37e37e7c094a88ff802e3bc8353c0c975760d59508b4"
+    },
+    {
+      "name": "species-tentacled",
+      "kind": "parts",
+      "file": "species-tentacled.txt",
+      "bytes": 194307,
+      "sha256": "32bff4c10f31641d5467b8992303aa84f7d3914e56fa32eeca60df880a067a51"
+    },
+    {
+      "name": "scene-temperate",
+      "kind": "scene",
+      "file": "scene-temperate.txt",
+      "bytes": 3057212,
+      "sha256": "8cc80482f41b360123046fad2d7f014736243879437978b5ede6dfa82561b4a7"
+    },
+    {
+      "name": "interface",
+      "kind": "interface",
+      "file": "interface.txt",
+      "bytes": 5305787,
+      "sha256": "674b8df158cee89658d0d0ba0b7cc131c5a2bc2a621a1a61663a4a8903b64ba0"
+    }
+  ]
+}
