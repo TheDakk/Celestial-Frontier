@@ -8,7 +8,7 @@ import { prepareF4AuthorityUpdate } from '@cf/persistence';
 import type { GameEvents } from '../src/events';
 import { descentPromptV1 } from '../src/landing';
 import { buildCatalogue, createCreaturePictures } from '../src/creature';
-import { landingScene, planResidents, residentBox, residentMedia, sceneLayers, sceneWater } from '../src/scenery';
+import { landingScene, planResidents, residentBox, sceneLayers, sceneWater } from '../src/scenery';
 import type { LandingScreen } from '../src/screens/landing';
 import { LANDING_CATALOG } from '../src/screens/strings';
 import { pseudoLocalize } from '../src/ui';
@@ -30,8 +30,6 @@ const PROMPT = {
   title: 'Begin descent — Mars?', biomeName: 'Rust-Desert world', tierLabel: 'Hazardous descent', successPercent: 55,
   stormLine: 'storm in progress −5', eventLine: null, waveOffLine: 'a wave-off costs 6–14 HP — and teaches the approach (+20% next try)',
 } as const;
-/** Earth's roster as the game reads it, names and all. */
-const canonicalRoster = (): ReadonlyArray<Readonly<Record<string, unknown>>> => { const named = canonicalWorldRoster(solWorld(SOL.earth), 0, worldRulesAt(solWorld(SOL.earth))); if (!named.ok) throw new Error('no roster'); return named.roster.view.all; };
 const earthRoster = () => (rosters as unknown as { earth: Array<Array<Record<string, unknown>>> }).earth[0]!;
 const EARTH_VIEW = { address: solWorld(SOL.earth), regionKey: 'temperate', route: 'land', salt: 132 } as const;
 /** A page whose packs have been read. */
@@ -130,13 +128,11 @@ describe('a landing opens the view of its region', () => {
     expect(picked(b)).not.toEqual(picked(0));
     expect(stoodFor(a)).toEqual(picked(a));
     expect(stoodFor(b)).toEqual(picked(b));
-    // One landing held literally: three on ground places. It meets the Sea Urchin (2598368726) second; until the
-    // swimmers' rule it stood on the water place 320,190. A swimmer is now IN the water, all but its back: drawn 18
-    // rows tall it needs 16 rows of water under its place, and the placeholder kit's river has 9 there and 14 at
-    // its other water place. So it is passed over (`room:water`) and the next the landing meets, the Oryx
-    // (4076641958), takes the third ground place.
-    expect(stoodFor(a)).toEqual(['180,215:1193089256', '320,215:4076641958', '420,215:2492583870']);
-    expect(screen(booted).shown()!.gaps).toContain('room:water');
+    // One landing held literally: a swimmer on a water place and two of the land on ground places. The swimmer (the
+    // Sea Urchin, 2598368726) stood on the first water place, 320,190, until swimmers were put IN the water: drawn 18
+    // rows tall it wants 16 under, the river holds 9 rows under that place and 14 under the other, and a swimmer
+    // takes the free place where the most of it is under water: 170,185.
+    expect(stoodFor(a)).toEqual(['170,185:2598368726', '180,215:1193089256', '420,215:2492583870']);
   });
 
   it('a compact view shows the tall cut and one resident; a wide one three', async () => {
@@ -147,8 +143,7 @@ describe('a landing opens the view of its region', () => {
     const wide = await page({ width: 1280, height: 800 });
     screen(wide).show(EARTH_VIEW);
     expect([(q('.landing-canvas')! as HTMLCanvasElement).width, screen(wide).shown()!.residents.residents.length, screen(wide).shown()!.residents.flora.length]).toEqual([480, 3, 2]);
-    // The one gap: a swimmer the landing met has no water deep enough in the placeholder kit's river, and was passed over.
-    expect(screen(wide).shown()!.gaps.filter((gap) => !gap.startsWith('pose:'))).toEqual(['room:water']);
+    expect(screen(wide).shown()!.gaps.filter((gap) => !gap.startsWith('pose:'))).toEqual([]);
   });
 
   it('the same world, region and active-play second give the same scene request before and after a reload', async () => {
@@ -387,21 +382,18 @@ describe('the descent prompt', () => {
 });
 
 describe('who stands where the river is frozen', () => {
-  it('a water animal is passed over on a frozen river, and on the placeholder kit\'s shallow river by day', async () => {
+  it('a water animal is passed over on a frozen river, where the same landing stands one in the water by day', async () => {
     const booted = await page({ backend: await pastTraining(), width: 1280, height: 800 });
     const ctx = { bus: booted.env.bus, sizeClass: () => 'wide' as const, inputMode: () => 'mouse' as const };
     const state = (id: string) => { screen(booted).fixtures.find((one) => one.id === id)!.setup(ctx); return screen(booted).shown()!; };
     const places = (water: 'liquid' | 'frozen') => composeScene(parseSceneKit(testSceneKitText('land')), { worldSeed: 133, regionKey: 'temperate', route: 'land', stage: 'wide', light: 'day', vegetation: true, water }).slots;
     const at = (slot: { x: number; ground: number }): string => `${slot.x},${slot.ground}`;
-    // By day, the same world, region and salt: the river is liquid. The landing meets a water animal, and the
-    // placeholder kit's river is too shallow to hold one (`room:water`): none stands ON the water, as one did before
-    // the swimmers' rule. (That a swimmer with room stands in liquid water and not under ice: scenery-room.test.ts.)
+    // By day, the same world, region and salt: the river is liquid and one of the three is in the water.
     const day = state('landing-earth-temperate-day');
     expect(day.scene.request.water).toBe('liquid');
-    expect(day.residents.residents.filter((one) => one.setting === 'water')).toEqual([]);
-    expect(day.gaps).toContain('room:water');
-    const swimmers = canonicalRoster().filter((genome) => genome['kingdom'] === 'fauna' && residentMedia(genome).join() === 'water');
+    const swimmers = day.residents.residents.filter((one) => one.setting === 'water');
     expect(swimmers.length).toBeGreaterThan(0);
+    for (const one of swimmers) expect(places('liquid').water.map(at)).toContain(at(one.place));
     // Under lying snow the river is ice: nobody is in the water or at the shore, and the view still holds three, on the ground.
     const winter = state('landing-earth-winter');
     expect([winter.scene.light, winter.scene.request.water, winter.view.salt]).toEqual(['snow', 'frozen', day.view.salt]);
@@ -411,9 +403,7 @@ describe('who stands where the river is frozen', () => {
       expect(places('frozen').water.map(at)).not.toContain(at(one.place));
       expect(places('frozen').ground.map(at)).toContain(at(one.place));
     }
-    for (const one of swimmers) expect(winter.residents.residents.map((r) => r.genome['seed'])).not.toContain(one['seed']);
-    // Under ice it is the water that is not free, not the room: nothing is said of room.
-    expect(winter.gaps).not.toContain('room:water');
+    for (const one of swimmers) expect(winter.residents.residents.map((r) => r.genome['seed'])).not.toContain(one.genome['seed']);
   });
 });
 

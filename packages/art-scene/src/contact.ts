@@ -40,6 +40,15 @@ export const wadeRows = (drawnHeight: number, setting: 'water' | 'shore'): numbe
   (setting === 'water' ? drawnHeight - backRows(drawnHeight) : (drawnHeight * WADE_SIXTEENTHS.shore) >> 4);
 
 /**
+ * The rows of a swimmer `drawnHeight` rows tall that are under the surface where `waterUnder` rows of water lie under
+ * its place: all but its back where the water is deep enough, else as many as the water holds. It is never drawn
+ * below the water; what does not fit under shows above the surface.
+ */
+export const swimRows = (drawnHeight: number, waterUnder: number): number => Math.max(0, Math.min(wadeRows(drawnHeight, 'water'), waterUnder));
+/** Whether a swimmer with `sunk` of its `drawnHeight` rows under the surface is in the water: a third of it at least. */
+export const inTheWater = (drawnHeight: number, sunk: number): boolean => sunk * 3 >= drawnHeight;
+
+/**
  * A colour seen under the water: half its own and half the water's there, each channel rounded half up (the half and
  * half of the band's own mixed tones). `water` is the colour of the water at that pixel as the wake shows it, a step
  * darker: so what is under water is tinted and darkened by the water it is in, row by row, and no colour is made up.

@@ -94,3 +94,18 @@ export function fits(box: Box, at: { readonly x: number; readonly ground: number
   if (placed.x0 < 0 || placed.y0 < 0 || placed.x1 >= scene.w || placed.y1 >= scene.h) return false;
   return stood.every((other) => !inTheWay(placed, other));
 }
+
+/** A scene's water as the planner and the painter read its depth: the band's last row, and where the scene covers the band (its ground plane). */
+export interface Depths { readonly last: number; readonly covered?: ((x: number, y: number) => boolean) | undefined }
+/**
+ * The rows of open water straight under a surface row between two columns (both included), `most` at most: down to
+ * the band's last row or the first row any of those columns is covered on, whichever comes first.
+ */
+export function waterUnder(water: Depths, x0: number, x1: number, surface: number, most: number): number {
+  let rows = 0;
+  for (let y = surface + 1; rows < most && y <= water.last; y++, rows++) {
+    if (water.covered === undefined) continue;
+    for (let x = x0; x <= x1; x++) if (water.covered(x, y)) return rows;
+  }
+  return rows;
+}

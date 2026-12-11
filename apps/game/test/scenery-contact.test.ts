@@ -303,16 +303,24 @@ describe('contact (the named improvement)', () => {
     const GOLD = 0xffd020;
     const gold = { buffer: { w: 30, h: 0, pixels: new Uint8Array(0) }, table: Array.from({ length: PIXEL_EYE + 1 }, (_, v) => (v === PIXEL_EYE ? GOLD : 0)), rim };
     const body = (tall: number) => ({ ...gold, buffer: { w: 30, h: tall, pixels: new Uint8Array(30 * tall).fill(PIXEL_EYE) } });
-    // A body 32 rows tall shows 4 rows of back; one 9 tall the 2 rows every swimmer shows.
+    // A body 9 rows tall shows the 2 rows of back every swimmer shows. A taller one sits as deep as the water under
+    // its place allows and no deeper: what does not fit below shows above the surface, in its own colours.
+    const sat = new Map<number, number[]>();
     for (const [tall, back] of [[32, 4], [9, 2], [16, 2]] as const) {
       for (const place of composed.slots.water) {
         const frame = paint([{ picture: body(tall), x: place.x, ground: place.ground, mirrored: false, kind: 'animal', setting: 'water' }]);
         const label = `${tall} tall on ${place.name}`;
         const colourAt = (x: number, y: number): number => frame.colours[frame.pixels[y * frame.w + x]!]!;
+        // The rows of water under the place at the body's columns: to the band's last row or the ground plane, whichever is first.
+        let under = 0;
+        while (place.ground + under + 1 <= band.last && Array.from({ length: 30 }, (_, k) => layers.ground[(place.ground + under + 1) * frame.w + place.x - 14 + k]).every((v) => v === 0)) under += 1;
+        const sunk = Math.min(tall - back, under);
+        const above = tall - sunk;
+        sat.set(tall, [...(sat.get(tall) ?? []), above]);
         const own = [...frame.pixels].flatMap((v, i) => (frame.colours[v] === GOLD ? [Math.floor(i / frame.w)] : []));
-        // In its own colour: the back strip alone, its last row on the place's row.
-        expect([Math.min(...own), Math.max(...own)], label).toEqual([place.ground - back + 1, place.ground]);
-        expect(own).toHaveLength(30 * back);
+        // In its own colour: what is above the surface alone, its last row on the place's row.
+        expect([Math.min(...own), Math.max(...own)], label).toEqual([place.ground - above + 1, place.ground]);
+        expect(own).toHaveLength(30 * above);
         const [left, right] = [place.x - 14, place.x + 15];
         // The waterline: the row under the surface is water across the whole body, a step darker but for one column in eight.
         let [darker, kept] = [0, 0];
@@ -327,7 +335,8 @@ describe('contact (the named improvement)', () => {
         // there, the body's colour half and half with the water's own a step darker (the wake's tone); never lighter
         // than the lighter of the two, and never the body's own colour.
         let [tinted, tones] = [0, new Set<number>()];
-        const foot = place.ground + (tall - back);
+        const foot = place.ground + sunk;
+        expect(foot).toBeLessThanOrEqual(band.last);
         for (let y = place.ground + 2; y <= foot + 4 && y < frame.h; y++) {
           for (let x = left; x <= right; x++) {
             const i = y * frame.w + x;
@@ -342,7 +351,8 @@ describe('contact (the named improvement)', () => {
             tones.add(colourAt(x, y));
           }
         }
-        expect(tinted, label).toBeGreaterThan(30 * Math.min(3, tall - back - 1));
+        expect(sunk).toBeGreaterThan(4);
+        expect(tinted, label).toBeGreaterThan(30 * 3);
         // The water's own tones show through: more than one where the band has ripples under it (a tall body crosses some).
         if (tall === 32) expect(tones.size).toBeGreaterThan(1);
         // Beside it on the surface row, the ripples: lighter water, as at the shore.
@@ -351,6 +361,9 @@ describe('contact (the named improvement)', () => {
         for (const [, , now, was] of beside) expect(lightness(now)).toBeGreaterThan(lightness(was));
       }
     }
+    // The short body is in to its back on both places; the tall one shows more than its back, for want of depth.
+    expect(sat.get(9)).toEqual([2, 2]);
+    for (const above of sat.get(32)!) expect(above).toBeGreaterThan(4);
     // By its place alone, with no setting said, a picture on a water place is in the water.
     expect(changed(paint([stoodOn(on('water'), block(30, 32))]))).toEqual(changed(paint([{ ...stoodOn(on('water'), block(30, 32)), setting: 'water' }])));
     // Where the water is ice there is no surface: the swimmer is whole on its place in its own colour.
@@ -391,9 +404,9 @@ describe('contact (the named improvement)', () => {
       const marks = [...frame.pixels].flatMap((v, i) => (v !== tone && frame.colours[v] !== PINK ? [Math.floor(i / w)] : []));
       return { top: Math.min(...pink), foot: Math.max(...pink), marks };
     };
-    // In the band: its back (2 rows of 16) above the surface, and marks from the surface row down to the band's last, where the body shows under water.
+    // In the band, with 5 rows of water under its place: 5 of its 16 rows are under, the other 11 above the surface; marks from the surface row down to the band's last, where the body shows under water.
     const inBand = look(paint([swimmer(15)], sea));
-    expect([inBand.top, inBand.foot]).toEqual([14, 15]);
+    expect([inBand.top, inBand.foot]).toEqual([5, 15]);
     expect([Math.min(...inBand.marks), Math.max(...inBand.marks)]).toEqual([15, 20]);
     // On the band's last row but one: the wake's rows past the band are not drawn, though the water there is the same tone.
     const atFoot = look(paint([swimmer(19)], sea));

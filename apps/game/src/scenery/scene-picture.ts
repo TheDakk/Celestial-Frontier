@@ -20,13 +20,13 @@
    A picture's value is a place in its colour list. Whole-number arithmetic only. */
 import { showColours } from '@cf/art-compose';
 import {
-  FLORA_BASE, FLORA_SPAN, flattenScene, layShadow, layWaterline, shadowColour, shadowShade, shadowWidth, standPicture, submergedColour, wadeRows, wakeCells, waterSteps,
+  FLORA_BASE, FLORA_SPAN, flattenScene, layShadow, layWaterline, shadowColour, shadowShade, shadowWidth, standPicture, submergedColour, swimRows, wadeRows, wakeCells, waterSteps,
   type ComposedScene, type SceneKit, type SceneLight, type ScenePicture, type SceneRoute,
 } from '@cf/art-scene';
 import type { WeatherToken } from '@cf/domain-landing';
 import { mulberry32 } from '@cf/domain-rand';
 import type { SettlementEra } from './landing-model';
-import { drawnBox } from './room';
+import { drawnBox, waterUnder } from './room';
 import { stoodColours, type StoodKind, type StoodSetting } from './stood-light';
 
 export type { StoodSetting };
@@ -227,10 +227,11 @@ export interface SceneFrame {
  * Contact, by a picture's setting, with a kit: on the land a shadow is laid on the kit's pixels before the picture is
  * stood (never on water, never on another stood picture); at the shore of a scene with liquid water, on a place
  * inside the band, the picture's lower sixteenths stand below the place's row and are not drawn, but as a wake, and
- * the waterline is drawn at its sides; in the water there, a swimmer is IN it: its back alone above the place's row,
- * the waterline across it on the row under, and below that the rest of it in its own colours through the water's
- * (`submergedColour`), wherever the scene shows the band's water, down to the band's last row; in the air, and with
- * no setting, nothing.
+ * the waterline is drawn at its sides; in the water there, a swimmer is IN it, as deep as the water under its place
+ * allows (to the band's last row or the ground plane over it, whichever is first) and to its back at most: what
+ * does not fit under shows above the place's row in its own colours, the waterline lies across it on the row
+ * under, and below that the rest of it shows in its own colours through the water's (`submergedColour`); in the
+ * air, and with no setting, nothing.
  *
  * The points by setting and the waterline are of a bank: a landing by the land or the island route. On the deep, the
  * reef and a deck (`route`, whatever kit stands in for theirs) the pictures are drawn as the legacy game orders
@@ -273,6 +274,7 @@ export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: Sce
     return place;
   };
 
+  const covered = (x: number, y: number): boolean => x >= 0 && x < w && y >= 0 && y < h && layers.ground[y * w + x] !== 0;
   const stand = (one: Stood): void => {
     const picture = one.picture.buffer;
     const setting = kit === null ? null : settingOf(one);
@@ -288,11 +290,14 @@ export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: Sce
     }
     // In the water: the rows below the surface, which is the place's row.
     const wet = banked && band !== null && (setting === 'water' || setting === 'shore') && one.ground >= band.first && one.ground <= band.last ? band : null;
-    const wade = wet === null ? 0 : wadeRows(y1 - y0 + 1, setting as 'water' | 'shore');
+    // A swimmer sits as deep as the water under it allows: never past the band's last row or under the ground plane.
+    const [left, right] = [column(one.mirrored ? x1 : x0), column(one.mirrored ? x0 : x1)];
+    const tall = y1 - y0 + 1;
+    const wade = wet === null ? 0 : setting === 'water' ? swimRows(tall, waterUnder({ last: wet.last, covered }, left, right, one.ground, tall)) : wadeRows(tall, 'shore');
     const swims = wet !== null && setting === 'water';
     const wake = wet === null || swims ? null : wakeCells(w, one, input.seed);
     // Cut by the scene's edge: said, for the planner stands nothing where it does not fit (`room.ts`).
-    const [left, right, top] = [column(one.mirrored ? x1 : x0), column(one.mirrored ? x0 : x1), y0 + one.ground + wade - y1];
+    const top = y0 + one.ground + wade - y1;
     if (left < 0 || right >= w || top < 0 || one.ground + (swims ? wade : 0) >= h) clipped.add(`clip:${one.name ?? 'unnamed'}`);
     for (let py = y0; py <= y1; py++) {
       const y = py + one.ground + wade - y1;
@@ -325,13 +330,13 @@ export function paintScene(layers: SceneLayers, kit: SceneKit | null, light: Sce
     if (wet !== null) {
       // Where the body meets the surface: the drawn columns of the picture's row on the line.
       const py = y1 - wade;
-      let [left, right] = [w, -1];
+      let [from, to] = [w, -1];
       for (let px = x0; px <= x1; px++) {
         if ((picture.pixels[py * picture.w + px] ?? 0) === 0) continue;
-        left = Math.min(left, column(px));
-        right = Math.max(right, column(px));
+        from = Math.min(from, column(px));
+        to = Math.max(to, column(px));
       }
-      if (right >= 0) layWaterline(pixels, w, h, one, one.ground, left, right, wet.last, wet.steps, input.seed);
+      if (to >= 0) layWaterline(pixels, w, h, one, one.ground, from, to, wet.last, wet.steps, input.seed);
     }
   };
   const lay = (plane: Uint16Array): void => { for (let i = 0; i < plane.length; i++) if (plane[i] !== 0) pixels[i] = plane[i]!; };

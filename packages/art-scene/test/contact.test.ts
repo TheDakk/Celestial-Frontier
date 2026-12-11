@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { testSceneKitText } from '@cf/art-testparts';
 import {
-  SHADOW_ROWS, WADE_SIXTEENTHS, WAKE_ROWS, backRows, composeScene, layShadow, layWaterline, parseSceneKit, sceneColours, shadowColour, shadowShade, shadowWidth, submergedColour, wadeRows, wakeCells, waterSteps,
+  SHADOW_ROWS, WADE_SIXTEENTHS, WAKE_ROWS, backRows, composeScene, inTheWater, layShadow, layWaterline, parseSceneKit, sceneColours, shadowColour, shadowShade, shadowWidth, submergedColour, swimRows, wadeRows, wakeCells, waterSteps,
 } from '../src/index';
 
 const KIT = parseSceneKit(testSceneKitText('land'));
@@ -38,6 +38,9 @@ describe('the measures of contact', () => {
     expect([wadeRows(21, 'water'), wadeRows(21, 'shore')]).toEqual([19, 7]);
     expect([wadeRows(160, 'water'), wadeRows(2, 'water'), wadeRows(1, 'water')]).toEqual([140, 0, 0]);
     expect(wadeRows(0, 'water')).toBe(0);
+    // A swimmer sits as deep as the water under it allows, and no deeper; it is in the water while a third of it is under.
+    expect([swimRows(32, 100), swimRows(32, 28), swimRows(32, 27), swimRows(32, 9), swimRows(32, 0), swimRows(32, -3)]).toEqual([28, 28, 27, 9, 0, 0]);
+    expect([inTheWater(30, 10), inTheWater(30, 9), inTheWater(31, 10), inTheWater(18, 9), inTheWater(0, 0)]).toEqual([true, false, false, true, true]);
     // Under the surface a colour is half its own and half the water's there, each channel rounded half up.
     expect(submergedColour(0xff0000, 0x000080).toString(16)).toBe('800040');
     expect(submergedColour(0x102030, 0x102030)).toBe(0x102030);

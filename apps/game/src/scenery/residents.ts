@@ -28,7 +28,9 @@
    in the scene and in the way of no box already stood (`inTheWay`: things at different depths may overlap, but none
    runs into another on its row or hides more than a third of one behind it), animals first and then plants; with no such place it is passed
    over and `room:<setting>` (a plant: `room:flora`) is said, once for each passed over. Not given the boxes, the
-   planner stands each on the next free place, as before.
+   planner stands each on the next free place, as before. A swimmer is never passed over for shallow water alone: it
+   sits as deep as the water allows (`swimRows`), on the free water place that holds the most of it, and is passed
+   over only where no place would hold a third of it.
 
    NEAR BIRDS STAND (the ruling from art trial 0756), for every species, named or generated: no species has a flight
    picture yet, and a flyer at rest on an air place stands feet down in the sky. Until `hasFlightPicture` says a
@@ -40,12 +42,12 @@
    motion each stands at rest. */
 import type { Catalogue } from '@cf/art-format';
 import { recipeFor } from '@cf/art-recipe';
-import { wadeRows, type ScenePlaces, type SceneSlot, type SlotKind } from '@cf/art-scene';
+import { inTheWater, swimRows, wadeRows, type ScenePlaces, type SceneSlot, type SlotKind } from '@cf/art-scene';
 import type { SceneRoute } from '@cf/domain-landing';
 import { hashInt, mulberry32 } from '@cf/domain-rand';
 import { TEMPLATE_NAMES, buildTimeline, restingAction, type TemplateName } from '@cf/motion';
 import { regionHasFauna } from './profile';
-import { boxOf, fits, placedAt, rectAt, type Box, type Placed, type Standing } from './room';
+import { boxOf, fits, placedAt, rectAt, waterUnder, type Box, type Placed, type Standing } from './room';
 import { PLACEMENT_RULE, hasFlightPicture, residentClass, residentSetting, type Genome, type ResidentClass, type ResidentSetting } from './setting';
 
 export { PLACEMENT_RULE, hasFlightPicture, mediaOf, mediaSetting, residentClass, residentMedia, residentSetting } from './setting';
@@ -162,8 +164,8 @@ export function planResidents(input: Readonly<{
   boxOf?: ((genome: Genome) => Box | null) | undefined;
   /** The rows of the scene's water band, or null, and where the scene covers the band (its ground plane): a resident
    *  of the water or the shore on a bank's place in the band stands part below the surface (the painter's rule). A
-   *  wader's part below takes no room. A swimmer is drawn under water too, and stands only where the water holds
-   *  its whole box: no row of it past the band's last, no pixel of it covered. */
+   *  wader's part below takes no room. A swimmer is drawn under water too, as deep as the water under the place
+   *  holds; it takes the free place where the most of it is under, and none where less than a third would be. */
   band?: { readonly first: number; readonly last: number; readonly covered?: (x: number, y: number) => boolean } | null | undefined;
 }>): ResidentPlan {
   const { route, places } = input;
@@ -180,26 +182,30 @@ export function planResidents(input: Readonly<{
   const banked = route === 'land' || route === 'island';
   const liquid = (input.water ?? 'liquid') === 'liquid';
   const boxFor = (genome: Genome): Box | null => (input.scene === undefined || input.boxOf === undefined ? null : input.boxOf(genome));
-  /** How a box stands on a place: the rows of it under the surface, drawn for a swimmer; and for a swimmer, whether the water there holds it. */
-  const standing = (box: Box, slot: SceneSlot, setting: ResidentSetting, mirrored: boolean): { how: Standing; deep: boolean } => {
+  /** How a box stands on a place facing one way: the rows of it under the surface (a swimmer's are drawn, and as many
+   *  as the water under the place holds); and whether a swimmer is in the water there, a third of it at least. */
+  const standing = (box: Box, slot: SceneSlot, setting: ResidentSetting, mirrored: boolean): { how: Standing; swims: boolean } => {
     const band = input.band ?? null;
     const wet = banked && liquid && (setting === 'water' || setting === 'shore') && band !== null && slot.ground >= band.first && slot.ground <= band.last;
-    if (!wet) return { how: { mirrored }, deep: true };
-    const how = { mirrored, sunk: wadeRows(box.h, setting), below: setting === 'water' };
-    if (setting !== 'water') return { how, deep: true };
-    const rect = rectAt(box, slot, how);
-    let deep = rect.y1 <= band.last;
-    for (let y = slot.ground + 1; deep && band.covered !== undefined && y <= rect.y1; y++) for (let x = rect.x0; x <= rect.x1; x++) if (band.covered(x, y)) { deep = false; break; }
-    return { how, deep };
+    if (!wet) return { how: { mirrored }, swims: true };
+    if (setting !== 'water') return { how: { mirrored, sunk: wadeRows(box.h, 'shore') }, swims: true };
+    const across = rectAt(box, slot, { mirrored });
+    const sunk = swimRows(box.h, waterUnder(band, across.x0, across.x1, slot.ground, box.h));
+    return { how: { mirrored, sunk, below: true }, swims: inTheWater(box.h, sunk) };
   };
-  /** Takes the first of `free` with room for the genome out of it, and stands it there; undefined when none has. */
+  /** Takes the best of `free` with room for the genome out of it, and stands it there; undefined when none has. The
+   *  best is the first, but for a swimmer: the one where the most of it is under water. */
   const take = (genome: Genome, free: SceneSlot[], as: Resident['kind'], setting: ResidentSetting, draw: () => number): Resident | undefined => {
     const box = boxFor(genome);
-    // Facing is drawn after the place is taken: a place has room when the box fits facing either way.
-    const at = box === null ? 0 : free.findIndex((slot) => [false, true].every((mirrored) => {
-      const { how, deep } = standing(box, slot, setting, mirrored);
-      return deep && fits(box, slot, rects, input.scene!, how);
-    }));
+    let [at, most] = [box === null ? 0 : -1, -1];
+    for (let i = 0; box !== null && i < free.length; i++) {
+      // Facing is drawn after the place is taken: a place has room when the box fits facing either way.
+      const ways = [false, true].map((mirrored) => standing(box, free[i]!, setting, mirrored));
+      if (!ways.every(({ how, swims }) => swims && fits(box, free[i]!, rects, input.scene!, how))) continue;
+      const under = Math.min(...ways.map(({ how }) => how.sunk ?? 0));
+      if (under > most) [at, most] = [i, under];
+      if (setting !== 'water') break;
+    }
     if (at < 0) return undefined;
     const [slot] = free.splice(at, 1) as [SceneSlot];
     const stood = one(genome, slot, as, setting, draw);

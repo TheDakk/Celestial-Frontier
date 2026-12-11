@@ -81,7 +81,7 @@ describe('room, over a long run of worlds', () => {
       for (const route of ROUTES) for (const [stage, sizeClass] of CUTS) {
         const count = { before: 0, after: 0, some: { before: 0, after: 0 }, passed: new Map<string, number>(), crowded: 0, cut: 0, painted: 0 };
         const nothingFits: number[] = [];
-        let [swimmers, sunkBefore] = [0, 0];
+        let [swimmers, shallow] = [0, 0];
         for (let seed = 1; seed <= WORLDS; seed++) {
           const roster = rosterOf(seed);
           const { kit, composed, layers } = scene(route, stage, seed);
@@ -94,9 +94,19 @@ describe('room, over a long run of worlds', () => {
             const box = boxFor(one.genome);
             if (box === null) return null;
             const wet = banked && layers.water !== null && (one.setting === 'water' || one.setting === 'shore') && one.place.ground >= layers.water.first && one.place.ground <= layers.water.last;
-            const rect = rectAt(box, one.place, { mirrored: one.mirrored, sunk: wet ? wadeRows(box.h, one.setting as 'water' | 'shore') : 0, below: one.setting === 'water' });
-            return rect;
+            if (!wet) return rectAt(box, one.place, { mirrored: one.mirrored });
+            if (one.setting === 'shore') return rectAt(box, one.place, { mirrored: one.mirrored, sunk: wadeRows(box.h, 'shore') });
+            const across = rectAt(box, one.place, { mirrored: one.mirrored });
+            return rectAt(box, one.place, { mirrored: one.mirrored, sunk: sunkOf(box, across, one.place.ground), below: true });
           };
+          /** The rows of water the scene shows straight under a surface row between two columns: to the band's last row or the ground plane. */
+          const under = (x0: number, x1: number, surface: number): number => {
+            let rows = 0;
+            for (let y = surface + 1; y <= layers.water!.last; y++, rows++) for (let x = x0; x <= x1; x++) if (layers.ground[y * layers.w + x] !== 0) return rows;
+            return rows;
+          };
+          /** A swimmer's rows under the surface, by the rule written again here: all but its back (an eighth, 2 at least), or as many as the water holds. */
+          const sunkOf = (box: Box, across: Rect, surface: number): number => Math.min(box.h - Math.min(box.h, Math.max(2, box.h >> 3)), under(across.x0, across.x1, surface));
           /** Whether the scene shows the band's water on every pixel of a box below the surface row. */
           const held = (rect: Rect, surface: number): boolean => {
             if (rect.y1 > layers.water!.last) return false;
@@ -118,9 +128,13 @@ describe('room, over a long run of worlds', () => {
           for (const one of roomy.residents) {
             if (!banked || one.setting !== 'water' || layers.water === null) continue;
             swimmers += 1;
-            expect(held(rectOf(one)!, one.place.ground), `${source} ${route} ${stage} swimmer of seed ${seed}`).toBe(true);
+            const [box, rect] = [boxFor(one.genome)!, rectOf(one)!];
+            expect(held(rect, one.place.ground), `${source} ${route} ${stage} swimmer of seed ${seed}`).toBe(true);
+            // In the water: a third of it at least under the surface; to its back where the water is deep enough.
+            const sunk = rect.y1 - one.place.ground;
+            expect(sunk * 3, `${source} ${route} ${stage} swimmer of seed ${seed}`).toBeGreaterThanOrEqual(box.h);
+            if (sunk < box.h - Math.max(2, box.h >> 3)) shallow += 1;
           }
-          if (banked) sunkBefore += plain.residents.filter((one) => one.setting === 'water' && !held(rectOf(one)!, one.place.ground)).length;
           if (wrong(plain) > 0) count.crowded += 1;
           for (const one of roomy.residents) tiers.add(tier(one.genome));
           // Nobody is stood who was not asked for, on a place that is not the scene's, or two on one place.
@@ -143,8 +157,10 @@ describe('room, over a long run of worlds', () => {
                 for (const slot of composed.slots[kind] ?? []) {
                   const wet = box !== null && layers.water !== null && (setting === 'water' || setting === 'shore') && slot.ground >= layers.water.first && slot.ground <= layers.water.last;
                   const fitted = box !== null && [false, true].every((mirrored) => {
-                    const how = { mirrored, sunk: wet ? wadeRows(box.h, setting as 'water' | 'shore') : 0, below: setting === 'water' };
-                    return fits(box, slot, [], size, how) && (!wet || setting !== 'water' || held(rectAt(box, slot, how), slot.ground));
+                    if (!wet) return fits(box, slot, [], size, { mirrored });
+                    if (setting === 'shore') return fits(box, slot, [], size, { mirrored, sunk: wadeRows(box.h, 'shore') });
+                    const sunk = sunkOf(box, rectAt(box, slot, { mirrored }), slot.ground);
+                    return sunk * 3 >= box.h && fits(box, slot, [], size, { mirrored, sunk, below: true });
                   });
                   expect(fitted, `${source} ${route} ${stage} seed ${seed}`).toBe(false);
                 }
@@ -166,7 +182,7 @@ describe('room, over a long run of worlds', () => {
         // The share of worlds with a resident is not below today's by more than the worlds where nothing fits.
         expect(count.some.after).toBe(count.some.before - nothingFits.length);
         const passed = [...count.passed].sort().map(([gap, n]) => `${gap} ${n}`).join(', ') || 'none';
-        lines.push(`  ${source}, ${route} ${stage}: residents stood ${count.before} > ${count.after}; worlds with a resident ${count.some.before} > ${count.some.after} of ${WORLDS}; passed over: ${passed}; worlds that were crowded or cut before ${count.crowded}${route === 'land' || route === 'island' ? `; swimmers in the water ${swimmers}, and without the rule ${sunkBefore} would hang below it` : ''}`
+        lines.push(`  ${source}, ${route} ${stage}: residents stood ${count.before} > ${count.after}; worlds with a resident ${count.some.before} > ${count.some.after} of ${WORLDS}; passed over: ${passed}; worlds that were crowded or cut before ${count.crowded}${route === 'land' || route === 'island' ? `; swimmers in the water ${swimmers}, ${shallow} of them shown above their back for want of depth` : ''}`
           + (count.painted > 0 ? `; painted ${count.painted}, cut by the frame before ${count.cut}, after 0` : '')
           + (nothingFits.length > 0 ? `; nothing fits on ${nothingFits.length} worlds (seeds ${nothingFits.slice(0, 12).join(' ')}${nothingFits.length > 12 ? ' ...' : ''})` : ''));
       }

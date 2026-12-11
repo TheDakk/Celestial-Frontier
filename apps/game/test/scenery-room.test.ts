@@ -3,7 +3,7 @@ import { PIXEL_EYE } from '@cf/art-format';
 import { composeScene, parseSceneKit, standPicture, waterSteps, type ScenePlaces, type SceneSlot } from '@cf/art-scene';
 import { testSceneKitText } from '@cf/art-testparts';
 import rosters from '../../../fixtures/current/rosters.json' with { type: 'json' };
-import { boxOf, fits, paintScene, placedAt, planResidents, rectAt, sceneLayers, type Box, type Genome, type Rect, type Stood } from '../src/scenery';
+import { boxOf, fits, paintScene, placedAt, planResidents, rectAt, sceneLayers, sceneWater, type Box, type Genome, type Rect, type Stood } from '../src/scenery';
 
 // Room (the plan's rule 4): a resident takes a place only where its drawn box keeps clear of those already stood and
 // of the scene's edge.
@@ -228,36 +228,78 @@ describe('the planner stands residents only where they have room', () => {
     expect(clear).toBeGreaterThan(0);
   });
 
-  it('a swimmer is stood only where the water holds its whole box: one that would pass the band\'s last row, or be covered by the ground, takes a deeper place or is passed over with `room:water`', () => {
+  it('a swimmer is never dropped for shallow water: it takes the place where most of it is under, and is passed over only when not a third of it can be under water anywhere', () => {
     const band = { first: 171, last: 199 };
     expect(places.water.map(at)).toEqual(['320,190', '170,185']);
     const fish = (tall: number): Genome[] => [{ ...land, seed: 7100, _earthName: 'Carp', tall }];
     const boxed = (genome: Genome): Box => ({ w: 30, h: Number(genome['tall']), left: 14 });
     const swum = (tall: number, change: Partial<Parameters<typeof planResidents>[0]> = {}) => plan(fish(tall), { boxOf: boxed, band, ...change });
     const where = (stood: ReturnType<typeof swum>): unknown[] => [stood.residents.map((one) => `${one.setting} ${at(one.place)}`), stood.gaps];
-    // 10 rows tall: 2 of back, 8 under, to row 198: the first place holds it.
+    // The first place has 9 rows of water under it, the second 14. 10 and 11 rows tall want 8 and 9 under: both
+    // places hold that, and it takes the first.
     expect(where(swum(10))).toEqual([['water 320,190'], []]);
     expect(where(swum(11))).toEqual([['water 320,190'], []]);
-    // 12 tall would reach row 200 there; from the second place, five rows farther, row 195: it stands there.
+    // 12 tall wants 10 under: the second place holds more of it, and it stands there. So does one far taller than the water is deep.
     expect(where(swum(12))).toEqual([['water 170,185'], []]);
-    expect(where(swum(16))).toEqual([['water 170,185'], []]);
-    // 17 tall passes the band from either place: none is stood, and it is said.
-    expect(where(swum(17))).toEqual([[], ['room:water']]);
+    expect(where(swum(17))).toEqual([['water 170,185'], []]);
+    expect(where(swum(42))).toEqual([['water 170,185'], []]);
+    // 43 tall: 14 rows is under a third of it, there or anywhere: it is passed over, and it is said.
+    expect(where(swum(43))).toEqual([[], ['room:water']]);
     expect(where(swum(64))).toEqual([[], ['room:water']]);
-    // A pool cut from the ground: the ground plane covers the band from row 193 round the first place.
+    // With the deeper place taken by another, the first will do while a third of it is under: 27 tall, 9 rows.
+    const taken = (tall: number) => plan(fish(tall), { boxOf: boxed, band, places: { ...places, water: [places.water[0]!] } });
+    expect(where(taken(27))).toEqual([['water 320,190'], []]);
+    expect(where(taken(28))).toEqual([[], ['room:water']]);
+    // A pool cut from the ground: the ground plane covers the band from row 193 round the first place: 2 rows of water there.
     const covered = (x: number, y: number): boolean => y >= 193 && x >= 300 && x <= 340;
     expect(where(swum(4, { band: { ...band, covered } }))).toEqual([['water 320,190'], []]);
     expect(where(swum(10, { band: { ...band, covered } }))).toEqual([['water 170,185'], []]);
-    // Covered at one column of its box only: still no room there.
+    expect(where(plan(fish(6), { boxOf: boxed, band: { ...band, covered }, places: { ...places, water: [places.water[0]!] } }))).toEqual([['water 320,190'], []]);
+    expect(where(plan(fish(7), { boxOf: boxed, band: { ...band, covered }, places: { ...places, water: [places.water[0]!] } }))).toEqual([[], ['room:water']]);
+    // Covered at one column of its box only: the water is as deep as its shallowest column.
     expect(where(swum(10, { band: { ...band, covered: (x, y) => y === 198 && x === 320 + 15 } }))).toEqual([['water 170,185'], []]);
     expect(where(swum(10, { band: { ...band, covered: (x, y) => y === 198 && x === 320 + 16 } }))).toEqual([['water 320,190'], []]);
-    // Under ice or on a dry bed no swimmer is stood at all, as before; and one at the shore still wades wherever the place is.
+    // Under ice or on a dry bed no swimmer is stood at all, as before.
     expect(where(swum(10, { water: 'frozen' }))).toEqual([[], ['places:water']]);
     // Not told the band, the planner cannot say how deep the water is: it stands the swimmer as it did.
     expect(where(swum(64, { band: undefined }))[0]).toEqual(['water 320,190']);
-    // Two swimmers side by side on one row span need room for both boxes: rule 4.
+    // Two swimmers on one row running into each other: rule 4, as for any two.
     const pair = plan([...fish(10), { ...land, seed: 7101, _earthName: 'Sea Urchin', tall: 10 }], { boxOf: (genome) => ({ w: 200, h: Number(genome['tall']), left: 99 }), band });
     expect([pair.residents.length, pair.gaps]).toEqual([1, ['room:water']]);
+  });
+
+  it('a swimmer too tall for its water is drawn as the planner stood it: its lowest row on the band\'s last or above the ground plane, the rest above the surface', () => {
+    const scene = composed();
+    const layers = sceneLayers(scene, { seed: 133, light: 'day', aurora: false, era: 'none', tint: null });
+    const table = Array.from({ length: PIXEL_EYE + 1 }, (_, v) => (v === PIXEL_EYE ? PINK : 0));
+    const water = sceneWater(layers)!;
+    const steps = waterSteps(layers.water!.base, layers.water!.mixes);
+    const bare = paintScene(layers, kit, 'day', 'land', { swimmers: [], stood: [], falling: null, seed: 133, ms: 0 });
+    let [shallow, whole] = [0, 0];
+    for (const tall of [8, 14, 20, 30, 40]) for (const mirrored of [false, true]) for (const place of scene.slots.water) {
+      const picture = lopsided(30, tall);
+      const box = boxOf(picture)!;
+      const frame = paintScene(layers, kit, 'day', 'land', { swimmers: [], stood: [{ picture: { buffer: picture, table, rim }, x: place.x, ground: place.ground, mirrored, kind: 'animal', setting: 'water', name: 'fish' }], falling: null, seed: 133, ms: 0 });
+      const label = `${tall} tall on ${place.name} ${mirrored}`;
+      // Everything of it the frame shows: its own colour, and under water colours that are not the scene's.
+      const drawn = paintedBox(frame.w, frame.h, (i) => frame.pixels[i] !== bare.pixels[i] && !steps.isWater(frame.pixels[i]!) && layers.frame[i] === 0)!;
+      expect(drawn.y1, label).toBeLessThanOrEqual(water.last);
+      for (let x = drawn.x0; x <= drawn.x1; x++) for (let y = place.ground + 1; y <= drawn.y1; y++) expect(water.covered(x, y), `${label} ${x},${y}`).toBe(false);
+      // Its own colour reaches from its top to the surface; all of it is accounted for: above plus under is its height.
+      const pink = paintedBox(frame.w, frame.h, (i) => frame.colours[frame.pixels[i]!] === PINK)!;
+      expect(pink.y1, label).toBe(place.ground);
+      const above = pink.y1 - pink.y0 + 1;
+      expect(above).toBeGreaterThanOrEqual(Math.max(2, tall >> 3));
+      if (above > Math.max(2, tall >> 3)) shallow += 1; else whole += 1;
+      expect(frame.gaps).toEqual([]);
+      // Where the planner would stand it is where it is drawn.
+      const sunk = tall - above;
+      const placed = rectAt(box, place, { mirrored, sunk, below: true });
+      expect([placed.y0, placed.x0, placed.x1], label).toEqual([pink.y0, pink.x0, pink.x1]);
+      if (sunk >= 2) expect(drawn.y1, label).toBe(placed.y1);
+    }
+    expect(shallow).toBeGreaterThan(4);
+    expect(whole).toBeGreaterThan(2);
   });
 
   it('the recorded worlds with small boxes: the plan under every rule and route is the plan without boxes', () => {
