@@ -123,20 +123,26 @@ describe('the check of the art packs, on packs built from the placeholder art', 
     expect((JSON.parse(readFileSync((await built(ART())).manifestPath, 'utf8')) as { packs: Listed[] }).packs.map((pack) => pack.provides?.species ?? [])).toEqual([[], ['albatross', 'aloe', 'seaurchin', 'snail'], [], []]);
     // A species left out: the game would never ask this pack for the snail.
     const left = await lied((packs) => { species(packs).provides!.species = ['albatross', 'aloe', 'seaurchin']; });
-    expect(left[0]).toMatch(/^pack manifest: pack species-avian-albatross: it is said to provide \{"species":\["albatross","aloe","seaurchin"\].* and its text holds \{"species":\["albatross","aloe","seaurchin","snail"\]/);
-    // And by the walk that shares none of the tool's code: the snail and what is its own are provided by no pack.
+    // The snail and what is its own are provided by no pack.
     expect(left).toContain('pack manifest: the species snail is held by species-avian-albatross and provided by no pack');
     expect(left).toContain('pack manifest: the scaffold gastropod/snail/medium is held by species-avian-albatross and provided by no pack');
     // A species it does not hold: the game would ask it for a wolf it cannot give.
-    expect((await lied((packs) => { species(packs).provides!.species!.push('wolf'); }))[0]).toMatch(/^pack manifest: pack species-avian-albatross: it is said to provide .*"wolf"/);
+    expect(await lied((packs) => { species(packs).provides!.species!.push('wolf'); })).toEqual(['pack manifest: the species wolf is held by no pack and provided by species-avian-albatross']);
     // A kind of part moved to another pack's entry: said of both packs, and of the two that now provide it.
     const moved = await lied((packs) => {
       const from = packs[0]!.provides!.families![0]!;
       const slot = Object.keys(from.slots!)[0]!;
       species(packs).provides!.families = [...(species(packs).provides!.families ?? []), { family: from.family, tier: from.tier, slots: { [slot]: [from.slots![slot]![0]!] } }];
     });
-    expect(moved.some((fault) => fault.startsWith('pack manifest: pack species-avian-albatross: it is said to provide '))).toBe(true);
-    expect(moved.some((fault) => /^pack manifest: the parts .* is said to be provided by parts-shared and species-avian-albatross: by one pack alone$/.test(fault))).toBe(true);
+    expect(moved.length).toBe(1);
+    expect(moved[0]).toMatch(/^pack manifest: the parts \S+ are held by parts-shared and provided by parts-shared and species-avian-albatross$/);
+    // A pack that needs what another pack that is not shared brings cannot be read by need: named.
+    const apart = await built(ART());
+    const texts = (JSON.parse(readFileSync(apart.manifestPath, 'utf8')) as { packs: (Listed & { kind: string; file: string })[] }).packs.filter((pack) => pack.kind === 'parts')
+      .map((pack) => ({ name: pack.name, provides: pack.provides, text: readFileSync(join(apart.packsDir, pack.file), 'utf8') }));
+    expect(providedOnce(texts)).toEqual([]);
+    expect(providedOnce(texts.map((pack) => (pack.name === 'species-avian-albatross' ? { ...pack, text: pack.text.replace('ramp albatross-accent 5 6 7 8', 'ramp albatross-accent 5 6 7 99999') } : pack)))[0])
+      .toBe('pack species-avian-albatross: it is not read after the shared packs alone: palette: colour 99999 used but not defined');
   });
 
   it('each thing the packs hold is provided by the one pack whose text holds it: read from the texts by the game\'s parser, with none of the tool\'s code', async () => {

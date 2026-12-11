@@ -15,7 +15,6 @@ import { buildCatalogue, createCreaturePictures } from '../../apps/game/src/crea
 import { parseManifest } from '../../apps/game/src/packs/manifest';
 import type { PackEntry } from '../../apps/game/src/packs/manifest';
 import { readSceneKits } from '../../apps/game/src/scenery/scene-kits';
-import { providesFaults } from '../../tools/build-packs.mjs';
 import { checkInterface } from '../../tools/check-interface.mjs';
 import { checkSceneKit } from '../../tools/check-scene.mjs';
 import { verifyPacks } from '../../tools/verify-packs.mjs';
@@ -205,9 +204,12 @@ const TELL = '\u0000';
  * stand-in and species it holds must be provided, by the manifest's words, by that pack and by no other; and nothing
  * is provided that no pack holds. `packs` are the parts packs in the manifest's order. A species' key provides its own
  * scaffold (`<family>/<key>/<tier>`) and its own parts (of its line's family and tier, their kind `<key>` or ending
- * `-<key>`). A pack that cannot be read so is passed over here: the tool's own check names it.
+ * `-<key>`). A pack that cannot be read so is a fault by its name: the game reads a pack by need, after the shared
+ * packs alone. With `whole` false (some listed pack is not among `packs`) only what the packs given hold is judged:
+ * what is provided and held by none of them may be an absent pack's.
  */
-export function providedOnce(packs: ReadonlyArray<{ name: string; text: string; provides?: Provides | undefined }>): string[] {
+export function providedOnce(packs: ReadonlyArray<{ name: string; text: string; provides?: Provides | undefined }>, whole = true): string[] {
+  const faults: string[] = [];
   const holders = new Map<string, Set<string>>();
   const providers = new Map<string, Set<string>>();
   const note = (map: Map<string, Set<string>>, what: string, pack: string): void => { map.set(what, (map.get(what) ?? new Set()).add(pack)); };
@@ -233,7 +235,12 @@ export function providedOnce(packs: ReadonlyArray<{ name: string; text: string; 
   };
   for (const pack of packs.filter((one) => one.provides?.shared === true)) {
     const before = shared.catalogue();
-    try { shared.add(pack.text); } catch { continue; }
+    try {
+      shared.add(pack.text);
+    } catch (error) {
+      faults.push(`pack ${pack.name}: it is not read after the shared packs before it: ${error instanceof Error ? error.message : String(error)}`);
+      continue;
+    }
     sharedTexts.push(pack.text);
     take(pack.name, before, shared.catalogue());
   }
@@ -243,7 +250,10 @@ export function providedOnce(packs: ReadonlyArray<{ name: string; text: string; 
     try {
       for (const text of sharedTexts) reader.add(text);
       reader.add(pack.text);
-    } catch { continue; }
+    } catch (error) {
+      faults.push(`pack ${pack.name}: it is not read after the shared packs alone: ${error instanceof Error ? error.message : String(error)}`);
+      continue;
+    }
     take(pack.name, base, reader.catalogue());
   }
 
@@ -266,12 +276,11 @@ export function providedOnce(packs: ReadonlyArray<{ name: string; text: string; 
     for (const one of scaffolds) for (const owner of ownerOf(one.family, one.tier, one.name)) note(providers, scaffold(one.family, one.name, one.tier), owner);
   }
 
-  const faults: string[] = [];
   const said = (names: Set<string> | undefined): string => (names === undefined ? 'no pack' : [...names].sort().join(' and '));
   for (const what of [...new Set([...holders.keys(), ...providers.keys()])].sort()) {
     const [holds, provides] = [holders.get(what), providers.get(what)];
     const right = holds !== undefined && provides !== undefined && holds.size === 1 && provides.size === 1 && [...holds][0] === [...provides][0];
-    if (right) continue;
+    if (right || (!whole && holds === undefined)) continue;
     const [noun, id, verb] = what.split(TELL) as [string, string, string];
     faults.push(`${noun} ${id} ${verb} held by ${said(holds)} and provided by ${said(provides)}`);
   }
@@ -307,10 +316,10 @@ export async function checkArtPacks({ manifestPath, packsDir }: { manifestPath: 
   const parts = textsOf('parts');
   // What each present parts pack is said to provide is what its text holds, read after the shared packs alone: the
   // game asks for a pack by what the manifest says of it. Held only while every shared pack is there to read after.
-  // Twice over: by the build tool's own check, and, when every pack is here, by a walk that shares none of its code
-  // (providedOnce): each thing held is provided by the one pack that holds it.
+  // By a walk that shares none of the build tool's code (providedOnce): each thing a text holds is provided by the
+  // one pack that holds it. The tool's own check ran when the manifest was built.
   const sharedListed = listed.filter((pack) => pack.provides?.shared === true);
-  if (sharedListed.every((pack) => present.some((held) => held.name === pack.name))) manifest.push(...[...providesFaults(parts, catalogueReader), ...(lacking.length === 0 ? providedOnce(parts) : [])].map((fault) => `pack manifest: ${fault}`));
+  if (sharedListed.every((pack) => present.some((held) => held.name === pack.name))) manifest.push(...providedOnce(parts, lacking.length === 0).map((fault) => `pack manifest: ${fault}`));
   if (parts.length === 0) {
     lines.push('art packs: no parts pack is present: no species and no growth form is composed');
   } else {
