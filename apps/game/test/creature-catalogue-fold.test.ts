@@ -3,11 +3,18 @@ import { parseCatalogueText } from '@cf/art-format';
 import type { Catalogue } from '@cf/art-format';
 import { buildCatalogue } from '../src/creature';
 
-// Every text the format's parser is handed, by its length: what the cost of a build is counted from.
+// Every text the format is handed to read, by its length: what the cost of a build is counted from.
 const parsed = vi.hoisted(() => ({ lengths: [] as number[] }));
 vi.mock('@cf/art-format', async (original) => {
   const real = await original<typeof import('@cf/art-format')>();
-  return { ...real, parseCatalogueText: (text: string, base?: Catalogue) => { parsed.lengths.push(text.length); return real.parseCatalogueText(text, base); } };
+  return {
+    ...real,
+    parseCatalogueText: (text: string) => { parsed.lengths.push(text.length); return real.parseCatalogueText(text); },
+    catalogueReader: () => {
+      const reader = real.catalogueReader();
+      return { add: (text: string) => { parsed.lengths.push(text.length); reader.add(text); }, catalogue: () => reader.catalogue() };
+    },
+  };
 });
 
 /**
@@ -46,6 +53,9 @@ const BODY = `${part(TORSO, '1')}\n${SCAFFOLD}\nfallback quadruped ${TORSO}\n${S
 /** A text nothing takes, so every case below is built pack by pack. */
 const BAD = 'part nonsense\n';
 
+/** Every list of a catalogue in its order, which toEqual does not compare for a Map or for the keys of a record. */
+const order = (c: Catalogue): unknown => [[...c.parts.keys()], [...c.scaffolds.keys()], [...c.fallbacks], [...c.species.keys()], Object.keys(c.palette.ramps), c.palette.colours, Object.keys(c.palette)];
+
 const CASES: Record<string, readonly string[]> = {
   'a second part in a later pack': [PALETTE, BODY, `# again\n${part(TAIL, '4')}\n${part(TORSO, '3')}`, part(HEAD, '2')],
   'a second scaffold in a later pack': [PALETTE, BODY, `${part(HEAD, '2')}${SCAFFOLD}`, part(TAIL, '4')],
@@ -59,6 +69,9 @@ const CASES: Record<string, readonly string[]> = {
   'a line that does not parse after a second part in the same pack': [PALETTE, BODY, `${part(TORSO, '3')}\nnonsense here\n`, `${part(HEAD, '2')}\nnonsense here\n`],
   'the palette pack given last': [`${BODY}\npalette\nramp s 0 1 1 4\n`, `${part(HEAD, '2')}\nspecies otter quadruped medium legs=4 eyes=2 iris=0 tail=1 eyeHighlight=4\n`, part(TAIL, '4'), BAD, PALETTE],
   'two refused packs, and settings a refused pack gave': [PALETTE, `palette\noutline 4\neye 4\neyeHighlight 4\nglow 1\n${BAD}`, BODY, `${part(HEAD, '2')}\n${part(TORSO, '3')}`, part(HEAD, '5'), 'palette\ncolour 2 ff0000\neye 2\n'],
+  'packs that each add a part, a scaffold, a stand-in, a species, a ramp and a colour': [PALETTE, BODY, BAD,
+    `${part(HEAD, '2')}\n${SCAFFOLD.replace('sturdy', 'lean')}\nfallback fish ${HEAD}\nspecies otter quadruped medium legs=4 eyes=2 iris=0 tail=1\npalette\ncolour 3 0000ff\nramp b 3 3 3 3\n`,
+    `${part(TAIL, '4')}\n${SCAFFOLD.replace('sturdy', 'agile')}\nfallback bird ${TAIL}\nspecies stoat quadruped medium legs=4 eyes=2 iris=0 tail=1\npalette\ncolour 2 ff0000\nramp a 2 2 2 2\n`],
   'every pack refused': [BAD, `fallback fish ${HEAD}\n`],
   'packs with no line end at their end, and empty ones': [PALETTE.trimEnd(), '', part(TORSO, '1').trimEnd(), '# nothing', BAD.trimEnd(), part(TORSO, '3').trimEnd(), `${part(HEAD, '2')}\n\n`, `\n\n${part(TORSO, '6')}`],
   'a pack that needs a later pack: the joined text is taken': [`fallback quadruped ${TORSO}\npalette\nramp s 0 1 1 4\n`, part(TORSO, '1'), PALETTE],
@@ -74,7 +87,7 @@ describe('the catalogue built pack by pack answers as the one that read the join
       expect(built.refused).toEqual(old.refused);
       expect(built.problems).toEqual(old.problems);
       expect(built.catalogue).toEqual(old.catalogue);
-      expect([...built.catalogue.parts.keys()]).toEqual([...old.catalogue.parts.keys()]);
+      expect(order(built.catalogue)).toEqual(order(old.catalogue));
     });
   }
 

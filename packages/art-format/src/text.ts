@@ -110,23 +110,37 @@ const isIris = (v: number): boolean => v >= PIXEL_IRIS && v < OWN_RAMP_FIRST;
  */
 const layerValueOk = (name: string, v: number): boolean => (GUIDE_LAYERS.includes(name) ? v <= 15 : v <= 12 || isOwnRamp(v));
 
-/** The colour indices each catalogue read here defines: its `colours` cannot say, a gap below the highest index being a 0 like black. */
-const coloursDefined = new WeakMap<Catalogue, ReadonlySet<number>>();
 const INSIDE = ': the text begins inside a block, and a text read after a catalogue already taken must begin with palette, part, scaffold, fallback or species';
+/**
+ * What has been read so far: the catalogue, and the colour indices it defines, which its `colours` cannot say (a gap
+ * below the highest index is a 0 there, like black).
+ */
+interface Taken { readonly catalogue: Catalogue; readonly defined: ReadonlySet<number> }
+
+/** Reads a text of the format: the whole of a catalogue. A text that breaks a rule is refused whole, by an error in words. */
+export function parseCatalogueText(text: string): Catalogue {
+  return readText(text).catalogue;
+}
 
 /**
- * Reads a text of the format. With `base`, a catalogue already taken (one this function returned), the text is read as
- * the next after the texts of that catalogue: what it defines must not be held by `base` or by the text itself, what it
- * needs (a stand-in's part, a colour) may be held by either, and the catalogue returned holds both. `base` is only
- * read: a refused text leaves it as it was. The words and line numbers are those of the text alone, and it must begin
- * its own blocks: unlike the same text joined after the others, it cannot go on with their last part, scaffold or palette.
+ * Reads texts one after another into one catalogue, each read once: the catalogue of the same texts joined, for texts
+ * that each begin their own blocks. `add` reads a text as the next: what it defines must not be held by the texts
+ * taken before or by the text itself, and what it needs (a stand-in's part, a colour) may be held by either. It throws
+ * as parseCatalogueText does, with the words and line numbers of the text alone, and a refused text leaves the reader
+ * as it was. Unlike the same text joined after the others, a text cannot go on with their last part, scaffold or
+ * palette: one that begins inside a block is refused by name. `catalogue` is what the texts taken so far hold; one it
+ * returned is not changed by a later `add`.
  */
-export function parseCatalogueText(text: string, base?: Catalogue): Catalogue {
-  // Without a record of its own, every colour of `base` counts as defined: a catalogue not read here has no gaps to tell.
-  const baseColours: ReadonlySet<number> | undefined = base && (coloursDefined.get(base) ?? new Set(base.palette.colours.keys()));
-  const colourDefined = (index: number): boolean => definedColours.has(index) || baseColours?.has(index) === true;
+export function catalogueReader(): { add(text: string): void; catalogue(): Catalogue } {
+  let taken = readText('');
+  return { add: (text) => { taken = readText(text, taken); }, catalogue: () => taken.catalogue };
+}
+
+function readText(text: string, after?: Taken): Taken {
+  const base = after?.catalogue;
+  const colourDefined = (index: number): boolean => definedColours.has(index) || after?.defined.has(index) === true;
   /** After a line that only a block of the text before could hold: said by name while the text has begun no block of its own. */
-  const inside = (): string => (base !== undefined && !begun ? INSIDE : '');
+  const inside = (): string => (after !== undefined && !begun ? INSIDE : '');
   let begun = false;
   const parts = new Map<string, Part>();
   const scaffolds = new Map<string, Scaffold>();
@@ -410,14 +424,10 @@ export function parseCatalogueText(text: string, base?: Catalogue): Catalogue {
   for (const { key, line, index } of speciesColours) {
     if (!colourDefined(index)) throw new Error(`species ${key} line ${line}: eyeHighlight colour ${index} is not defined`);
   }
-  // Nothing was refused: only now is what the text holds joined to what `base` holds, in a catalogue of its own.
+  // Nothing was refused: only now is what the text holds joined to what was taken before, in a catalogue of its own.
   const set = base?.palette ?? { outline: 0, eye: 0, eyeHighlight: 0, glow: 0 };
   const settings = { outline: palette.outline ?? set.outline, eye: palette.eye ?? set.eye, eyeHighlight: palette.eyeHighlight ?? set.eyeHighlight, glow: palette.glow ?? set.glow };
-  if (base === undefined) {
-    const alone: Catalogue = { parts, scaffolds, palette: { colours, ramps, ...settings }, fallbacks, species };
-    coloursDefined.set(alone, definedColours);
-    return alone;
-  }
+  if (after === undefined || base === undefined) return { catalogue: { parts, scaffolds, palette: { colours, ramps, ...settings }, fallbacks, species }, defined: definedColours };
   const allColours = [...base.palette.colours];
   while (allColours.length < colours.length) allColours.push(0);
   for (const index of definedColours) allColours[index] = colours[index] as number;
@@ -426,8 +436,7 @@ export function parseCatalogueText(text: string, base?: Catalogue): Catalogue {
     parts: new Map([...base.parts, ...parts]), scaffolds: new Map([...base.scaffolds, ...scaffolds]), palette: finished,
     fallbacks: new Map([...base.fallbacks, ...fallbacks]), species: new Map([...base.species, ...species]),
   };
-  coloursDefined.set(both, new Set([...(baseColours as ReadonlySet<number>), ...definedColours]));
-  return both;
+  return { catalogue: both, defined: new Set([...after.defined, ...definedColours]) };
 }
 
 function pixelChar(v: number): string {
