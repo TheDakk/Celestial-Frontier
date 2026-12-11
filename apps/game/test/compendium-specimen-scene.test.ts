@@ -6,7 +6,7 @@ import { testSceneKitText } from '@cf/art-testparts';
 import { earthLandingComposition, landingSceneRoute } from '@cf/domain-landing';
 import { biomeOf } from '@cf/domain-strays';
 import { readSceneKits } from '../src/scenery';
-import { largestShare, specimenScene, type SceneWorld } from '../src/screens/compendium-scene';
+import { homeShare, specimenScene, type SceneWorld } from '../src/screens/compendium-scene';
 import { SOL, solWorld, worldFacts } from './landing-support';
 
 const ROUTES = ['land', 'island', 'reef', 'abyss', 'deck'] as const;
@@ -39,23 +39,29 @@ describe('the scene of a species\' home world', () => {
     expect([biomeOf(MARS.planet, MARS.band, false)!['k'], mars.regionKey, mars.route, mars.standIn, mars.kit]).toEqual(['dunesea', 'dunesea', 'land', true, kits.kitFor('dunesea', 'land')!.kit.biome]);
   });
 
-  it('a world with no anchor biome (Earth) is shown in the region its landings most often meet: the largest share of its own table, whatever kits are loaded', () => {
+  it('a world with no anchor biome (Earth) is shown in the land region its landings most often meet: the largest share among its regions of the land route, whatever kits are loaded', () => {
     const kits = kitsOf(...ROUTES);
     expect(biomeOf(EARTH.planet, EARTH.band, true)).toBeNull();
-    // Earth's table: the open sea is 58 parts of 99.5, far the largest; a terran landing there is by the island route.
+    // Earth's table: the open sea is far the largest share (58 parts of 99.5), but a landing there is by the island
+    // route. Of the regions landed on by the land route the temperate one is the largest: 7 parts of 99.5.
     const shares = earthLandingComposition();
+    const routeOf = (key: string) => landingSceneRoute('terran', key);
     const largest = shares.reduce((best, share) => (share.pct > best.pct ? share : best));
-    expect([largest.biome.k, Math.round(largest.pct * 1000), landingSceneRoute('terran', largest.biome.k)]).toEqual(['opensea', 583, 'island']);
+    const onLand = shares.filter((share) => routeOf(share.biome.k) === 'land');
+    const largestLand = onLand.reduce((best, share) => (share.pct > best.pct ? share : best));
+    expect([largest.biome.k, routeOf(largest.biome.k), largestLand.biome.k, Math.round(largestLand.pct * 1000)]).toEqual(['opensea', 'island', 'temperate', 70]);
     const earth = specimenScene({ kits: () => kits }, EARTH, SIZE)!;
-    expect([earth.regionKey, earth.route, earth.kit, earth.standIn]).toEqual(['opensea', 'island', 'opensea', false]);
-    // The region is the world's, not the kits': with other kits loaded, or in another order, it is the open sea still.
-    for (const loaded of [kitsOf('land'), kitsOf('reef', 'land'), kitsOf('land', 'reef', 'deck')]) {
+    expect([earth.regionKey, earth.route, earth.kit, earth.standIn]).toEqual(['temperate', 'land', 'temperate', false]);
+    // The region is the world's, not the kits': with other kits loaded, or in another order, it is the same.
+    for (const loaded of [kitsOf('island'), kitsOf('reef', 'island'), kitsOf('island', 'reef', 'deck')]) {
       const one = specimenScene({ kits: () => loaded }, EARTH, SIZE)!;
-      expect([one.regionKey, one.route, one.standIn]).toEqual(['opensea', 'island', true]);
+      expect([one.regionKey, one.route, one.standIn]).toEqual(['temperate', 'land', true]);
     }
-    // Of two equal shares the table's first is taken.
-    expect(largestShare([{ biome: { k: 'a' }, pct: 0.4 }, { biome: { k: 'b' }, pct: 0.4 }, { biome: { k: 'c' }, pct: 0.2 }])).toBe('a');
-    expect(largestShare([])).toBeNull();
+    // Of two equal shares the table's first is taken; a table with no region of the land route gives its largest of all.
+    const share = (k: string, pct: number) => ({ biome: { k }, pct });
+    expect(homeShare([share('sea', 0.5), share('a', 0.2), share('b', 0.2), share('c', 0.1)], (k) => (k === 'sea' ? 'island' : 'land'))).toBe('a');
+    expect(homeShare([share('sea', 0.3), share('reef', 0.7)], () => 'island')).toBe('reef');
+    expect(homeShare([], () => 'land')).toBeNull();
   });
 
   it('a region with no kit of its own is drawn with the stand-in the landing would take; with no kit loaded there is no scene', () => {

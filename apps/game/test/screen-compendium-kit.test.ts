@@ -59,7 +59,7 @@ describe('the card in the kit', () => {
     const card = page.card()!;
     const portrait = card.querySelector<HTMLElement>('.codex-portrait')!;
     expect([portrait.querySelector('.kit-window') !== null, skinned(portrait.querySelector('.kit-window'), 'viewing-window-frame'), portrait.querySelector<HTMLElement>('.codex-window-stage')!.dataset['scene'], portrait.querySelector('canvas.specimen-art') !== null])
-      .toEqual([true, true, 'opensea', true]);
+      .toEqual([true, true, 'temperate', true]);
     const travel = card.querySelector<HTMLElement>('[data-codex="travel"]')!;
     expect([travel.classList.contains('kit-button'), skinned(travel, 'button-rest'), travel.textContent]).toEqual([true, true, 'Earth']);
     const stats = [...card.querySelectorAll<HTMLElement>('.codex-stat')];
