@@ -195,6 +195,8 @@ describe('Settings', () => {
         await settled();
       },
       async (page) => { page.env.bus.emit('pack:status', { name: 'interface', state: 'standin', detail: 'absent' }); page.env.bus.emit('pack:status', { name: 'b', state: 'ready', detail: null }); page.env.bus.emit('pack:status', { name: 'c', state: 'refused', detail: 'wrong-hash' }); },
+      // More packs not ready than Status names one by one.
+      async (page) => { for (let i = 0; i < 10; i++) page.env.bus.emit('pack:status', { name: `species-${i}`, state: 'standin', detail: 'offline' }); },
       async (page) => { page.env.bus.emit('creature:catalogue', { packs: 2, refused: ['species-fish: line 1: bad name x'] }); },
     ];
     // What the browser answers about keeping the save changes one row's words and nothing else: every state is
@@ -251,11 +253,69 @@ describe('Settings', () => {
     // The Star Atlas's, the Compendium's and the Missions' places in the dock, and the nameplate's mark, each ask for an icon the stand-in sheet does not draw yet: Status counts the four.
     expect([facts()['Missing icons'], [...new Set(interfaceGaps.icons)].sort()]).toEqual(['4', ['atlas', 'compendium', 'missions', 'rank']]);
     page.env.bus.emit('pack:status', { name: 'interface', state: 'refused', detail: 'wrong-hash' });
-    expect(facts()['Art packs']).toBe('interface refused');
+    expect([facts()['Art packs'], facts()['']]).toEqual(['0 ready of 1', 'interface refused']);
     const revision = page.runtime.revision;
     page.control('sound').click();
     await page.loop.flush();
     expect(facts()['Save revision']).toBe(String(revision + 1));
+  });
+
+  it('Status counts the art packs in one row and names only those that are not ready: the refused first, eight at most, the rest counted', async () => {
+    const page = await bootPage();
+    page.openSettings();
+    type Row = [string, string[]];
+    const all = (): Row[] => [...page.panel().querySelectorAll('[data-set="status"] .row')]
+      .map((row): Row => [row.querySelector('.row-label')!.textContent!, [...row.querySelectorAll('.row-value')].map((value) => value.textContent!)]);
+    /** The rows of the art packs: from the one labelled so to the row before the interface art. */
+    const packs = (): Row[] => all().slice(all().findIndex(([label]) => label === 'Art packs'), all().findIndex(([label]) => label === 'Interface art'));
+    const told = (name: string, state: 'ready' | 'standin' | 'refused'): void => { page.env.bus.emit('pack:status', { name, state, detail: state === 'ready' ? null : 'absent' }); };
+    expect(packs()).toEqual([['Art packs', ['None listed']]]);
+    const before = all().length;
+    // Several hundred packs, every one ready: one row, and Status no longer than it was.
+    for (let i = 0; i < 300; i++) told(`species-quadruped-${i}`, 'ready');
+    expect(packs()).toEqual([['Art packs', ['300', 'ready of', '300']]]);
+    expect(all().length).toBe(before);
+    // One absent and one refused: each named under the count with what it came to, the refused first.
+    told('scene-temperate', 'standin');
+    told('interface', 'refused');
+    expect(packs()).toEqual([['Art packs', ['300', 'ready of', '302']], ['', ['interface', 'refused']], ['', ['scene-temperate', 'stand-in']]]);
+    // Ten more absent, and a refused one told last: eight are named, the refused two first, and the rest are counted.
+    for (let i = 0; i < 10; i++) told(`parts-growth-${i}`, 'standin');
+    told('parts-shared', 'refused');
+    expect(packs()).toEqual([
+      ['Art packs', ['300', 'ready of', '313']],
+      ['', ['interface', 'refused']], ['', ['parts-shared', 'refused']], ['', ['scene-temperate', 'stand-in']],
+      ...[0, 1, 2, 3, 4].map((i): Row => ['', [`parts-growth-${i}`, 'stand-in']]),
+      ['', ['5', 'more not ready']],
+    ]);
+    // A pack that comes to be ready leaves the names and joins the count.
+    told('interface', 'ready');
+    told('parts-growth-0', 'ready');
+    expect(packs().slice(0, 3)).toEqual([['Art packs', ['302', 'ready of', '313']], ['', ['parts-shared', 'refused']], ['', ['scene-temperate', 'stand-in']]]);
+    expect(packs().at(-1)).toEqual(['', ['3', 'more not ready']]);
+    expect(packs().length).toBe(10);
+    // The numbers and the names are data; the words between them are the page's language.
+    const other = await bootPage({ search: '?locale=qps-ploc' });
+    other.openSettings();
+    for (let i = 0; i < 10; i++) other.env.bus.emit('pack:status', { name: `parts-growth-${i}`, state: i === 0 ? 'ready' : 'standin', detail: null });
+    const shown = [...other.panel().querySelectorAll('[data-set="status"] .row')].map((row) => [...row.querySelectorAll('.row-value')].map((value) => value.textContent!));
+    expect(shown).toContainEqual(['1', pseudoLocalize('ready of'), '10']);
+    expect(shown).toContainEqual(['parts-growth-1', pseudoLocalize('stand-in')]);
+    expect(shown).toContainEqual(['1', pseudoLocalize('more not ready')]);
+  });
+
+  it('the page offers Status with many art packs, some of them not ready, to the layout check', async () => {
+    const page = await bootPage();
+    const fixture = page.registry.screens().find((screen) => screen.id === 'settings')!.fixtures.find((state) => state.id === 'settings-packs')!;
+    fixture.setup({ bus: page.env.bus, sizeClass: () => 'compact', inputMode: () => 'touch' });
+    page.openSettings();
+    const rows = [...page.panel().querySelectorAll('[data-set="status"] .row')].map((row) => [...row.querySelectorAll('.row-value')].map((value) => value.textContent!));
+    const at = rows.findIndex((row) => row[1] === 'ready of');
+    // The count, eight names (the longest name a pack has among them) and the row of the rest.
+    expect(rows[at]).toEqual(['120', 'ready of', '134']);
+    expect(rows.slice(at + 1, at + 10).map((row) => row[1])).toEqual(['refused', 'refused', ...Array.from({ length: 6 }, () => 'stand-in'), 'more not ready']);
+    expect(rows.slice(at + 1, at + 9).some((row) => row[0] === 'parts-quadruped-large-nearLimbs-flipper-fourwinged')).toBe(true);
+    expect(rows[at + 9]).toEqual(['6', 'more not ready']);
   });
 
   it('Status lists each parts pack the catalogue left out, under the art packs, by its name and in the parser\'s words', async () => {
@@ -277,7 +337,7 @@ describe('Settings', () => {
     expect(labels(page)).toEqual([...BEFORE, 'Art packs', 'Art left out', ...AFTER]);
     // What a pack came to, told later, leaves the line where it is.
     page.env.bus.emit('pack:status', { name: 'species-fish', state: 'ready', detail: null });
-    expect(rows(page).slice(3, 5)).toEqual([['Art packs', ['species-fish', 'ready']], ['Art left out', [line]]]);
+    expect(rows(page).slice(3, 5)).toEqual([['Art packs', ['1', 'ready of', '1']], ['Art left out', [line]]]);
     expect(labels(page)).toEqual([...BEFORE, 'Art packs', 'Art left out', ...AFTER]);
 
     // A page whose texts are all taken shows no such row.
@@ -296,10 +356,12 @@ describe('Settings', () => {
     expect(labels(clean)).toEqual([...BEFORE, 'Art packs', 'Art left out', '', '', '', ...AFTER]);
     clean.env.bus.emit('pack:status', { name: 'parts-growth', state: 'refused', detail: 'wrong-hash' });
     clean.env.bus.emit('creature:gap', { key: 'k', gap: 'species:civet' });
-    expect(shown()).toEqual([['Art left out', [long]], ['', ['species-fish: ']], ['', ['']], ['', [said[3]]]]);
+    // The refused pack is named in a row of its own under the count, and the lines left out follow as they were.
+    expect(rows(clean).slice(3, 5)).toEqual([['Art packs', ['0', 'ready of', '1']], ['', ['parts-growth', 'refused']]]);
+    expect(rows(clean).slice(5, -AFTER.length)).toEqual([['Art left out', [long]], ['', ['species-fish: ']], ['', ['']], ['', [said[3]]]]);
     // A clean catalogue takes the rows away.
     clean.env.bus.emit('creature:catalogue', { packs: 5, refused: [] });
-    expect(labels(clean)).toEqual([...BEFORE, 'Art packs', ...AFTER]);
+    expect(labels(clean)).toEqual([...BEFORE, 'Art packs', '', ...AFTER]);
     // The lines are data: the page's language leaves them as they are, and gives the label its own words.
     const other = await bootPage({ search: '?locale=qps-ploc', parts: texts, partsNames: ['parts-quadruped-medium', 'species-fish'] });
     await settled();

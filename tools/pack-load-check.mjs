@@ -491,7 +491,7 @@ async function writeStarterBackup(folder) {
 function buildWithoutPacks(scratch) {
   const files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: REPO_ROOT, encoding: 'utf8' }).split('\0').filter((path) => path !== '' && existsSync(join(REPO_ROOT, path)));
   for (const path of files) cpSync(join(REPO_ROOT, path), join(scratch, path), { recursive: true });
-  writeFileSync(join(scratch, 'packs', 'manifest.json'), `${JSON.stringify({ format: 1, packs: [] }, null, 2)}\n`);
+  writeFileSync(join(scratch, 'packs', 'manifest.json'), `${JSON.stringify({ format: 2, packs: [] }, null, 2)}\n`);
   for (const modules of ['node_modules', join('apps', 'game', 'node_modules')]) if (existsSync(join(REPO_ROOT, modules))) symlinkSync(join(REPO_ROOT, modules), join(scratch, modules), 'dir');
   const built = spawnSync(process.execPath, [join(REPO_ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), 'build'], { cwd: join(scratch, 'apps', 'game'), encoding: 'utf8' });
   if (built.status !== 0) throw new CannotRun(`the game without packs did not build:\n${built.stdout}${built.stderr}`);

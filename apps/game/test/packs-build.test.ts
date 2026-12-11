@@ -16,7 +16,7 @@ function places(onDisk: string | null): { manifestPath: string; packsDir: string
   mkdirSync(packsDir);
   const bytes = new TextEncoder().encode(TEXT);
   const manifestPath = join(dir, 'manifest.json');
-  writeFileSync(manifestPath, JSON.stringify({ format: 1, packs: [{ name: 'interface', kind: 'interface', file: 'interface-v1.txt', bytes: bytes.length, sha256: sha256Hex(bytes) }] }));
+  writeFileSync(manifestPath, JSON.stringify({ format: 2, packs: [{ name: 'interface', kind: 'interface', file: 'interface-v1.txt', bytes: bytes.length, sha256: sha256Hex(bytes) }] }));
   if (onDisk !== null) writeFileSync(join(packsDir, 'interface-v1.txt'), onDisk);
   return { manifestPath, packsDir };
 }

@@ -69,7 +69,13 @@ const SAVE_WORDS: Readonly<Record<StatusFacts['save'], string>> = {
 /** How many characters of a build's identity Status shows: enough to tell two builds of one version apart. */
 const BUILD_ID_SHOWN = 8;
 const buildWords = (build: string, id: string | null): string => (id === null ? build : `${build} · ${id.slice(0, BUILD_ID_SHOWN)}`);
-const PACK_WORDS = { ready: 'ready', standin: 'stand-in', refused: 'refused' } as const;
+/** What a pack that is not ready came to. A ready pack is counted, never named. */
+const PACK_WORDS = { standin: 'stand-in', refused: 'refused' } as const;
+/** How many packs that are not ready Status names one by one, the refused first; the rest are counted in a row. */
+export const PACKS_NAMED = 8;
+/** What the layout check's Status holds of art packs: a count of three figures, more packs not ready than are named,
+ *  and among those the longest name a pack has. */
+const FIXTURE_PACKS = { ready: 120, refused: ['interface', 'parts-shared'], standIn: ['parts-quadruped-large-nearLimbs-flipper-fourwinged', ...Array.from({ length: 11 }, (_, i) => `species-quadruped-${i}`)] } as const;
 const FOCUS_KEYS = ['data-set', 'data-value'] as const;
 /** Ten kinds of gap a creature picture can show: what the layout check fills Status with. */
 const GAP_KINDS = ['species', 'fallback', 'missing', 'attach', 'pose', 'scaffold', 'ramp', 'recipe', 'compose', 'frame'] as const;
@@ -92,6 +98,14 @@ export function settingsScreen(ports: SettingsPorts): ScreenDef {
         prepared = null;
         for (const kind of GAP_KINDS) ctx.bus.emit('creature:gap', { key: kind, gap: `${kind}:placeholder` });
         ctx.bus.emit('creature:catalogue', { packs: 2, refused: [FIXTURE_REFUSED] });
+      } },
+      // Status with many art packs, most ready: one row counts them, and those not ready are named up to
+      // PACKS_NAMED with the rest counted.
+      { id: 'settings-packs', setup(ctx) {
+        prepared = null;
+        for (let i = 0; i < FIXTURE_PACKS.ready; i++) ctx.bus.emit('pack:status', { name: `species-fish-${i}`, state: 'ready', detail: null });
+        for (const name of FIXTURE_PACKS.standIn) ctx.bus.emit('pack:status', { name, state: 'standin', detail: 'offline' });
+        for (const name of FIXTURE_PACKS.refused) ctx.bus.emit('pack:status', { name, state: 'refused', detail: 'wrong-hash' });
       } },
       // The Nameplate rows unfolded with the name's editor open, six colours unlocked and four locked.
       { id: 'settings-nameplate', setup() { prepared = 'nameplate'; ports.live().stats = { ...ports.live().stats, bestRank: 5 }; } },
@@ -206,10 +220,18 @@ export function settingsScreen(ports: SettingsPorts): ScreenDef {
         const status = ports.status();
         const fact = (label: string, value: string, data: boolean): HTMLElement =>
           row(label, el('span', { class: 'row-value', 'data-l10n-skip': data }, value));
+        // One row counts the packs; only a pack that is not ready is named, the refused before the absent, and past
+        // PACKS_NAMED of them the rest are counted: with several hundred packs Status stays a few rows long.
+        const data = (text: string): HTMLElement => el('span', { class: 'row-value', 'data-l10n-skip': true }, text);
+        const words = (text: string): HTMLElement => el('span', { class: 'row-value' }, text);
+        const waiting = [...status.packs.filter((pack) => pack.state === 'refused'), ...status.packs.filter((pack) => pack.state === 'standin')];
         const packs = status.packs.length === 0
           ? [fact('Art packs', 'None listed', false)]
-          : status.packs.map((pack, i) => row(i === 0 ? 'Art packs' : '',
-            el('span', { class: 'row-value', 'data-l10n-skip': true }, pack.name), el('span', { class: 'row-value' }, PACK_WORDS[pack.state])));
+          : [
+            row('Art packs', data(String(status.packs.length - waiting.length)), words('ready of'), data(String(status.packs.length))),
+            ...waiting.slice(0, PACKS_NAMED).map((pack) => row('', data(pack.name), words(PACK_WORDS[pack.state as 'standin' | 'refused']))),
+            ...(waiting.length > PACKS_NAMED ? [row('', data(String(waiting.length - PACKS_NAMED)), words('more not ready'))] : []),
+          ];
         const leftOut = status.partsRefused.map((line, i) => row(i === 0 ? 'Art left out' : '',
           el('span', { class: 'row-value', 'data-l10n-skip': true }, line)));
         const creatures = status.creatureGaps.length === 0

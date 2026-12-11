@@ -4,6 +4,7 @@
    faults planted, so every rule here is proved both ways. */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { catalogueReader } from '@cf/art-format';
 import type { Catalogue, Palette, Species } from '@cf/art-format';
 import { ICON_NAMES, PIECE_NAMES, parseInterfaceSheet } from '@cf/art-interface';
 import { GROWTH_ALTERNATES, GROWTH_FAMILY, GROWTH_FORMS, GROWTH_MARKS, GROWTH_MARK_SITES, GROWTH_TEMPLATE, recipeFor, speciesKeyOf } from '@cf/art-recipe';
@@ -14,6 +15,7 @@ import { buildCatalogue, createCreaturePictures } from '../../apps/game/src/crea
 import { parseManifest } from '../../apps/game/src/packs/manifest';
 import type { PackEntry } from '../../apps/game/src/packs/manifest';
 import { readSceneKits } from '../../apps/game/src/scenery/scene-kits';
+import { providesFaults } from '../../tools/build-packs.mjs';
 import { checkInterface } from '../../tools/check-interface.mjs';
 import { checkSceneKit } from '../../tools/check-scene.mjs';
 import { verifyPacks } from '../../tools/verify-packs.mjs';
@@ -214,13 +216,17 @@ export async function checkArtPacks({ manifestPath, packsDir }: { manifestPath: 
   const firstParts = listed.find((pack) => pack.kind === 'parts');
   if (firstParts !== undefined && (firstParts.name !== 'parts-shared' || listed[0] !== firstParts)) manifest.push(`pack manifest: its first pack is ${listed[0]?.name ?? 'none'}, not parts-shared`);
 
-  const textsOf = (kind: PackEntry['kind']): { name: string; text: string }[] =>
-    present.filter((pack) => pack.kind === kind).map((pack) => ({ name: pack.name, text: readFileSync(join(packsDir, pack.file), 'utf8') }));
+  const textsOf = (kind: PackEntry['kind']): { name: string; text: string; provides: PackEntry['provides'] }[] =>
+    present.filter((pack) => pack.kind === kind).map((pack) => ({ name: pack.name, text: readFileSync(join(packsDir, pack.file), 'utf8'), provides: pack.provides }));
 
   const species: string[] = [];
   const growth: string[] = [];
   let speciesComposed = 0;
   const parts = textsOf('parts');
+  // What each present parts pack is said to provide is what its text holds, read after the shared packs alone: the
+  // game asks for a pack by what the manifest says of it. Held only while every shared pack is there to read after.
+  const sharedListed = listed.filter((pack) => pack.provides?.shared === true);
+  if (sharedListed.every((pack) => present.some((held) => held.name === pack.name))) manifest.push(...providesFaults(parts, catalogueReader).map((fault) => `pack manifest: ${fault}`));
   if (parts.length === 0) {
     lines.push('art packs: no parts pack is present: no species and no growth form is composed');
   } else {

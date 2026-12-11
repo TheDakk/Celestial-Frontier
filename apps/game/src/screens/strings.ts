@@ -46,7 +46,7 @@ export const SETTINGS_CATALOG: StringCatalog = catalog('settings', [
   'Status', 'Build', 'Save', 'Stored on this device', 'Protected: nothing is written', 'Reload needed', 'Save revision',
   'Art packs', 'None listed', 'Art left out', 'Interface art', 'From the art pack', 'Stand-in',
   'Missing letters', 'Missing icons', 'Missing map art', 'Missing creature art', 'None',
-  'ready', 'stand-in', 'refused',
+  'ready of', 'more not ready', 'stand-in', 'refused',
 ]);
 
 /** Every string the offline and update control shows. */

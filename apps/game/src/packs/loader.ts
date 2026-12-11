@@ -119,15 +119,45 @@ export interface PackReport {
   readonly sceneTexts: readonly string[];
 }
 
+/** How many packs are being fetched at any one time. */
+export const PACK_FETCHES = 6;
+
 /**
- * Loads every pack of the manifest, in its order. A ready `interface` pack that parses becomes the sheet in
- * use; one that does not parse is refused and the sheet in use stays. The cache is pruned only once every pack
- * is ready, and then to this manifest and the one before it.
+ * The outcome of `work` for each item, as promises in the items' order; at most `width` are at work at once, begun in
+ * the items' order. A piece of work that throws is that item's rejection alone.
+ */
+function pooled<T, R>(items: readonly T[], width: number, work: (item: T) => Promise<R>): Promise<R>[] {
+  const settle: Array<{ resolve(value: R): void; reject(reason: unknown): void }> = [];
+  const outcomes = items.map(() => new Promise<R>((resolve, reject) => { settle.push({ resolve, reject }); }));
+  let next = 0;
+  const run = async (): Promise<void> => {
+    while (next < items.length) {
+      const at = next++;
+      try {
+        settle[at]!.resolve(await work(items[at]!));
+      } catch (error) {
+        settle[at]!.reject(error);
+      }
+    }
+  };
+  // An outcome may fail before its turn to be awaited comes: it is still that item's failure, met at its turn.
+  for (const outcome of outcomes) outcome.catch(() => undefined);
+  for (let i = 0; i < Math.min(width, items.length); i++) void run();
+  return outcomes;
+}
+
+/**
+ * Loads every pack of the manifest. The packs are fetched PACK_FETCHES at a time, begun in the manifest's order;
+ * whatever order they arrive in, each is taken up in the manifest's order: its outcome told, a sheet put in use, its
+ * text handed on. A ready `interface` pack that parses becomes the sheet in use; one that does not parse is refused
+ * and the sheet in use stays. The cache is pruned only once every pack is ready, and then to this manifest and the
+ * one before it.
  */
 export async function loadPacks(manifest: PackManifest, deps: PackLoadDeps): Promise<PackReport> {
   const results: Array<{ entry: PackEntry; result: PackResult }> = [];
-  for (const entry of manifest.packs) {
-    let result = await loadPack(entry, deps);
+  const loads = pooled(manifest.packs, PACK_FETCHES, (entry) => loadPack(entry, deps));
+  for (const [at, entry] of manifest.packs.entries()) {
+    let result = await loads[at]!;
     if (entry.kind === 'interface' && result.state === 'ready') {
       try {
         useSheet(parseInterfaceSheet(result.text));

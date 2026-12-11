@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { testSceneKitText } from '@cf/art-testparts';
 import { testInterfaceSheetText } from '@cf/art-testparts';
 import type { GameEvents } from '../src/events';
-import { loadPack, prunePackCache } from '../src/packs/loader';
+import { PACK_FETCHES, loadPack, prunePackCache } from '../src/packs/loader';
 import { loadPacks, localFolderSource } from '../src/packs';
 import type { PackCache } from '../src/packs/cache';
 import type { PackEntry, PackManifest } from '../src/packs/manifest';
@@ -12,8 +12,8 @@ import { currentSheet, placeholderSheet, sheetState, useSheet } from '../src/ui'
 
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 const entryOf = (name: string, bytes: Uint8Array, kind: PackEntry['kind'] = 'parts'): PackEntry =>
-  ({ name, kind, file: `${name}-v1.txt`, bytes: bytes.length, sha256: sha256Hex(bytes) });
-const manifestOf = (...packs: PackEntry[]): PackManifest => ({ format: 1, packs });
+  ({ name, kind, file: `${name}-v1.txt`, bytes: bytes.length, sha256: sha256Hex(bytes), ...(kind === 'parts' ? { provides: {} } : {}) });
+const manifestOf = (...packs: PackEntry[]): PackManifest => ({ format: 2, packs });
 
 const TEXT = 'part catalogue text: café\n';
 const BYTES = utf8(TEXT);
@@ -292,5 +292,38 @@ describe('loading the manifest', () => {
     expect(report.partsNames).toEqual(['pack2', 'pack0', 'pack1']);
     expect(report.standIns).toBe(2);
     expect((await loadPacks(manifestOf(sheet), { cache: memoryCache(), sources: [fakeSource(files)], status: () => {} })).partsTexts).toEqual([]);
+  });
+  it('packs are fetched six at a time and no more, and each is still told and handed on in the manifest\'s order', async () => {
+    const texts = Array.from({ length: 20 }, (_, i) => `pack ${i}\n`);
+    const entries = texts.map((text, i) => entryOf(`p${i}`, utf8(text)));
+    let open = 0;
+    let most = 0;
+    const answered: string[] = [];
+    // Each answer takes its own time, the later packs of a group the least: answers come back out of order.
+    const source: PackSource = {
+      fetch: async (entry) => {
+        const at = entries.indexOf(entry);
+        most = Math.max(most, ++open);
+        await new Promise((resolve) => { setTimeout(resolve, 2 * (6 - (at % 6))); });
+        open -= 1;
+        answered.push(entry.name);
+        return utf8(texts[at]!);
+      },
+    };
+    const said: string[] = [];
+    const cache = memoryCache();
+    const report = await loadPacks(manifestOf(...entries), { cache, sources: [source], status: (status) => { said.push(status.name); } });
+    expect(most).toBe(PACK_FETCHES);
+    expect(PACK_FETCHES).toBe(6);
+    expect(answered).not.toEqual(entries.map((entry) => entry.name));
+    expect([...answered].sort()).toEqual(entries.map((entry) => entry.name).sort());
+    expect(said).toEqual(entries.map((entry) => entry.name));
+    expect(report.results.map(({ entry, result }) => [entry.name, result])).toEqual(entries.map((entry, i) => [entry.name, { state: 'ready', text: texts[i] }]));
+    expect([report.partsTexts, report.partsNames, report.standIns]).toEqual([texts, entries.map((entry) => entry.name), 0]);
+    expect(packsIn(cache)).toEqual(entries.map((entry) => entry.sha256).sort());
+    // Fewer packs than six: each is fetched, none twice.
+    const few = fakeSource(Object.fromEntries(entries.slice(0, 3).map((entry, i) => [entry.file, utf8(texts[i]!)])));
+    expect((await loadPacks(manifestOf(...entries.slice(0, 3)), { cache: memoryCache(), sources: [few], status: () => {} })).standIns).toBe(0);
+    expect(few.calls).toBe(3);
   });
 });

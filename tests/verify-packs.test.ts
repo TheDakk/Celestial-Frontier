@@ -17,9 +17,9 @@ function setup(onDisk: string | null, manifestText?: string): { manifestPath: st
   made.push(dir);
   const packsDir = join(dir, 'art-packs');
   mkdirSync(packsDir);
-  const entry = { name: 'quadruped', kind: 'parts', file: 'quadruped-v1.txt', bytes: Buffer.byteLength(TEXT), sha256: createHash('sha256').update(TEXT).digest('hex') };
+  const entry = { name: 'quadruped', kind: 'parts', file: 'quadruped-v1.txt', bytes: Buffer.byteLength(TEXT), sha256: createHash('sha256').update(TEXT).digest('hex'), provides: {} };
   const manifestPath = join(dir, 'manifest.json');
-  writeFileSync(manifestPath, manifestText ?? JSON.stringify({ format: 1, packs: [entry] }));
+  writeFileSync(manifestPath, manifestText ?? JSON.stringify({ format: 2, packs: [entry] }));
   if (onDisk !== null) writeFileSync(join(packsDir, entry.file), onDisk);
   return { manifestPath, packsDir };
 }
@@ -52,7 +52,7 @@ describe('verify-packs', () => {
   });
 
   it('exits 1 on a manifest it cannot read', () => {
-    expect(run(setup(TEXT, '{ "format": 2, "packs": [] }'))).toMatchObject({ status: 1, stderr: 'pack manifest: unknown format\n' });
+    expect(run(setup(TEXT, '{ "format": 7, "packs": [] }'))).toMatchObject({ status: 1, stderr: 'pack manifest: unknown format\n' });
     expect(run(setup(TEXT, 'not json')).status).toBe(1);
   });
 

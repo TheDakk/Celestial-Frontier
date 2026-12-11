@@ -100,11 +100,40 @@ describe('the check of the art packs, on packs built from the placeholder art', 
 
   it('the palette not the first pack of the manifest is a fault', async () => {
     const at = await built(ART());
-    const manifest = JSON.parse(readFileSync(at.manifestPath, 'utf8')) as { format: 1; packs: { name: string }[] };
+    const manifest = JSON.parse(readFileSync(at.manifestPath, 'utf8')) as { format: 2; packs: { name: string }[] };
     manifest.packs.push(manifest.packs.shift() as { name: string });
     writeFileSync(at.manifestPath, JSON.stringify(manifest));
     const r = await checkArtPacks(at);
-    expect(r.manifest).toEqual(['pack manifest: its first pack is species-avian, not parts-shared']);
+    expect(r.manifest).toEqual(['pack manifest: its first pack is species-avian-albatross, not parts-shared']);
+  });
+
+  it('a manifest that says a pack provides what its text does not hold is a fault, by the pack\'s name', async () => {
+    type Listed = { name: string; provides?: { species?: string[]; families?: { family: string; tier: string; slots?: Record<string, string[]> }[] } };
+    const lied = async (change: (packs: Listed[]) => void): Promise<readonly string[]> => {
+      const at = await built(ART());
+      const manifest = JSON.parse(readFileSync(at.manifestPath, 'utf8')) as { format: 2; packs: Listed[] };
+      const before = JSON.stringify(manifest);
+      change(manifest.packs);
+      if (JSON.stringify(manifest) === before) throw new Error('nothing planted in the manifest');
+      writeFileSync(at.manifestPath, JSON.stringify(manifest));
+      return (await checkArtPacks(at)).manifest;
+    };
+    const species = (packs: Listed[]): Listed => packs.find((pack) => pack.name === 'species-avian-albatross')!;
+    // As built it says the four species of the file, and the check has no fault (the first test of this file).
+    expect((JSON.parse(readFileSync((await built(ART())).manifestPath, 'utf8')) as { packs: Listed[] }).packs.map((pack) => pack.provides?.species ?? [])).toEqual([[], ['albatross', 'aloe', 'seaurchin', 'snail'], [], []]);
+    // A species left out: the game would never ask this pack for the snail.
+    expect(await lied((packs) => { species(packs).provides!.species = ['albatross', 'aloe', 'seaurchin']; })).toEqual([
+      expect.stringMatching(/^pack manifest: pack species-avian-albatross: it is said to provide \{"species":\["albatross","aloe","seaurchin"\].* and its text holds \{"species":\["albatross","aloe","seaurchin","snail"\]/)]);
+    // A species it does not hold: the game would ask it for a wolf it cannot give.
+    expect((await lied((packs) => { species(packs).provides!.species!.push('wolf'); }))[0]).toMatch(/^pack manifest: pack species-avian-albatross: it is said to provide .*"wolf"/);
+    // A kind of part moved to another pack's entry: said of both packs, and of the two that now provide it.
+    const moved = await lied((packs) => {
+      const from = packs[0]!.provides!.families![0]!;
+      const slot = Object.keys(from.slots!)[0]!;
+      species(packs).provides!.families = [...(species(packs).provides!.families ?? []), { family: from.family, tier: from.tier, slots: { [slot]: [from.slots![slot]![0]!] } }];
+    });
+    expect(moved.some((fault) => fault.startsWith('pack manifest: pack species-avian-albatross: it is said to provide '))).toBe(true);
+    expect(moved.some((fault) => /^pack manifest: the parts .* is said to be provided by parts-shared and species-avian-albatross: by one pack alone$/.test(fault))).toBe(true);
   });
 
   it('a species without a pose its template requires, without a ramp of its own, or with another eye count than its head has places for, is named', async () => {

@@ -6,15 +6,16 @@ import { sha256Hex } from '../src/packs/sha256';
 import shipped from '../../../packs/manifest.json' with { type: 'json' };
 
 const bytes = Uint8Array.from('part catalogue text\n', (ch) => ch.charCodeAt(0));
-const entry: PackEntry = { name: 'quadruped', kind: 'parts', file: 'quadruped-v1.txt', bytes: bytes.length, sha256: sha256Hex(bytes) };
-const manifestOf = (...packs: unknown[]): unknown => ({ format: 1, packs });
+const entry: PackEntry = { name: 'quadruped', kind: 'parts', file: 'quadruped-v1.txt', bytes: bytes.length, sha256: sha256Hex(bytes), provides: {} };
+const { provides: _none, ...bare } = entry;
+const manifestOf = (...packs: unknown[]): unknown => ({ format: 2, packs });
 
 describe('pack manifest', () => {
   it('a well-formed manifest is read as it stands', () => {
-    const second = { ...entry, name: 'interface', kind: 'interface', file: 'interface-v1.txt' };
-    const third = { ...entry, name: 'temperate', kind: 'scene', file: 'scene-temperate-v1.txt' };
-    expect(parseManifest(manifestOf(entry, second, third))).toEqual({ format: 1, packs: [entry, second, third] });
-    expect(parseManifest(manifestOf())).toEqual({ format: 1, packs: [] });
+    const second = { ...bare, name: 'interface', kind: 'interface', file: 'interface-v1.txt' };
+    const third = { ...bare, name: 'temperate', kind: 'scene', file: 'scene-temperate-v1.txt' };
+    expect(parseManifest(manifestOf(entry, second, third))).toEqual({ format: 2, packs: [entry, second, third] });
+    expect(parseManifest(manifestOf())).toEqual({ format: 2, packs: [] });
     expect(parseManifest(manifestOf({ ...entry, bytes: 1 })).packs[0]!.bytes).toBe(1);
     expect(parseManifest(manifestOf({ ...entry, bytes: PACK_MAX_BYTES })).packs[0]!.bytes).toBe(15_728_640);
   });
@@ -34,13 +35,37 @@ describe('pack manifest', () => {
   });
 
   it('an unknown format or a malformed entry is refused', () => {
-    expect(() => parseManifest({ format: 2, packs: [] })).toThrow(/format/);
-    expect(() => parseManifest({ packs: [] })).toThrow(/format/);
-    expect(() => parseManifest(null)).toThrow(/format/);
-    expect(() => parseManifest({ format: 1 })).toThrow(/packs/);
+    expect(() => parseManifest({ format: 3, packs: [] })).toThrow(/unknown format/);
+    expect(() => parseManifest({ packs: [] })).toThrow(/unknown format/);
+    expect(() => parseManifest(null)).toThrow(/unknown format/);
+    expect(() => parseManifest({ format: 2 })).toThrow(/packs/);
     expect(() => parseManifest(manifestOf('quadruped'))).toThrow(/pack 0/);
     expect(() => parseManifest(manifestOf({ ...entry, name: '' }))).toThrow(/name/);
     expect(() => parseManifest(manifestOf({ ...entry, kind: 'sounds' }))).toThrow(/kind/);
+  });
+
+  it('format 1, which did not say what a pack provides, is refused in words that say what to do', () => {
+    const before = { format: 1, packs: [bare] };
+    expect(() => parseManifest(before)).toThrow('pack manifest: format 1 is no longer read: it does not say what each pack provides. Rebuild the manifest with tools/build-packs.mjs');
+    expect(() => parseManifest({ format: 1, packs: [] })).toThrow(/format 1 is no longer read/);
+    // The same packs under format 2 are refused for what they lack, by name.
+    expect(() => parseManifest({ ...before, format: 2 })).toThrow('pack manifest: parts pack quadruped does not say what it provides');
+  });
+
+  it('a parts pack says what it provides, in the words that are read, and no other pack does', () => {
+    const provides = {
+      shared: true, species: ['wolf', 'ant'],
+      families: [{ family: 'quadruped', tier: 'large', fallback: true, scaffolds: ['sturdy'], slots: { head: ['h0', 'h1'], torso: ['fallback'] } }, { family: 'growth', tier: 'small' }],
+    };
+    expect(parseManifest(manifestOf({ ...entry, provides })).packs[0]!.provides).toEqual(provides);
+    expect(parseManifest(manifestOf({ ...entry, provides: {} })).packs[0]!.provides).toEqual({});
+    const refused = (said: unknown): void => { expect(() => parseManifest(manifestOf({ ...entry, provides: said })), JSON.stringify(said)).toThrow(/pack quadruped (does not say what it provides in words that are read|provides a family that is not read)/); };
+    for (const said of [null, [], 'all', { shared: false }, { shared: 1 }, { species: 'wolf' }, { species: [''] }, { species: ['wolf', 'wolf'] }, { species: [7] }, { families: {} }, { growth: ['tree'] }]) refused(said);
+    for (const family of [null, 'quadruped', {}, { family: 'quadruped' }, { tier: 'large' }, { family: '', tier: 'large' }, { family: 'q', tier: 'large', fallback: false },
+      { family: 'q', tier: 'large', scaffolds: 'a' }, { family: 'q', tier: 'large', scaffolds: ['a', 'a'] }, { family: 'q', tier: 'large', slots: [] }, { family: 'q', tier: 'large', slots: { head: [] } },
+      { family: 'q', tier: 'large', slots: { head: 'h0' } }, { family: 'q', tier: 'large', slots: { head: ['h0', 'h0'] } }, { family: 'q', tier: 'large', kinds: ['h0'] }]) refused({ families: [family] });
+    expect(() => parseManifest(manifestOf({ ...bare, kind: 'scene', provides: {} }))).toThrow('pack manifest: pack quadruped says what it provides and is no parts pack');
+    expect(() => parseManifest(manifestOf({ ...bare, kind: 'interface', provides: { shared: true } }))).toThrow(/is no parts pack/);
   });
 
   it('a pack file is a plain file name, never a path', () => {
