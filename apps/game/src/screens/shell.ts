@@ -113,16 +113,19 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
     const kind = gap.split(':', 1)[0]!;
     creatureGaps.set(kind, (creatureGaps.get(kind) ?? new Set()).add(gap));
   });
+  // The parts packs the catalogue refused and left out, in its own words: what Status lists.
+  let partsRefused: readonly string[] = [];
+  bus.on('creature:catalogue', (event) => { partsRefused = event.refused; });
   // Creature pictures: stand-ins until the parts packs have loaded, then drawn from them.
   const picturesOf = (texts: readonly string[]) => {
-    const { catalogue } = buildCatalogue(texts);
-    return { catalogue, pictures: createCreaturePictures(catalogue, PICTURE_BUDGET_BYTES, (event) => { bus.emit('creature:gap', event); }) };
+    const { catalogue, problems } = buildCatalogue(texts);
+    return { catalogue, problems, pictures: createCreaturePictures(catalogue, PICTURE_BUDGET_BYTES, (event) => { bus.emit('creature:gap', event); }) };
   };
   let creatures = picturesOf([]);
   void env.partsTexts.then((texts) => {
     if (texts.length === 0) return;
     creatures = picturesOf(texts);
-    bus.emit('creature:catalogue', { packs: texts.length });
+    bus.emit('creature:catalogue', { packs: texts.length, refused: creatures.problems });
   });
   // Scenery kits: none until the packs have loaded; a landing before then says so.
   let kits = readSceneKits([]);
@@ -186,6 +189,7 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
     save: loop.status === 'reload-required' ? 'reload-required' : loop.mayWrite() ? 'ok' : 'held',
     revision: runtime.revision,
     packs: [...packs.values()],
+    partsRefused,
     sheet: sheetState(),
     gaps: { glyphs: new Set(interfaceGaps.glyphs).size, icons: new Set(interfaceGaps.icons).size, elements: new Set(interfaceGaps.elements).size },
     creatureGaps: [...creatureGaps].map(([kind, gaps]) => ({ kind, count: gaps.size })).sort((a, b) => (a.kind < b.kind ? -1 : 1)),

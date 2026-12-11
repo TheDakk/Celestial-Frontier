@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
+import { testPartsText } from '@cf/art-testparts';
 import { createMemoryBackend } from '@cf/persistence';
 import { currentRegionOf } from '@cf/scene';
 import { descentCamera, mapPicture, type MapFrame } from '../src/space';
+import { buildCatalogue } from '../src/creature';
 import { REGISTRY, bootSave } from '../src/save/index';
 import { SETTINGS_CATALOG } from '../src/screens/strings';
 import { LOCALIZED_ATTRIBUTES, currentSheet, interfaceGaps, pseudoLocalize } from '../src/ui';
@@ -194,6 +196,7 @@ describe('Settings', () => {
         await settled();
       },
       async (page) => { page.env.bus.emit('pack:status', { name: 'interface', state: 'standin', detail: 'absent' }); page.env.bus.emit('pack:status', { name: 'b', state: 'ready', detail: null }); page.env.bus.emit('pack:status', { name: 'c', state: 'refused', detail: 'wrong-hash' }); },
+      async (page) => { page.env.bus.emit('creature:catalogue', { packs: 2, refused: ['pack 2 of 2: line 1: refused'] }); },
     ];
     // What the browser answers about keeping the save changes one row's words and nothing else: every state is
     // reached once, and each of the other three answers is read on the panel as it opens.
@@ -254,6 +257,39 @@ describe('Settings', () => {
     page.control('sound').click();
     await page.loop.flush();
     expect(facts()['Save revision']).toBe(String(revision + 1));
+  });
+
+  it('Status lists each parts pack the catalogue left out, under the art packs, in the catalogue\'s own words', async () => {
+    const leftOut = (page: Awaited<ReturnType<typeof bootPage>>): string[] => {
+      const rows = [...page.panel().querySelectorAll('[data-set="status"] .row')];
+      const first = rows.findIndex((row) => row.querySelector('.row-label')!.textContent === 'Art left out');
+      if (first < 0) return [];
+      // Under the art packs and above the interface art: the rows from the label to the next label.
+      expect([rows[first - 1]!.querySelector('.row-label')!.textContent, first < rows.findIndex((row) => row.querySelector('.row-label')!.textContent === 'Interface art')]).toEqual(['Art packs', true]);
+      const next = rows.findIndex((row, i) => i > first && row.querySelector('.row-label')!.textContent !== '');
+      return rows.slice(first, next).map((row) => row.querySelector('.row-value')!.textContent!);
+    };
+    // A page whose second parts text defines the first's parts again: the line is on Status as the panel opens.
+    const texts = [testPartsText(), testPartsText()];
+    const page = await bootPage({ parts: texts });
+    await settled();
+    page.openSettings();
+    const problems = buildCatalogue(texts).problems;
+    expect([problems.length, leftOut(page)]).toEqual([1, problems]);
+    // A page whose texts are all taken shows no such row; it is drawn as the word arrives, every line, and goes with a clean catalogue.
+    const clean = await bootPage({ parts: [testPartsText()] });
+    await settled();
+    clean.openSettings();
+    expect(leftOut(clean)).toEqual([]);
+    clean.env.bus.emit('creature:catalogue', { packs: 3, refused: ['pack 2 of 3: line 4: one', 'pack 3 of 3: line 9: two'] });
+    expect(leftOut(clean)).toEqual(['pack 2 of 3: line 4: one', 'pack 3 of 3: line 9: two']);
+    clean.env.bus.emit('creature:catalogue', { packs: 3, refused: [] });
+    expect(leftOut(clean)).toEqual([]);
+    // The lines are data: the page's language leaves them as they are, and gives the label its own words.
+    const other = await bootPage({ search: '?locale=qps-ploc', parts: texts });
+    await settled();
+    other.openSettings();
+    expect([...other.panel().querySelectorAll('[data-set="status"] .row')].map((row) => row.textContent).filter((text) => text!.includes('pack 2 of 2'))).toEqual([`${pseudoLocalize('Art left out')}${problems[0]}`]);
   });
 
   it('the page offers Status with ten kinds of missing creature art to the layout check', async () => {

@@ -40,7 +40,9 @@ export interface GameEvents {
   /** A page's specimen card was opened: `id` is the page's. The legacy game's `specimen`. */
   'compendium:specimen': { id: string };
   /** The creature pictures were made again from the parts packs that loaded: `packs` is how many. */
-  'creature:catalogue': { packs: number };
+  /** The parts packs were read into one catalogue: how many texts there were, and a line for each the catalogue
+   *  refused and left out (`pack <n> of <count>: <why>`), none when every one was taken. */
+  'creature:catalogue': { packs: number; refused: readonly string[] };
   /** The objective chip was pressed. `opens` is null while it shows an objective: the chip is then the quest log's
    *  handle. While it shows a suggestion, `opens` names where the suggestion leads. */
   'guidance:quest-log': { opens: 'charters' | 'engineering' | 'atlas' | 'map' | null };

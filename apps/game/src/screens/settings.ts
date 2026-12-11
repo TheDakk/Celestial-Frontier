@@ -32,6 +32,8 @@ export interface StatusFacts {
   /** The number of the stored revision this page knows. */
   revision: number;
   packs: ReadonlyArray<{ name: string; state: 'ready' | 'standin' | 'refused' }>;
+  /** A line for each parts pack that was read and verified and that the catalogue then refused and left out. */
+  partsRefused: readonly string[];
   sheet: 'pack' | 'standin';
   /** How many different glyphs, icons and space elements were asked for and not found. */
   gaps: { glyphs: number; icons: number; elements: number };
@@ -82,7 +84,12 @@ export function settingsScreen(ports: SettingsPorts): ScreenDef {
       { id: 'settings-reset-confirm', setup() { prepared = 'reset-confirm'; } },
       { id: 'settings-restore-confirm', setup() { prepared = 'restore-confirm'; } },
       // Status with missing creature art of ten kinds: its rows are laid out filled, not only empty.
-      { id: 'settings-gaps', setup(ctx) { prepared = null; for (const kind of GAP_KINDS) ctx.bus.emit('creature:gap', { key: kind, gap: `${kind}:placeholder` }); } },
+      // And with a parts pack the catalogue left out: a line as long as the parser's is laid out too.
+      { id: 'settings-gaps', setup(ctx) {
+        prepared = null;
+        for (const kind of GAP_KINDS) ctx.bus.emit('creature:gap', { key: kind, gap: `${kind}:placeholder` });
+        ctx.bus.emit('creature:catalogue', { packs: 2, refused: ['pack 2 of 2: line 40: duplicate part quadruped/medium/placeholder/torso'] });
+      } },
       // The Nameplate rows unfolded with the name's editor open, six colours unlocked and four locked.
       { id: 'settings-nameplate', setup() { prepared = 'nameplate'; ports.live().stats = { ...ports.live().stats, bestRank: 5 }; } },
     ],
@@ -200,6 +207,8 @@ export function settingsScreen(ports: SettingsPorts): ScreenDef {
           ? [fact('Art packs', 'None listed', false)]
           : status.packs.map((pack, i) => row(i === 0 ? 'Art packs' : '',
             el('span', { class: 'row-value', 'data-l10n-skip': true }, pack.name), el('span', { class: 'row-value' }, PACK_WORDS[pack.state])));
+        const leftOut = status.partsRefused.map((line, i) => row(i === 0 ? 'Art left out' : '',
+          el('span', { class: 'row-value', 'data-l10n-skip': true }, line)));
         const creatures = status.creatureGaps.length === 0
           ? [fact('Missing creature art', 'None', false)]
           : status.creatureGaps.map((gap, i) => row(i === 0 ? 'Missing creature art' : '',
@@ -211,6 +220,7 @@ export function settingsScreen(ports: SettingsPorts): ScreenDef {
           fact('Save', SAVE_WORDS[status.save], false),
           fact('Save revision', String(status.revision), true),
           ...packs,
+          ...leftOut,
           fact('Interface art', status.sheet === 'pack' ? 'From the art pack' : 'Stand-in', false),
           fact('Missing letters', String(status.gaps.glyphs), true),
           fact('Missing icons', String(status.gaps.icons), true),
@@ -223,7 +233,7 @@ export function settingsScreen(ports: SettingsPorts): ScreenDef {
       draw();
       // What Status shows can change while the panel is open.
       const stops = [
-        ...(['save:committed', 'save:reload-required', 'save:authority', 'pack:status', 'creature:gap'] as const).map((type) => ctx.bus.on(type, () => { if (live) drawStatus(); })),
+        ...(['save:committed', 'save:reload-required', 'save:authority', 'pack:status', 'creature:catalogue', 'creature:gap'] as const).map((type) => ctx.bus.on(type, () => { if (live) drawStatus(); })),
         ...(['protect:persist', 'protect:backup', 'save:held'] as const).map((type) => ctx.bus.on(type, redraw)),
         ...(ports.update === null ? [] : [ports.update.onChange(() => { if (live) drawStatus(); })]),
       ];

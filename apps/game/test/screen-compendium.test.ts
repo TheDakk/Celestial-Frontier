@@ -5,12 +5,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { captureCardModel, captureGateV1, captureSnapshotV1, settleCaptureV1 } from '../src/capture';
 import { bioscanFenceV1, settleBioscanV1 } from '../src/care';
+import rosters from '../../../fixtures/current/rosters.json' with { type: 'json' };
 import { CODEX_SHELF_ORDER_V1 } from '../src/compendium';
+import { buildCatalogue } from '../src/creature';
+import type { GameEvents } from '../src/events';
 import { stageStarterCharterEventV1 } from '../src/guidance';
 import { SHORT_SHEET_REM, chipAlone, listArrangement } from '../src/screens/compendium';
 import { DOCK_FLASH_MS, flashOnCatch } from '../src/screens/compendium-ports';
 import { describeSpecies, ecologyRole, realmBiome, realmModifiers, type Genome } from '@cf/domain-genome';
-import { testPartsText } from '@cf/art-testparts';
+import { testPartsText, testSpeciesPackText } from '@cf/art-testparts';
 import { COMPENDIUM_CATALOG } from '../src/screens/strings';
 import { pseudoLocalize } from '../src/ui';
 import { EARTH, captureSession, rosterFor } from './capture-support';
@@ -18,8 +21,9 @@ import { PARAGON_HOME, farPlant } from './care-support';
 import { SOL, solWorld } from './landing-support';
 import { NOW } from './save-support';
 import { key } from './screen-map-support';
-import { EARTH_PLACE, earthIndex, farBeast, held, shownStrings, withCompendium } from './screen-compendium-support';
+import { EARTH_PLACE, earthIndex, farBeast, held, paintedHash, shownStrings, withCompendium } from './screen-compendium-support';
 import { pretendLayout, pretendSize, settled } from './shell-support';
+import { CIVET_PACK } from './support/civet-pack';
 import { paintedBy, recordCanvasPainting } from './support/fake-canvas';
 
 recordCanvasPainting();
@@ -232,6 +236,49 @@ describe('the list', () => {
     arrive([testPartsText()]);
     await settled();
     expect(colours()).toBeGreaterThan(3);
+  });
+
+  it('a parts text the catalogue refuses is named in creature:catalogue and the other packs still draw', async () => {
+    // The Civet as Earth's recorded roster has it: the small beast the test pack draws.
+    const recorded = (rosters as unknown as { earth: Array<Array<Record<string, unknown>>> }).earth[0]!.find((g) => g.seed === 3212817920)!;
+    /** A page holding the Civet whose packs arrive once it is listened to: what `creature:catalogue` carried, the gaps said, and the Civet's picture. */
+    const loaded = async (texts: readonly string[]) => {
+      let arrive: (texts: readonly string[]) => void = () => {};
+      const page = await withCompendium({ codex: [held('Civet', recorded)], parts: new Promise((resolve) => { arrive = resolve; }) });
+      const told: Array<GameEvents['creature:catalogue']> = [];
+      const gaps: string[] = [];
+      page.env.bus.on('creature:catalogue', (event) => { told.push(event); });
+      page.env.bus.on('creature:gap', ({ gap }) => { gaps.push(gap); });
+      page.q('[data-ck="Fauna"]').click();
+      // Before the packs every picture is the marked tile and says so: the gaps counted are those said after them.
+      gaps.length = 0;
+      arrive(texts);
+      await settled();
+      const canvas = page.row('Civet').querySelector<HTMLCanvasElement>('canvas')!;
+      return { told, gaps, picture: paintedHash(canvas), colours: new Set(paintedBy(canvas)).size };
+    };
+    const first = `${testPartsText()}\n${CIVET_PACK}`;
+    // The second text gives the Civet's head again, a part of the first: the catalogue leaves that text out whole.
+    const again = 'part quadruped/head/civet/small/v0\nframe rest anchor=0,0 attach=eye0:1,1,eye1:2,1\n222222\n222222\n222222\n';
+    const alone = await loaded([first]);
+    const both = await loaded([first, again]);
+    expect(both.told.map((event) => [event.packs, event.refused.length])).toEqual([[2, 1]]);
+    expect(both.told[0]!.refused).toEqual(buildCatalogue([first, again]).problems);
+    expect(both.told[0]!.refused[0]).toMatch(/^pack 2 of 2: .*quadruped\/head\/civet\/small\/v0/);
+    // The Civet is drawn from the text that was taken, whole: no gap, more than the marked tile's three colours, and
+    // the picture that text alone gives (its own head, not the refused one).
+    expect([both.gaps, both.colours > 3, both.picture === alone.picture]).toEqual([[], true, true]);
+    expect([alone.told, alone.gaps]).toEqual([[{ packs: 1, refused: [] }], []]);
+  });
+
+  it('refused is empty when every text is taken', async () => {
+    let arrive: (texts: readonly string[]) => void = () => {};
+    const page = await withCompendium({ parts: new Promise((resolve) => { arrive = resolve; }) });
+    const told: Array<GameEvents['creature:catalogue']> = [];
+    page.env.bus.on('creature:catalogue', (event) => { told.push(event); });
+    arrive([testPartsText(), testSpeciesPackText()]);
+    await settled();
+    expect(told).toEqual([{ packs: 2, refused: [] }]);
   });
 
   it('follows what is stored: a species stored while the Compendium is open joins its shelf and the dock\'s count', async () => {
