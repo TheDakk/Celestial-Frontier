@@ -98,6 +98,24 @@ describe('the scene of a species\' home world', () => {
     expect([specimenScene(deps, JUPITER, SIZE)!.kit, calls.length]).toEqual(['coral', 3]);
   });
 
+  it('a specimen wider than the room its place leaves at the scene\'s edge stands whole inside the scene: moved along its row, its shadow with it', () => {
+    const kits = kitsOf(...ROUTES);
+    // The first ground place of this cut is put 10 from the scene's right edge.
+    const edge = counted((scene) => ({ ...scene, slots: { ...scene.slots, ground: [{ ...scene.slots.ground[0]!, x: scene.w - 10 }] } }));
+    const all = { w: 900, h: 900 };
+    const bare = specimenScene({ kits: () => kits, compose: edge.compose }, MARS, all)!;
+    expect(bare.stand.x).toBe(470);
+    // A specimen 132 wide needs 66 each side, and 2 clear of the frame: its middle is at 480 - 1 - 68 at the most.
+    const stood = specimenScene({ kits: () => kits, compose: edge.compose }, MARS, all, { wide: 132, kind: 'animal' })!;
+    expect([stood.stand.x, stood.stand.ground, stood.shadow]).toEqual([411, bare.stand.ground, true]);
+    const shadowed = [...stood.pixels.keys()].filter((i) => stood.colours[stood.pixels[i]!] !== bare.colours[bare.pixels[i]!]).map((i) => i % 480);
+    expect(Math.abs((Math.min(...shadowed) + Math.max(...shadowed)) / 2 - 411)).toBeLessThan(6);
+    // A place with room keeps the specimen on it.
+    const others = kitsOf(...ROUTES);
+    const inner = specimenScene({ kits: () => others }, JUPITER, all, { wide: 40, kind: 'animal' })!;
+    expect(inner.stand).toEqual(specimenScene({ kits: () => others }, JUPITER, all)!.stand);
+  });
+
   it('keeps the scenes of the eight worlds last shown, and composes an older one again when it is asked for', () => {
     const kits = kitsOf(...ROUTES);
     const { calls, compose } = counted();
@@ -163,7 +181,8 @@ describe('the scene of a species\' home world', () => {
     expect(shadowWidth(132, 'animal')).toBe(99);
     expect(changed.length).toBeGreaterThan(150);
     expect([Math.min(...ys) >= bare.stand.ground - 1, Math.max(...ys) <= bare.stand.ground + 3, Math.max(...xs) - Math.min(...xs) < 99]).toEqual([true, true, true]);
-    expect(Math.abs((Math.min(...xs) + Math.max(...xs)) / 2 - bare.stand.x)).toBeLessThan(6);
+    // Under the specimen, where it stands (at the scene's edge it stands a little in from its place).
+    expect(Math.abs((Math.min(...xs) + Math.max(...xs)) / 2 - shadowed.stand.x)).toBeLessThan(6);
     // Every shadowed pixel is darker than it was.
     const light = (colour: number): number => ((colour >> 16) & 255) + ((colour >> 8) & 255) + (colour & 255);
     expect(changed.every(([x, y]) => light(shadowed.colours[shadowed.pixels[y * 340 + x]!]!) < light(bare.colours[bare.pixels[y * 340 + x]!]!))).toBe(true);

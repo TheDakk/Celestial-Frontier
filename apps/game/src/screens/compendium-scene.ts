@@ -117,13 +117,17 @@ const within = (value: number, least: number, most: number): number => Math.max(
 /**
  * The scene of a world, at most `size` large, cut about the place the specimen stands on, a little ground kept under
  * its feet. With `foot`, on a land route, on a place of the scene, the contact rule's shadow lies under the specimen
- * at the specimen's own width. Null with no kit loaded.
+ * at the specimen's own width, and a specimen its place would leave partly outside the scene is moved along its row
+ * until it is whole inside. Null with no kit loaded.
  */
 export function specimenScene(deps: SpecimenSceneDeps, world: SceneWorld, size: { readonly w: number; readonly h: number }, foot?: SpecimenFoot): SpecimenScene | null {
   const scene = composed(deps, world);
   if (scene === null) return null;
   const { layers } = scene;
-  const place = scene.place ?? { x: layers.w >> 1, ground: layers.h - 1 - Math.floor(layers.h / 6) };
+  const marked = scene.place ?? { x: layers.w >> 1, ground: layers.h - 1 - Math.floor(layers.h / 6) };
+  // A specimen stands whole inside the scene: at the scene's edge it is moved along its row, 2 clear of the frame.
+  const half = foot === undefined ? 0 : Math.ceil(foot.wide / 2) + 2;
+  const place = { x: 2 * half >= layers.w ? layers.w >> 1 : within(marked.x, half, layers.w - 1 - half), ground: marked.ground };
   const shadow = foot !== undefined && foot.wide > 0 && scene.place !== null && (scene.route === 'land' || scene.route === 'island');
   const frame = paintScene(layers, scene.kit, 'day', scene.route, {
     swimmers: [], stood: [], falling: null, seed: world.planet.seed, ms: 0,
