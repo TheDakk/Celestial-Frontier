@@ -71,8 +71,21 @@ button.kit, button.kit[aria-pressed] { color: inherit; }
 .kit-tab { --pad: var(--kp-tab-rest-pad); --min-w: var(--kp-tab-rest-w); --min-h: var(--kp-tab-rest-h); flex: none; }
 /* A row of tabs scrolls sideways when it is too long. Under a mouse it keeps the browser's own bar to drag; under
    touch it is dragged itself. */
-.kit-tabs { display: flex; gap: calc(2 * var(--kit-px)); overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+.kit-tabs { --tabs-gap: calc(2 * var(--kit-px)); display: flex; gap: var(--tabs-gap); overflow-x: auto; scrollbar-width: none; max-width: 100%; }
 [data-input="mouse"] .kit-tabs { scrollbar-width: thin; }
+/* Cut at an edge, the row shows it there (ui/scroll-cue.ts): the cue of a scroll area turned on its side, a light
+   line down the cut edge under a glow that fades inward, held there as the row scrolls. It takes no room and no press. */
+.kit-tabs[data-more-left]::before, .kit-tabs[data-more-right]::after {
+  content: ''; flex: none; align-self: stretch; position: sticky; z-index: 1; pointer-events: none; width: calc(12 * var(--kit-px));
+}
+.kit-tabs[data-more-left]::before {
+  left: 0; margin-right: calc(-12 * var(--kit-px) - var(--tabs-gap));
+  background: linear-gradient(to left, transparent, rgba(126, 200, 240, 0.3)); box-shadow: inset calc(2 * var(--kit-px)) 0 0 var(--cf-color-accent-teal);
+}
+.kit-tabs[data-more-right]::after {
+  right: 0; margin-left: calc(-12 * var(--kit-px) - var(--tabs-gap));
+  background: linear-gradient(to right, transparent, rgba(126, 200, 240, 0.3)); box-shadow: inset calc(-2 * var(--kit-px)) 0 0 var(--cf-color-accent-teal);
+}
 .kit-nameplate { --pad: var(--kp-nameplate-pad); --min-w: var(--kp-nameplate-w); --min-h: var(--kp-nameplate-h); }
 
 /* The dock's button: its mark, its name, its count. In one line with the count at the far end; on a phone the mark

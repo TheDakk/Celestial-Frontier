@@ -9,8 +9,13 @@
 // each skin is painted on exactly the device pixels of its box), and then, at eight pixel ratios (1, 1.25, 1.33, 1.5, 2, 2.625, 3
 // and 3.5): a still of its bare pieces is compared pixel for pixel with what the fixed-corner rule paints, and the focus is
 // walked through it by the Tab key to see that every kind of control shows the keyboard's hold.
-// Usage: node tools/layout-check.mjs [--selftest] [--plant <fault>]
+// Where the ignored art-packs/ folder holds every pack of the manifest, each right (tools/verify-packs.mjs), the
+// Compendium's states are laid out once more with the REAL packs (the interface sheet, the parts packs and the scenery
+// kits, through the page's &sheet=, &parts= and &kits=): the real sheet's letters are wider than the placeholder's. Where
+// the folder is absent or not whole that pass is skipped, and one line says so: a fresh clone is judged without it.
+// Usage: node tools/layout-check.mjs [--selftest] [--real] [--plant <fault>]
 //   --selftest       only prove the check: each planted fault must be reported as itself and as nothing else
+//   --real           after the proof, only the pass with the real packs
 //   --plant <fault>  plant a fault (clipped, overlap, small, see-through, wide-caption, no-scroll-cue, faint-scroll-cue,
 //                    covered-row, dock-beside, sheet-over-map, world-lost, and the kit's own) in every case of the run
 // The browser is CF_BROWSER, else the first of the usual Edge, Chrome and Chromium places.
@@ -44,9 +49,9 @@ const SIZES = [[360, 640], [390, 844], [844, 390], [768, 1024], [1280, 800], [19
 const NARROWEST = [340, 640];
 const narrowestState = (fixture) => fixture === 'map' || fixture.startsWith('hud-') || fixture === 'atlas-three' || fixture === 'compendium-nineteen';
 /** Each planted fault and the kind of problem it must be reported as (FAULT_KINDS in layoutcheck/faults.ts). */
-const FAULTS = { clipped: 'clipped-text', overlap: 'overlap', small: 'small-target', 'see-through': 'see-through', 'wide-caption': 'wide-caption', 'no-scroll-cue': 'scroll-cue', 'faint-scroll-cue': 'scroll-cue', 'covered-row': 'overlap', 'dock-beside': 'arrangement', 'sheet-over-map': 'arrangement', 'world-lost': 'arrangement', 'kit-unworn': 'kit', 'kit-miswear': 'kit', 'kit-smear': 'kit', 'kit-prompt': 'kit', 'kit-soft-label': 'kit', 'codex-tile-size': 'arrangement', 'codex-name-out': 'arrangement', 'codex-many-tiles': 'arrangement', 'codex-tile-moves': 'arrangement', 'codex-tab-hidden': 'arrangement', 'codex-grid-far': 'arrangement', 'codex-no-mark': 'arrangement', 'codex-no-focus': 'arrangement', 'codex-no-back': 'arrangement', 'codex-bar-part': 'arrangement', 'codex-rarest-cut': 'arrangement' };
+const FAULTS = { clipped: 'clipped-text', overlap: 'overlap', small: 'small-target', 'see-through': 'see-through', 'wide-caption': 'wide-caption', 'no-scroll-cue': 'scroll-cue', 'faint-scroll-cue': 'scroll-cue', 'covered-row': 'overlap', 'dock-beside': 'arrangement', 'sheet-over-map': 'arrangement', 'world-lost': 'arrangement', 'kit-unworn': 'kit', 'kit-miswear': 'kit', 'kit-smear': 'kit', 'kit-prompt': 'kit', 'kit-soft-label': 'kit', 'codex-tile-size': 'arrangement', 'codex-name-out': 'arrangement', 'codex-many-tiles': 'arrangement', 'codex-tile-moves': 'arrangement', 'codex-tab-hidden': 'arrangement', 'codex-grid-far': 'arrangement', 'codex-no-mark': 'arrangement', 'codex-no-focus': 'arrangement', 'codex-no-back': 'arrangement', 'codex-bar-part': 'arrangement', 'codex-rarest-cut': 'arrangement', 'codex-tabs-cut': 'arrangement', 'codex-tabs-no-cue': 'arrangement' };
 /** The state and the view a fault is proved on, where it is not the map of a phone (FAULT_STATES of the same file). */
-const FAULT_STATES = { 'sheet-over-map': ['compendium-nineteen', 1280, 800], 'world-lost': ['settings', 768, 1024], 'kit-unworn': ['interface-kit', 390, 844], 'kit-miswear': ['interface-kit', 390, 844], 'kit-smear': ['interface-kit', 390, 844], 'kit-prompt': ['interface-kit', 390, 844], 'kit-soft-label': ['interface-kit', 390, 844], 'codex-tile-size': ['compendium-gallery', 390, 844], 'codex-name-out': ['compendium-gallery', 390, 844], 'codex-many-tiles': ['compendium-many', 390, 844], 'codex-tile-moves': ['compendium-many', 390, 844], 'codex-tab-hidden': ['compendium-gallery', 390, 844], 'codex-grid-far': ['compendium-gallery', 390, 844], 'codex-no-mark': ['compendium-gallery', 844, 390], 'codex-no-focus': ['compendium-gallery', 390, 844], 'codex-no-back': ['compendium-detail-civet', 1280, 800], 'codex-bar-part': ['compendium-detail-civet', 390, 844], 'codex-rarest-cut': ['compendium-gallery', 390, 844] };
+const FAULT_STATES = { 'sheet-over-map': ['compendium-nineteen', 1280, 800], 'world-lost': ['settings', 768, 1024], 'kit-unworn': ['interface-kit', 390, 844], 'kit-miswear': ['interface-kit', 390, 844], 'kit-smear': ['interface-kit', 390, 844], 'kit-prompt': ['interface-kit', 390, 844], 'kit-soft-label': ['interface-kit', 390, 844], 'codex-tile-size': ['compendium-gallery', 390, 844], 'codex-name-out': ['compendium-gallery', 390, 844], 'codex-many-tiles': ['compendium-many', 390, 844], 'codex-tile-moves': ['compendium-many', 390, 844], 'codex-tab-hidden': ['compendium-gallery', 390, 844], 'codex-grid-far': ['compendium-gallery', 390, 844], 'codex-no-mark': ['compendium-gallery', 844, 390], 'codex-no-focus': ['compendium-gallery', 390, 844], 'codex-no-back': ['compendium-detail-civet', 1280, 800], 'codex-bar-part': ['compendium-detail-civet', 390, 844], 'codex-rarest-cut': ['compendium-gallery', 390, 844], 'codex-tabs-cut': ['compendium-gallery', 390, 844], 'codex-tabs-no-cue': ['compendium-gallery', 390, 844] };
 const KIT = FAULT_STATES['kit-unworn'];
 /** The proofs of the interface kit that the tool itself makes (KIT_STILL_FAULTS, KIT_CONTROLS and the two fixtures of
  *  apps/game/src/layoutcheck): the fault each must catch, the pixel ratios, and the kinds of control the focus must reach. */
@@ -66,10 +71,16 @@ const FAULT_PARTS = { 'dock-beside': ['dock', 'the dock'], 'sheet-over-map': ['m
   'codex-tile-size': ['compendium-gallery', 'not of one size'], 'codex-name-out': ['compendium-gallery', 'a name stands outside its tile'], 'codex-many-tiles': ['compendium-many', 'tiles at once'],
   'codex-tile-moves': ['compendium-many', 'did not stay under the finger'], 'codex-tab-hidden': ['compendium-gallery', 'hides its chosen tab'], 'codex-grid-far': ['compendium-gallery', 'no tile is in sight'],
   'codex-no-mark': ['compendium-gallery', 'no scroll mark is drawn'], 'codex-no-focus': ['compendium-gallery', 'no hold of the keyboard'], 'codex-no-back': ['compendium-detail-civet', 'no way back in sight'],
-  'codex-bar-part': ['compendium-detail-civet', 'a part of a kit pixel'], 'codex-rarest-cut': ['compendium-gallery', 'the rarest line'] };
+  'codex-bar-part': ['compendium-detail-civet', 'a part of a kit pixel'], 'codex-rarest-cut': ['compendium-gallery', 'the rarest line'], 'codex-tabs-cut': ['compendium-gallery', 'do not stand whole on their row'], 'codex-tabs-no-cue': ['compendium-gallery', 'nothing shows that it scrolls'] };
 const HELD_SAVES = ['newer', 'unavailable'];
 const CASE_TIMEOUT_MS = 20_000;
 const WORKERS = 6;
+// The pass with the real packs: the phones and the pixel ratios it adds to the six sizes, how long a page may take
+// to read 42 packs, and how many pages of one browser read them at once.
+const REAL_PHONES = [[390, 844], [360, 640]];
+const REAL_RATIOS = [2, 2.625, 3];
+const REAL_TIMEOUT_MS = 90_000;
+const REAL_WORKERS = 3;
 
 const started = process.hrtime.bigint();
 const elapsed = () => `${(Number(process.hrtime.bigint() - started) / 1e9).toFixed(1)}s`;
@@ -82,6 +93,7 @@ function cannotRun(message) {
 
 const args = process.argv.slice(2);
 const selftestOnly = args.includes('--selftest');
+const realOnly = args.includes('--real');
 const plant = args.includes('--plant') ? args[args.indexOf('--plant') + 1] : null;
 if (plant !== null && !Object.hasOwn(FAULTS, plant)) cannotRun(`--plant takes one of ${Object.keys(FAULTS).join(', ')}`);
 
@@ -91,8 +103,20 @@ if (browserPath === undefined) cannotRun('no Chromium-family browser found; set 
 const built = spawnSync(process.execPath, [VITE, 'build', '--mode', 'layout'], { cwd: APP, encoding: 'utf8' });
 if (built.status !== 0) cannotRun(`the layout page did not build:\n${built.stdout}${built.stderr}`);
 
-// The built page, served to this machine only.
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
+/** The real packs as the page's address names them, where art-packs/ holds every pack of the manifest and each is
+ *  right (the build has then copied them beside the page); null where it does not. */
+function realPacks() {
+  const verified = spawnSync(process.execPath, [join(REPO_ROOT, 'tools', 'verify-packs.mjs')], { cwd: REPO_ROOT, encoding: 'utf8' });
+  if (verified.status !== 0 || /: absent/.test(verified.stdout)) return null;
+  const { packs } = JSON.parse(readFileSync(join(REPO_ROOT, 'packs', 'manifest.json'), 'utf8'));
+  const of = (kind) => packs.filter((pack) => pack.kind === kind).map((pack) => `art-packs/${pack.file}`).join(',');
+  if ([...packs].some((pack) => !existsSync(join(DIST, 'art-packs', pack.file))) || of('interface') === '') return null;
+  return { sheet: of('interface'), parts: of('parts'), kits: of('scene') };
+}
+const real = realPacks();
+
+// The built page, and the packs the build copied beside it, served to this machine only.
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.txt': 'text/plain; charset=utf-8' };
 const server = createServer((request, response) => {
   const path = normalize(join(DIST, decodeURIComponent((request.url ?? '/').split('?')[0])));
   if (!path.startsWith(DIST) || !existsSync(path) || TYPES[extname(path)] === undefined) { response.statusCode = 404; response.end(); return; }
@@ -118,7 +142,8 @@ function openBrowser(ratio) {
   const browser = spawn(browserPath, ['--headless=new', '--remote-debugging-pipe', `--user-data-dir=${profile}`, '--no-first-run',
     '--no-default-browser-check', '--hide-scrollbars', '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
     '--disable-backgrounding-occluded-windows', ...(ratio === null ? [] : [`--force-device-scale-factor=${ratio}`]), 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
-  browser.on('exit', () => { if (!closing) { close(); cannotRun('the browser stopped before the run was over'); } });
+  let ended = false;
+  browser.on('exit', () => { if (!closing && !ended) { close(); cannotRun('the browser stopped before the run was over'); } });
   browser.on('error', (error) => { close(); cannotRun(`the browser did not start (${error.message})`); });
   let nextId = 0;
   const waiting = new Map();
@@ -141,6 +166,7 @@ function openBrowser(ratio) {
   const opened = {
     send, listeners,
     kill() {
+      ended = true;
       browser.kill();
       try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* the browser may still be letting go of it */ }
     },
@@ -149,7 +175,7 @@ function openBrowser(ratio) {
   return opened;
 }
 const main = openBrowser(null);
-const within = (promise, what) => Promise.race([promise, new Promise((_, reject) => { setTimeout(() => reject(new Error(`${what} took over ${CASE_TIMEOUT_MS / 1000} s`)), CASE_TIMEOUT_MS).unref(); })]);
+const within = (promise, what, ms = CASE_TIMEOUT_MS) => Promise.race([promise, new Promise((_, reject) => { setTimeout(() => reject(new Error(`${what} took over ${ms / 1000} s`)), ms).unref(); })]);
 
 /** The pixels of a still (a PNG of 8 bits a channel, with or without alpha, not interlaced), as `#rrggbb` at (x, y). */
 function pixelsOf(png) {
@@ -201,11 +227,12 @@ async function openPage({ send, listeners } = main) {
     await page('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: one.ratio === undefined ? 1 : 0, mobile: false });
     const load = new Promise((resolve) => { loaded = resolve; });
     await page('Page.navigate', { url: `${origin}/layout.html?${new URLSearchParams(one.query)}` });
-    await within(load, 'loading the page');
+    const most = one.query.sheet === undefined ? CASE_TIMEOUT_MS : REAL_TIMEOUT_MS;
+    await within(load, 'loading the page', most);
     const out = await within(page('Runtime.evaluate', {
       expression: '(async () => JSON.stringify({ fixtures: await window.__cfLayoutReady, problems: await window.__cfLayoutProblems() }))()',
       awaitPromise: true, returnByValue: true,
-    }), 'drawing the screen');
+    }), 'drawing the screen', most);
     if (out.exceptionDetails) throw new Error(out.exceptionDetails.exception?.description ?? out.exceptionDetails.text);
     const found = JSON.parse(out.result.value);
     if (one.ratio !== undefined) {
@@ -248,7 +275,7 @@ async function kitProofs(page, ratio) {
 }
 
 const nameOf = (one) => `${one.query.fixture} ${one.size.join('x')}${one.ratio === undefined ? '' : ` at a pixel ratio of ${one.ratio}`} ${one.query.input}${one.query.text ? ` text ${one.query.text}` : ''}${one.query.locale === 'en' ? '' : ` ${one.query.locale}`}`
-  + `${one.query.save === 'ok' ? '' : ` save ${one.query.save}`}${one.query.fault ? ` fault ${one.query.fault}` : ''}`;
+  + `${one.query.save === 'ok' ? '' : ` save ${one.query.save}`}${one.query.fault ? ` fault ${one.query.fault}` : ''}${one.query.sheet === undefined ? '' : ' with the real packs'}`;
 const lineOf = (problem) => `${problem.kind}: ${problem.ids.join(' + ')}${problem.ids.length > 0 ? ' — ' : ''}${problem.detail}`;
 const caseOf = (fixture, size, input, more = {}) => ({ size, query: { fixture, input, text: '', locale: 'en', save: 'ok', ...more } });
 
@@ -323,31 +350,53 @@ try {
   if (!selftestOnly) {
     const fixtures = proved[0].fixtures;
     const cases = [];
-    for (const size of SIZES) for (const input of ['touch', 'mouse']) {
-      for (const fixture of fixtures) for (const text of ['', 'fs-xl']) for (const locale of ['en', 'qps-ploc']) {
-        cases.push(caseOf(fixture, size, input, { text, locale, ...(plant === null ? {} : { fault: plant }) }));
+    let results = [];
+    if (!realOnly) {
+      for (const size of SIZES) for (const input of ['touch', 'mouse']) {
+        for (const fixture of fixtures) for (const text of ['', 'fs-xl']) for (const locale of ['en', 'qps-ploc']) {
+          cases.push(caseOf(fixture, size, input, { text, locale, ...(plant === null ? {} : { fault: plant }) }));
+        }
+        for (const save of HELD_SAVES) cases.push(caseOf('map', size, input, { save, ...(plant === null ? {} : { fault: plant }) }));
       }
-      for (const save of HELD_SAVES) cases.push(caseOf('map', size, input, { save, ...(plant === null ? {} : { fault: plant }) }));
-    }
-    for (const input of ['touch', 'mouse']) for (const fixture of fixtures.filter(narrowestState)) for (const text of ['', 'fs-xl']) for (const locale of ['en', 'qps-ploc']) {
-      cases.push(caseOf(fixture, NARROWEST, input, { text, locale, ...(plant === null ? {} : { fault: plant }) }));
-    }
-    const results = await layOut(cases, pages);
-    // The kit's two proofs at each pixel ratio, each ratio in a browser of its own.
-    for (const ratio of KIT_RATIOS) {
-      const at = KIT_FIXTURES.map((fixture) => ({ ...caseOf(fixture, KIT.slice(1), 'touch', plant === null ? {} : { fault: plant }), ratio, kit: true }));
-      // The layout rules alone (no still, no walk) where the kit has least room.
-      if (KIT_TIGHT_RATIOS.includes(ratio)) for (const fixture of KIT_FIXTURES) for (const size of KIT_TIGHT_VIEWS) for (const [text, locale] of [['', 'en'], ['fs-xl', 'qps-ploc']]) {
-        at.push({ ...caseOf(fixture, size, 'touch', { text, locale, ...(plant === null ? {} : { fault: plant }) }), ratio });
+      for (const input of ['touch', 'mouse']) for (const fixture of fixtures.filter(narrowestState)) for (const text of ['', 'fs-xl']) for (const locale of ['en', 'qps-ploc']) {
+        cases.push(caseOf(fixture, NARROWEST, input, { text, locale, ...(plant === null ? {} : { fault: plant }) }));
       }
-      results.push(...await layOut(at, [await kitPage(ratio)]));
-      cases.push(...at);
+      results = await layOut(cases, pages);
+      // The kit's two proofs at each pixel ratio, each ratio in a browser of its own.
+      for (const ratio of KIT_RATIOS) {
+        const at = KIT_FIXTURES.map((fixture) => ({ ...caseOf(fixture, KIT.slice(1), 'touch', plant === null ? {} : { fault: plant }), ratio, kit: true }));
+        // The layout rules alone (no still, no walk) where the kit has least room.
+        if (KIT_TIGHT_RATIOS.includes(ratio)) for (const fixture of KIT_FIXTURES) for (const size of KIT_TIGHT_VIEWS) for (const [text, locale] of [['', 'en'], ['fs-xl', 'qps-ploc']]) {
+          at.push({ ...caseOf(fixture, size, 'touch', { text, locale, ...(plant === null ? {} : { fault: plant }) }), ratio });
+        }
+        results.push(...await layOut(at, [await kitPage(ratio)]));
+        cases.push(...at);
+      }
+      // The Compendium, built from the kit, at each of the kit's pixel ratios on a phone: every state of it.
+      for (const ratio of KIT_RATIOS) {
+        const at = fixtures.filter((fixture) => fixture.startsWith('compendium-')).map((fixture) => ({ ...caseOf(fixture, KIT.slice(1), 'touch', plant === null ? {} : { fault: plant }), ratio }));
+        results.push(...await layOut(at, [await kitPage(ratio)]));
+        cases.push(...at);
+      }
     }
-    // The Compendium, built from the kit, at each of the kit's pixel ratios on a phone: every state of it.
-    for (const ratio of KIT_RATIOS) {
-      const at = fixtures.filter((fixture) => fixture.startsWith('compendium-')).map((fixture) => ({ ...caseOf(fixture, KIT.slice(1), 'touch', plant === null ? {} : { fault: plant }), ratio }));
-      results.push(...await layOut(at, [await kitPage(ratio)]));
-      cases.push(...at);
+    const placeholderCases = cases.length;
+    // The Compendium once more, with the real packs: at the six sizes, and on two phones at three pixel ratios, in
+    // English and the pseudo-locale, at the default and the largest text, under touch.
+    if (real === null) console.log('layout check: the pass with the real packs was skipped: art-packs/ is absent or not whole');
+    else {
+      const states = fixtures.filter((fixture) => fixture.startsWith('compendium-'));
+      const realCase = (fixture, size, text, locale) => caseOf(fixture, size, 'touch', { text, locale, ...real, ...(plant === null ? {} : { fault: plant }) });
+      const across = (size) => states.flatMap((fixture) => ['', 'fs-xl'].flatMap((text) => ['en', 'qps-ploc'].map((locale) => realCase(fixture, size, text, locale))));
+      const flat = SIZES.flatMap(across);
+      results.push(...await layOut(flat, pages.slice(0, REAL_WORKERS)));
+      cases.push(...flat);
+      for (const ratio of REAL_RATIOS) {
+        const at = REAL_PHONES.flatMap(across).map((one) => ({ ...one, ratio }));
+        const browser = openBrowser(ratio);
+        results.push(...await layOut(at, await Promise.all(Array.from({ length: REAL_WORKERS }, () => openPage(browser)))));
+        cases.push(...at);
+        browser.kill();
+      }
     }
     let problems = 0;
     results.forEach((result, i) => {
@@ -356,7 +405,8 @@ try {
       console.error(`${nameOf(cases[i])}`);
       for (const problem of result.problems) console.error(`  ${lineOf(problem)}`);
     });
-    const summary = `${cases.length} cases: ${fixtures.length} screen states and ${HELD_SAVES.length} held-save notices at ${SIZES.length} sizes, the top bar's and the dock's states at ${NARROWEST[0]} px wide, the Compendium's states and the interface kit's two proofs at ${KIT_RATIOS.length} pixel ratios (${KIT_TIGHT_RATIOS.length} of them at ${KIT_TIGHT_VIEWS.length} more views)`;
+    const realWords = real === null ? '; the pass with the real packs was skipped' : `; ${cases.length - placeholderCases} of them the Compendium's states with the real packs at ${SIZES.length} sizes and on ${REAL_PHONES.length} phones at ${REAL_RATIOS.length} pixel ratios, under touch`;
+    const summary = `${cases.length} cases: ${fixtures.length} screen states and ${HELD_SAVES.length} held-save notices at ${SIZES.length} sizes, the top bar's and the dock's states at ${NARROWEST[0]} px wide, the Compendium's states and the interface kit's two proofs at ${KIT_RATIOS.length} pixel ratios (${KIT_TIGHT_RATIOS.length} of them at ${KIT_TIGHT_VIEWS.length} more views)${realWords}`;
     if (problems > 0) {
       console.error(`layout check: ${problems} problems in ${results.filter((result) => result.problems.length > 0).length} of ${summary} (${elapsed()})`);
       exitCode = 1;

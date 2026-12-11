@@ -29,12 +29,13 @@ import {
 } from '../compendium';
 import { button, capturePanelRefillFocus, kitScale, localizeElement, mountScrollCue, translate, type LocaleId, type Toast } from '../ui';
 import { FIELD_NOTES_FOLD, specimenCard } from './compendium-detail';
-import { chosenIn, emptyWords, filterTabsView, galleryShown, galleryView, type GalleryView } from './compendium-gallery';
+import { chosenIn, emptyWords, galleryShown, galleryView, type GalleryView } from './compendium-gallery';
 import type { SpecimenFoot, SpecimenScene } from './compendium-scene';
 import { compendiumWindow, specimenFrame } from './compendium-window';
 import { SAMPLE_AWAY, SAMPLE_WAY, compendiumArranged, manyRows } from './compendium-fixtures';
 import { compendiumHead, compendiumTitle } from './compendium-head';
 import { listHead, pageRow, shelfRow } from './compendium-list';
+import { filterTabsView } from './compendium-tabs';
 import { el } from './dom';
 import type { ScreenDef } from './registry';
 import { COMPENDIUM_CATALOG } from './strings';
@@ -365,6 +366,7 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
         list?.dispose();
         gallery?.dispose();
         sheetHead.dispose();
+        listTabs.dispose();
         for (const stop of stops) stop();
         root.removeEventListener('click', onClick);
         keyed.removeEventListener('keydown', onKey);

@@ -18,6 +18,41 @@ function holdSeen(control: HTMLElement, view: Window): boolean {
   return seen;
 }
 
+/** Whether a row of tabs draws its cue at an edge: the generated box held at that edge. */
+function cueDrawn(row: HTMLElement, edge: '::before' | '::after', view: Window): boolean {
+  const cue = view.getComputedStyle(row, edge);
+  return cue.content !== 'none' && cue.display !== 'none' && cue.position === 'sticky' && Number.parseFloat(cue.width) > 0 && cue.backgroundImage !== 'none';
+}
+
+/** The widest a view may be asked to hold the five kinds of tab on one row, in art pixels: a phone 360 CSS pixels
+ *  wide whose art pixel is one CSS pixel (pixel ratios 1, 2 and 3), and one of 390 at a ratio of 2.625. */
+const KINDS_FIT_FROM = 341;
+
+/**
+ * The rows of the filter's tabs, in the gallery and in the list: a row cut at an edge shows it there, and one that is
+ * not shows nothing; and in English at the default text, on a view with room for them (`KINDS_FIT_FROM`), the five
+ * kinds stand whole on their one row. (A phone 360 wide at a pixel ratio of 2.625 has 315 art pixels across, less
+ * than the five need at their snuggest: there the row is cut, and shows it.)
+ */
+export function tabsArrangement(root: HTMLElement, locale: string): string | null {
+  const view = root.ownerDocument.defaultView!;
+  const style = view.getComputedStyle(root.ownerDocument.documentElement);
+  for (const row of root.querySelectorAll<HTMLElement>('.kit-tabs')) {
+    if (typeof row.checkVisibility !== 'function' || !row.checkVisibility()) continue;
+    const past = { left: row.scrollLeft, right: row.scrollWidth - row.clientWidth - row.scrollLeft };
+    for (const [side, edge] of [['left', '::before'], ['right', '::after']] as const) {
+      const [cut, drawn] = [past[side] > 1, cueDrawn(row, edge, view)];
+      if (cut && !drawn) return `a row of tabs is cut at its ${side} edge and nothing shows that it scrolls: ${named(row)}`;
+      if (!cut && drawn) return `a row of tabs shows at its ${side} edge that it scrolls, with nothing past it: ${named(row)}`;
+    }
+    const room = view.innerWidth / (parseFloat(style.getPropertyValue('--kit-px')) || 1);
+    if (locale === 'en' && parseFloat(style.fontSize) <= TEXT_SIZE_PX[''] && room >= KINDS_FIT_FROM && row.querySelector('[data-ck]') !== null && past.left + past.right > 1) {
+      return `the kinds of tab do not stand whole on their row: ${Math.round(row.scrollWidth)} px of tabs in a row of ${Math.round(row.clientWidth)}`;
+    }
+  }
+  return null;
+}
+
 /** The rarest find's line beside the list key: never squeezed to nothing, never cut, and beside the key on two lines
  *  at most (longer, it stands under the key). */
 function rarestWrong(gallery: HTMLElement): string | null {
@@ -42,7 +77,7 @@ export const TILES_AT_MOST = 40;
  * or more in height, and anywhere else the grid is one scroll (the view's height) away with the scroll mark drawn; scrolled, a tile
  * pressed stays where it is; and a tab, a tile, each button and the way back show the keyboard's hold.
  */
-export function galleryArrangement(root: HTMLElement, sheet: Element | null): string | null {
+export function galleryArrangement(root: HTMLElement, sheet: Element | null, locale: string = 'en'): string | null {
   const view = root.ownerDocument.defaultView!;
   const gallery = root.querySelector<HTMLElement>('.codex-gallery');
   const area = gallery?.querySelector<HTMLElement>('.kit-scroll-body') ?? null;
@@ -72,7 +107,11 @@ export function galleryArrangement(root: HTMLElement, sheet: Element | null): st
     const first = Math.min(...boxes.map((box) => box.top));
     const rem = parseFloat(view.getComputedStyle(root.ownerDocument.documentElement).fontSize);
     if (first >= areaBox.bottom - 1) {
-      if (rem <= TEXT_SIZE_PX[''] && view.innerHeight >= 640) return `no tile is in sight as the gallery opens: the first row begins at ${Math.round(first)}, the area ends at ${Math.round(areaBox.bottom)}`;
+      // (In the pseudo-locale, whose every label is half as long again and, with a sheet that lacks its letters, set
+      // in the device face: only where an art pixel is no larger than a CSS pixel. A known limit of a long language
+      // on a small phone whose art pixel is the larger: the grid is then one scroll away, with its mark.)
+      const kitPx = parseFloat(view.getComputedStyle(root.ownerDocument.documentElement).getPropertyValue('--kit-px')) || 1;
+      if (rem <= TEXT_SIZE_PX[''] && view.innerHeight >= 640 && (locale === 'en' || kitPx <= 1)) return `no tile is in sight as the gallery opens: the first row begins at ${Math.round(first)}, the area ends at ${Math.round(areaBox.bottom)}`;
       const mark = gallery.querySelector<HTMLElement>('.kit-scroll-mark');
       if (mark === null || !mark.checkVisibility()) return 'the grid lies under the foot of its area and no scroll mark is drawn';
       // One scroll: a drag of the view's own height at most (the area itself may be a few rows high on a phone on its side).

@@ -11,13 +11,14 @@
 import { drawText, fontDraws } from '@cf/art-interface';
 import { creatureCondition } from '../care';
 import {
-  CODEX_KINGDOM_CHIPS_V1, CODEX_RARITY_CHIPS_V1, COMPENDIUM_WORDS, CompendiumTileGrid, codexChipsShownV1, codexEmptyNoteV1, codexEntryMatchesV1, codexHeadingV1,
+  COMPENDIUM_WORDS, CompendiumTileGrid, codexChipsShownV1, codexEmptyNoteV1, codexEntryMatchesV1, codexHeadingV1,
   columnsFor, compareCodexEntriesV1, rarestPage, rowOrigin, shelveCodexRowsV1, specimenArt, woundOf, type CodexListViewV1, type CompendiumPage,
 } from '../compendium';
 import {
-  LABEL_TRACKING, button, capturePanelRefillFocus, currentSheet, hideVisually, icon, kitScale, label, localizeElement, mountScrollCue, onSheetChange, scrollArea, skin, tab, tabs, tile, translate, wornPiece,
+  LABEL_TRACKING, button, capturePanelRefillFocus, currentSheet, hideVisually, icon, kitScale, label, localizeElement, mountScrollCue, onSheetChange, scrollArea, skin, tile, translate, wornPiece,
   type LocaleId,
 } from '../ui';
+import { filterTabsView } from './compendium-tabs';
 import { el } from './dom';
 import { COMPENDIUM_CATALOG } from './strings';
 
@@ -88,40 +89,6 @@ export const chosenIn = (shown: readonly CompendiumPage[], chosen: string | null
   (shown.some((page) => page.id === chosen) ? chosen : shown[0]?.id ?? null);
 
 const keyed = <E extends HTMLElement>(made: E, name: string, value: string): E => { made.setAttribute(name, value); return made; };
-/** The sifting as two rows of tabs, the kinds and the rarity floor: the gallery's and the list's one filter control.
- *  A tab carries `data-ck` or `data-cr` (`codexChipPressV1` reads a press of it); the screen hears the press. */
-export function filterTabs(view: CodexListViewV1, words: (source: string) => string): HTMLElement[] {
-  return [
-    tabs(words(GALLERY_WORDS.kinds), ...CODEX_KINGDOM_CHIPS_V1.map(([kind, text, mark]) => keyed(tab(words(text), { chosen: view.kingdom === kind, ...(mark === null ? {} : { icon: mark }) }), 'data-ck', kind))),
-    tabs(words(GALLERY_WORDS.rarities), ...CODEX_RARITY_CHIPS_V1.map(([floor, text]) => keyed(tab(words(text), { chosen: view.rarityFloor === floor, ...(floor > 0 ? { rarity: floor } : {}) }), 'data-cr', String(floor)))),
-  ];
-}
-/** The sifting's two rows of tabs, kept: shown for another sifting, a row stays the element it was (and scrolled
- *  sideways as it was), only a tab whose state changed is made again, and the chosen one is brought into view. */
-export function filterTabsView(words: (source: string) => string): { readonly el: HTMLElement; show(view: CodexListViewV1 | null): void } {
-  const host = el('div', { class: 'codex-tabs' });
-  let drawn: CodexListViewV1 | null = null;
-  return {
-    el: host,
-    show(view) {
-      if (view === null) { host.replaceChildren(); drawn = null; return; }
-      const fresh = filterTabs(view, words);
-      if (drawn === null || host.childElementCount !== fresh.length) host.replaceChildren(...fresh);
-      else if (drawn.kingdom !== view.kingdom || drawn.rarityFloor !== view.rarityFloor) {
-        [...host.children].forEach((row, r) => [...row.children].forEach((old) => {
-          const made = fresh[r]!.children[0]!;
-          // Each fresh tab is taken in turn; one whose state is the old one's is let go.
-          if (made.getAttribute('aria-pressed') === old.getAttribute('aria-pressed')) { made.remove(); return; }
-          const held = old.ownerDocument.activeElement === old;
-          old.replaceWith(made);
-          if (held) (made as HTMLElement).focus({ preventScroll: true });
-          if (made.getAttribute('aria-pressed') === 'true') (made as HTMLElement).scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-        }));
-      }
-      drawn = view;
-    },
-  };
-}
 /** The list's heading, its two counts at the two ends of a line; a reader meets it whole, the dot between them. */
 export function countsLine(view: CodexListViewV1, pages: readonly CompendiumPage[], shown: number): HTMLElement {
   const counts = codexHeadingV1(view, { shown, total: pages.length, hybrids: pages.filter((page) => page.hybrid).length }).split(' · ');
@@ -381,6 +348,7 @@ export function galleryView(first: GalleryModel, ports: GalleryPorts, on: Galler
       stopSheet();
       stopCue();
       keysSized?.disconnect();
+      tabRows.dispose();
       root.removeEventListener('click', onClick);
       grid.dispose();
       area.dispose();

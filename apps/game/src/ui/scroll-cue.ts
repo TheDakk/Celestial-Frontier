@@ -24,3 +24,24 @@ export function mountScrollCue(el: HTMLElement): () => void {
     view.removeEventListener('resize', update);
   };
 }
+
+/** The same for an area that scrolls sideways (a row of tabs): `data-more-left` and `data-more-right` say at which of
+ *  its edges it is cut, and the stylesheet draws the cue there. Returns the call that gives it up. */
+export function mountSideCue(el: HTMLElement): () => void {
+  const view = el.ownerDocument.defaultView!;
+  const update = (): void => {
+    el.toggleAttribute('data-more-left', el.scrollLeft > SLACK);
+    el.toggleAttribute('data-more-right', el.scrollWidth - el.clientWidth - el.scrollLeft > SLACK);
+  };
+  const observer = new view.MutationObserver(update);
+  observer.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'data-fit'] });
+  const sized = view.ResizeObserver === undefined ? null : new view.ResizeObserver(update);
+  sized?.observe(el);
+  el.addEventListener('scroll', update, { passive: true });
+  update();
+  return () => {
+    observer.disconnect();
+    sized?.disconnect();
+    el.removeEventListener('scroll', update);
+  };
+}

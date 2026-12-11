@@ -1,9 +1,15 @@
 /* The head of the Compendium's sheet: the title on the kit's plate, the list's way back to the gallery beside it, and
    the sheet's own close control wearing the kit's button while the Compendium is shown. The sheet's head is the
-   chrome's; what stands in it here is put there when the Compendium opens and taken away when it closes. */
+   chrome's; what stands in it here is put there when the Compendium opens and taken away when it closes.
+
+   The close control is always whole on the screen: everything else in the head gives way before it. The way back
+   goes to a row of its own under the plate; then the plate's words wrap; and a word still too long for the plate
+   (one word cannot wrap) is lettered a whole multiple smaller, down to one, until it is whole. The stylesheet does the
+   first two; the third is measured here, again whenever the head's size changes. */
 import { COMPENDIUM_WORDS } from '../compendium';
 import { icon, skin, titlePlate, translate, type LocaleId } from '../ui';
 import { GALLERY_WORDS } from './compendium-gallery';
+import { SHORT_SHEET_REM } from './compendium-list';
 import { el } from './dom';
 import { COMPENDIUM_CATALOG } from './strings';
 
@@ -33,10 +39,34 @@ export function compendiumHead(panel: Element | null, locale: LocaleId, toGaller
     skin('button-rest', 'rest'), skin('button-pressed', 'pressed'), skin('button-keyboard-focus', 'focus'), icon('back', { decorative: true }));
   back.addEventListener('click', toGallery);
   panel?.querySelector('.codex-title-keys')?.replaceChildren(back);
+  const view = back.ownerDocument.defaultView;
+  const plate = panel?.querySelector<HTMLElement>('.codex-title-row > .kit-title') ?? null;
+  /** The title at the largest whole multiple, from its own down to one, at which no word of it is wider than its
+   *  plate. On a short sheet (where the list's note stands after its rows) it is lettered smaller still where that
+   *  keeps the way back on the plate's row: there a row of the head is worth more than the size of its letters. */
+  const fitTitle = (): void => {
+    const title = plate?.querySelector<HTMLElement>('.kit-label-title') ?? null;
+    if (plate === null || title === null || view === null || panel === null) return;
+    const held = plate;
+    title.style.removeProperty('--scale');
+    const cut = (): boolean => title.clientWidth > 0 && title.scrollWidth > title.clientWidth + 0.5;
+    const under = (): boolean => back.style.display !== 'none' && back.getBoundingClientRect().top >= held.getBoundingClientRect().bottom - 1;
+    const set = (scale: number): void => { title.style.setProperty('--scale', String(scale)); };
+    let scale = Number(view.getComputedStyle(title).getPropertyValue('--scale')) || 1;
+    while (scale > 1 && cut()) set(--scale);
+    const short = panel.clientHeight <= SHORT_SHEET_REM * parseFloat(view.getComputedStyle(panel.ownerDocument.documentElement).fontSize);
+    if (!short || !under()) return;
+    for (let less = scale - 1; less >= 1; less--) { set(less); if (!under()) return; }
+    set(scale);
+  };
+  const sized = view === null || view.ResizeObserver === undefined || plate === null ? null : new view.ResizeObserver(fitTitle);
+  if (plate !== null) sized?.observe(plate.closest('.sheet-head') ?? plate);
+  fitTitle();
   return {
     back,
-    showBack(shown) { back.style.display = shown ? '' : 'none'; },
+    showBack(shown) { back.style.display = shown ? '' : 'none'; fitTitle(); },
     dispose() {
+      sized?.disconnect();
       for (const one of worn) one.remove();
       closer?.classList.remove('kit', 'kit-press', 'kit-button');
       back.remove();

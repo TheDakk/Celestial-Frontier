@@ -3,7 +3,7 @@
 import type { CodexEntry } from '@cf/persistence';
 import type { MissionPageWay } from '../care';
 import { TEXT_SIZE_PX, type LocaleId } from '../ui';
-import { cardArrangement, galleryArrangement } from './compendium-checks';
+import { cardArrangement, galleryArrangement, tabsArrangement } from './compendium-checks';
 import { chipAlone, listArrangement } from './compendium-list';
 import { badgesAlone } from './missions-fixtures';
 
@@ -26,10 +26,10 @@ export function manyRows(sample: readonly [string, CodexEntry][], count = 240): 
 }
 
 /** What is wrong with a state of the Compendium as it is laid out, in words, or null: the gallery's rules, the
- *  card's, the mission's row on the card of a companion away, and the list's. */
+ *  card's, the rows of tabs', the mission's row on the card of a companion away, and the list's. */
 export function compendiumArranged(root: HTMLElement, way: MissionPageWay | null, locale: LocaleId): string | null {
   // The gallery's own rules, and the card's.
-  const wrong = galleryArrangement(root, root.closest('.panel')) ?? cardArrangement(root);
+  const wrong = galleryArrangement(root, root.closest('.panel'), locale) ?? cardArrangement(root) ?? tabsArrangement(root, locale);
   if (wrong !== null) return wrong;
   // The card of a companion away: its mission's row is drawn, and its badge keeps the row's last name with it.
   if (way?.away != null) {

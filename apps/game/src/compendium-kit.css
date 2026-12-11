@@ -2,13 +2,20 @@
    art pixels (--kit-px). The list of rows and the specimen card keep the look shell.css gives them. */
 
 /* The sheet's head: the title on its plate, beside it the list's way back to the gallery, and the close control, a
-   kit button, at its end. */
+   kit button, at its end. The close control is always whole on the screen, and everything else gives way before it:
+   the way back goes to a row of its own under the plate, then the plate's words wrap (a word too long for the plate
+   is lettered smaller by the screen itself). */
 /* The plate is a line taller than the plain title it replaces where its words wrap (a long language on a phone): the
    head gives up its own padding for it, so the list under it opens with a species in sight as before. */
-#panel-compendium > .sheet-head { border-bottom: 0; margin-bottom: calc(4 * var(--kit-px)); padding-top: calc(4 * var(--kit-px)); padding-bottom: calc(2 * var(--kit-px)); }
-.codex-title-row { display: flex; align-items: center; gap: calc(6 * var(--kit-px)); min-width: 0; }
-.codex-title-row > .kit-title { min-width: 0; }
+/* The sheet keeps 12 art pixels at its sides, as the accepted picture does: five kinds of tab stand in what is left of a phone. */
+#panel-compendium { --sheet-pad: calc(12 * var(--kit-px)); padding-left: var(--sheet-pad); padding-right: var(--sheet-pad); }
+#panel-compendium > .sheet-head { margin-left: calc(-1 * var(--sheet-pad)); margin-right: calc(-1 * var(--sheet-pad)); padding-left: var(--sheet-pad); padding-right: var(--sheet-pad); }
+#panel-compendium > .sheet-head { align-items: flex-start; border-bottom: 0; margin-bottom: calc(4 * var(--kit-px)); padding-top: calc(4 * var(--kit-px)); padding-bottom: calc(2 * var(--kit-px)); }
+#panel-compendium > .sheet-head > .sheet-title { flex: 1 1 auto; min-width: 0; }
+.codex-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: calc(4 * var(--kit-px)) calc(6 * var(--kit-px)); min-width: 0; }
+.codex-title-row > .kit-title { flex: 0 1 auto; min-width: 0; }
 .codex-title-keys { flex: none; display: inline-flex; }
+.codex-title-keys:not(:has(> :not([style*="display: none"]))) { display: none; }
 
 /* One of the gallery and the list stands where the card does not; on a narrow sheet the card stands in their place. */
 .codex-gallery-pane { flex: 1 1 calc(300 * var(--kit-px)); min-width: 0; min-height: 0; display: flex; }
@@ -42,10 +49,15 @@
 /* The chosen specimen's window: the scene one art pixel to the kit pixel, the specimen over it on the scene's place,
    the frame over both. The stage shows its foot; where the gallery asks, it gives up rows of its head. */
 .codex-window { display: flex; flex-direction: column; gap: calc(4 * var(--kit-px)); margin-bottom: calc(6 * var(--kit-px)); }
-.codex-window-frame { max-width: 100%; }
+/* The window is never lower than the plate of its name: a name too long for one line of the plate (large letters, a
+   narrow column) makes the plate taller, and the stage under it grows with it. */
+.codex-window-frame { max-width: 100%; display: grid; }
+.codex-window-frame > .kit-window-art, .codex-window-frame > .kit-window-title { grid-area: 1 / 1; }
+.codex-window-frame > .kit-window-art { display: flex; }
+.codex-window-frame > .kit-window-title { position: relative; left: auto; top: auto; align-self: start; justify-self: start; margin: calc(8 * var(--kit-px)) calc(9 * var(--kit-px)); }
 .codex-window-stage {
-  position: relative; overflow: hidden; background: var(--cf-color-bg, #0a0f1e);
-  height: max(calc(var(--codex-window-min) * var(--kit-px)), calc((var(--codex-window-h) - var(--codex-window-give, 0)) * var(--kit-px)));
+  flex: 1 1 auto; position: relative; overflow: hidden; background: var(--cf-color-bg, #0a0f1e);
+  min-height: max(calc(var(--codex-window-min) * var(--kit-px)), calc((var(--codex-window-h) - var(--codex-window-give, 0)) * var(--kit-px)));
 }
 .codex-window-stage > .codex-window-scene { position: absolute; left: 0; bottom: 0; }
 .codex-window-origin { display: flex; flex-wrap: wrap; align-items: center; gap: calc(3 * var(--kit-px)) calc(6 * var(--kit-px)); margin: 0; }
@@ -71,12 +83,23 @@
 
 /* The list of rows, from the kit. Above the rows: the filter's two rows of tabs, the note, the counts. */
 .codex-tabs { display: flex; flex-direction: column; gap: calc(4 * var(--kit-px)); margin-bottom: calc(4 * var(--kit-px)); }
+/* A row of the filter's tabs, as the accepted picture has it; and drawn snugger where its tabs are wider than it
+   (compendium-tabs.ts), before it is cut: less between a tab's mark and its word, and between tabs. */
+.codex-tabs .kit-tab { gap: calc(6 * var(--kit-px)); }
+.codex-tabs .kit-tabs[data-fit="1"] { --tabs-gap: calc(1 * var(--kit-px)); }
+.codex-tabs .kit-tabs[data-fit="1"] > .kit-tab { gap: calc(3 * var(--kit-px)); }
+.codex-tabs .kit-tabs[data-fit="2"] { --tabs-gap: 0px; }
+.codex-tabs .kit-tabs[data-fit="2"] > .kit-tab { gap: calc(2 * var(--kit-px)); }
 .codex-list .codex-note { margin: calc(4 * var(--kit-px)) 0; }
 .codex-heading.codex-gallery-count { display: flex; flex-wrap: wrap; justify-content: space-between; gap: calc(4 * var(--kit-px)) calc(12 * var(--kit-px)); margin: calc(4 * var(--kit-px)) 0; }
 /* A shelf's header and a species' row: the kit's rows, each one button, as wide as the list. */
 .kit.codex-shelf, .kit.codex-row { text-align: start; }
 .kit.codex-shelf > .icon, .kit.codex-fold > .icon { flex: none; }
-.kit.codex-shelf > .codex-shelf-name, .kit.codex-fold > .fold-key { justify-content: flex-start; }
+/* A shelf's name and the fold's are never cut: where the row has no room for the name beside what stands at its end
+   (large letters), that goes to a line of its own, at the row's far side. */
+.kit.codex-shelf, .kit.codex-fold { flex-wrap: wrap; row-gap: calc(3 * var(--kit-px)); }
+.kit.codex-shelf > .codex-shelf-name, .kit.codex-fold > .fold-key { flex: 1 1 auto; min-width: min-content; max-width: 100%; justify-content: flex-start; }
+.kit.codex-shelf > .kit-row-end, .kit.codex-fold > .kit-row-end { margin-left: auto; max-width: 100%; }
 .codex-shelf-count { color: var(--cf-color-muted); font: var(--cf-type-small)/1.4 var(--ui); white-space: nowrap; }
 .kit.codex-row { align-items: flex-start; }
 .kit.codex-row[aria-current="true"] { outline: calc(1 * var(--kit-px)) solid var(--cf-color-accent-teal); outline-offset: calc(-2 * var(--kit-px)); }

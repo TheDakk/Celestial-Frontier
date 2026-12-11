@@ -80,12 +80,12 @@ export function button(text: string, opts: ButtonOptions = {}): HTMLButtonElemen
 }
 
 /** One choice of a row of tabs: a button that is chosen or not. */
-export function tab(text: string, opts: { chosen: boolean; icon?: IconName; /** A raw rarity grade: the word is in that rarity's colour, chosen or not. */ rarity?: number }): HTMLButtonElement {
+export function tab(text: string, opts: { chosen: boolean; icon?: IconName; /** A raw rarity grade: the word is in that rarity's colour, chosen or not. */ rarity?: number; /** Its letters a pixel apart, where its row is short of room. */ tight?: boolean }): HTMLButtonElement {
   return make('button', { type: 'button', class: 'kit kit-press kit-tab', 'aria-pressed': String(opts.chosen) },
-    skin(opts.chosen ? 'tab-chosen' : 'tab-rest'), mark(opts.icon), label(text, { tone: opts.chosen ? 'gold' : 'ink', ...(opts.rarity === undefined ? {} : { rarity: opts.rarity }) }));
+    skin(opts.chosen ? 'tab-chosen' : 'tab-rest'), mark(opts.icon), label(text, { tone: opts.chosen ? 'gold' : 'ink', tight: opts.tight === true, ...(opts.rarity === undefined ? {} : { rarity: opts.rarity }) }));
 }
 
-/** A row of tabs under one name: it scrolls sideways when its tabs are wider than it. */
+/** A row of tabs under one name: it scrolls sideways when its tabs are wider than it (`mountSideCue` shows where it is cut). */
 export function tabs(name: string, ...choices: HTMLElement[]): HTMLElement {
   return make('div', { class: 'kit-tabs', role: 'group', 'aria-label': name }, ...choices);
 }

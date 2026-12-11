@@ -362,23 +362,26 @@ describe('the gallery by itself', () => {
     page.view.dispose();
   });
 
-  it('a row of tabs is kept across a choice: its sideways scroll stays, only the two tabs that changed are made again, and the chosen one is brought into view', () => {
+  it('a row of tabs is kept across a choice: its sideways scroll stays, the other row is not touched, the focus stays on the tab pressed, and a chosen tab past the row\'s edge is brought into view', () => {
     const page = alone(beasts(3));
-    const seen: Element[] = [];
-    Element.prototype.scrollIntoView = function scrollIntoView(this: Element): void { seen.push(this); };
+    const [kinds, floors] = [...page.view.el.querySelectorAll<HTMLElement>('.kit-tabs')] as [HTMLElement, HTMLElement];
+    const before = [...page.view.el.querySelectorAll<HTMLElement>('.kit-tab')];
+    kinds.scrollLeft = 140;
+    floors.scrollLeft = 30;
+    page.view.el.querySelector<HTMLElement>('[data-ck="Microbe"]')!.focus();
+    // As laid out: the row is 200 wide, and the tab chosen next ends 60 past its right edge.
+    const boxes = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function box(this: HTMLElement) {
+      const [left, right] = this === kinds ? [0, 200] : this.dataset['ck'] === 'Microbe' ? [190, 260] : [0, 0];
+      return { left, right, top: 0, bottom: 0, width: right - left, height: 0, x: left, y: 0, toJSON: () => ({}) };
+    });
     try {
-      const [kinds, floors] = [...page.view.el.querySelectorAll<HTMLElement>('.kit-tabs')] as [HTMLElement, HTMLElement];
-      const before = [...page.view.el.querySelectorAll<HTMLElement>('.kit-tab')];
-      kinds.scrollLeft = 140;
-      floors.scrollLeft = 30;
-      page.view.el.querySelector<HTMLElement>('[data-ck="Microbe"]')!.focus();
       page.view.refresh({ ...page.model, view: { kingdom: 'Microbe', rarityFloor: 0 } });
-      const after = [...page.view.el.querySelectorAll<HTMLElement>('.kit-tab')];
-      expect([[...page.view.el.querySelectorAll('.kit-tabs')][0] === kinds, [...page.view.el.querySelectorAll('.kit-tabs')][1] === floors, kinds.scrollLeft, floors.scrollLeft]).toEqual([true, true, 140, 30]);
-      // Of nine tabs two are new: All and Microbes of the kinds.
-      expect(after.map((tab, i) => tab === before[i])).toEqual([false, true, true, true, false, true, true, true, true]);
-      expect([after[4]!.getAttribute('aria-pressed'), after[0]!.getAttribute('aria-pressed'), document.activeElement === after[4], seen.includes(after[4]!)]).toEqual(['true', 'false', true, true]);
-    } finally { delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView; }
+    } finally { boxes.mockRestore(); }
+    const after = [...page.view.el.querySelectorAll<HTMLElement>('.kit-tab')];
+    expect([[...page.view.el.querySelectorAll('.kit-tabs')][0] === kinds, [...page.view.el.querySelectorAll('.kit-tabs')][1] === floors, kinds.scrollLeft, floors.scrollLeft]).toEqual([true, true, 200, 30]);
+    // The row of rarities, whose choice did not change, is not made again.
+    expect(after.slice(5).map((tab, i) => tab === before[i + 5])).toEqual([true, true, true, true]);
+    expect([after.length, after[4]!.getAttribute('aria-pressed'), after[0]!.getAttribute('aria-pressed'), document.activeElement === after[4]]).toEqual([9, 'true', 'false', true]);
     page.view.dispose();
   });
 
