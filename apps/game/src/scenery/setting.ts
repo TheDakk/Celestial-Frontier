@@ -105,3 +105,17 @@ export function mediaSetting(media: readonly FaunaMedium[], shore: boolean, flie
 export function residentSetting(genome: Genome, shore: boolean, flies: boolean = hasFlightPicture(genome)): ResidentSetting {
   return mediaSetting(residentMedia(genome), shore, flies);
 }
+
+/**
+ * Where a creature lives on a landing in the deep or on the reef, under placement by setting: `land` is the sea
+ * floor (its media hold the ground and the water: it stands on a surface there), `water` a swimmer, null not of this
+ * landing. A named species is of the deep only when the water is the FIRST of its own media (a Sea Spider, a Carp):
+ * a Platypus, a Frog or a Duck goes into the water but does not live under it. A generated creature of the water is,
+ * whatever the order of its media.
+ */
+export function deepSetting(genome: Genome): 'land' | 'water' | null {
+  const own = profileMedia(genome);
+  const media = own ?? mediaByGenes(genome);
+  if (!media.includes('water') || (own !== undefined && media[0] !== 'water')) return null;
+  return media.includes('ground') ? 'land' : 'water';
+}

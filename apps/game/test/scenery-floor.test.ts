@@ -71,6 +71,35 @@ describe('who stands on the sea floor', () => {
     }
   });
 
+  it('a named species is of the deep only when the water is its first medium: a Sea Spider on the floor, a Carp in the water; a Platypus, a Frog and a Duck are not of this landing, and nothing is said', () => {
+    const named = (name: string): Genome => animal({ loco: 0, habitat: 1, body: 0, _earthName: name });
+    expect(['Sea Spider', 'Carp', 'Platypus', 'Frog', 'Duck', 'Civet', 'Kingfisher'].map((name) => [...mediaOf(named(name))].join('+')))
+      .toEqual(['water+ground', 'water', 'ground+water', 'ground+water', 'air+water+ground', 'ground', 'air+ground']);
+    for (const route of ROUTES) {
+      const places = slotsOf(route);
+      const [spider, carp, platypus, frog, duck, civet] = ['Sea Spider', 'Carp', 'Platypus', 'Frog', 'Duck', 'Civet'].map(named) as [Genome, Genome, Genome, Genome, Genome, Genome];
+      const stood = plan(route, [platypus, frog, duck, civet, spider, carp]);
+      expect(stood.residents.map((one) => [one.genome['_earthName'], one.setting, (one.setting === 'land' ? places.ground : places.water).map(at).includes(at(one.place))]).sort())
+        .toEqual([['Carp', 'water', true], ['Sea Spider', 'land', true]]);
+      expect(stood.gaps).toEqual([]);
+      // With none of the deep in the roster nobody stands, on the floor or in the water, and no gap is told.
+      const none = plan(route, [platypus, frog, duck, civet]);
+      expect([none.residents, none.gaps]).toEqual([[], []]);
+      // A generated creature is as it was: one that stands on a surface in the water is of the floor, whatever the order of its media.
+      const c = crab();
+      expect(plan(route, [platypus, c]).residents.map((one) => [one.genome['seed'], one.setting])).toEqual([[c['seed'], 'land']]);
+    }
+  });
+
+  it('a floor animal passed over for room says `room:floor`, a swimmer `room:water`', () => {
+    for (const route of ROUTES) {
+      const places = slotsOf(route);
+      const huge = { scene: { w: 480, h: 270 }, boxOf: () => ({ w: 470, h: 20, left: 234 }) };
+      expect(plan(route, [crab(), crab()], { ...huge, places: { ...places, ground: [{ ...places.ground[0]!, x: 240 }, { ...places.ground[1]!, x: 240 }] } }).gaps, route).toEqual(['room:floor']);
+      expect(plan(route, [fish(), fish()], { ...huge, places: { ...places, water: [{ ...places.water[0]!, x: 240 }, { ...places.water[0]!, x: 240, name: 'again' }] } }).gaps, route).toEqual(['room:water']);
+    }
+  });
+
   it('a roster with no bottom life leaves the floor empty and says nothing; more bottom life than ground places is passed over quietly while the view fills', () => {
     for (const route of ROUTES) {
       const places = slotsOf(route);

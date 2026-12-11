@@ -24,15 +24,15 @@
 
    THE SEA FLOOR is an IMPROVEMENT too (the legacy game drew its corals by code and stood no bottom animal). Under
    placement by setting the deep and the reef stand the animals of the water in the roster's order, three at most as
-   before: one whose media hold the ground too (it stands on a surface: `setting.ts`) on the kit's ground places, the
-   sea floor; a swimmer on its water places; and the sea plants rooted on the bed on its flora places. A deck stands
+   before (`deepSetting`: a named species only when the water is its first medium): one whose media hold the ground
+   too (it stands on a surface: `setting.ts`) on the kit's ground places, the sea floor; a swimmer on its water places; and the sea plants rooted on the bed on its flora places. A deck stands
    the animals whose media hold the air. Under the legacy rule all three are as the legacy game has them.
 
    ROOM is an IMPROVEMENT on the legacy game (`room.ts`), for every resident under either placement rule: given each
    species' drawn box and the scene's size, a resident takes the first free place of its kind where its box is wholly
    in the scene and in the way of no box already stood (`inTheWay`: things at different depths may overlap, but none
    runs into another on its row or hides more than a third of one behind it), animals first and then plants; with no such place it is passed
-   over and `room:<setting>` (a plant: `room:flora`) is said, once for each passed over. Not given the boxes, the
+   over and `room:<setting>` (a plant: `room:flora`; on the sea floor: `room:floor`) is said, once for each passed over. Not given the boxes, the
    planner stands each on the next free place, as before. A swimmer is never passed over for shallow water alone: it
    sits as deep as the water allows (`swimRows`), on the free water place that holds the most of it, and is passed
    over only where no place would hold a third of it.
@@ -53,7 +53,7 @@ import { hashInt, mulberry32 } from '@cf/domain-rand';
 import { TEMPLATE_NAMES, buildTimeline, restingAction, type TemplateName } from '@cf/motion';
 import { regionHasFauna } from './profile';
 import { boxOf, fits, placedAt, rectAt, waterUnder, type Box, type Placed, type Standing } from './room';
-import { PLACEMENT_RULE, hasFlightPicture, residentClass, residentMedia, residentSetting, type Genome, type ResidentClass, type ResidentSetting } from './setting';
+import { PLACEMENT_RULE, deepSetting, hasFlightPicture, residentClass, residentMedia, residentSetting, type Genome, type ResidentClass, type ResidentSetting } from './setting';
 
 export { PLACEMENT_RULE, hasFlightPicture, mediaOf, mediaSetting, residentClass, residentMedia, residentSetting } from './setting';
 export type { Genome, ResidentClass, ResidentSetting } from './setting';
@@ -255,7 +255,7 @@ export function planResidents(input: Readonly<{
       const setting = settingOf(genome, shore);
       if (free[setting].length === 0) { (of(SETTING_PLACES[setting]).length === 0 ? lacking : taken).add(`places:${SETTING_PLACES[setting]}`); continue; }
       const resident = take(genome, free[setting], 'animal', setting, draw);
-      if (resident === undefined) crowded.push(`room:${setting}`); else stood.push(resident);
+      if (resident === undefined) crowded.push(`room:${life.cls === 'aqua' && setting === 'land' ? 'floor' : setting}`); else stood.push(resident);
     }
     gaps.push(...[...new Set([...lacking, ...(stood.length < count ? taken : [])])].sort(), ...crowded);
     return farToNear(stood);
@@ -273,7 +273,7 @@ export function planResidents(input: Readonly<{
       : life.cls === 'land' ? bySetting(count, draw, meetResidents(input.roster, input.planetSeed, input.salt), (genome, shore) => residentSetting(genome, shore, (input.flight ?? hasFlightPicture)(genome)))
         // The deep and the reef: the animals of the water in the roster's order (the legacy game does not shuffle
         // the deep), one that stands on a surface on the sea floor's ground places, a swimmer on the water places.
-        : life.cls === 'aqua' ? bySetting(count, draw, fauna.filter((genome) => holds(genome, 'water')), (genome) => (holds(genome, 'ground') ? 'land' : 'water'))
+        : life.cls === 'aqua' ? bySetting(count, draw, fauna.filter((genome) => deepSetting(genome) !== null), (genome) => deepSetting(genome) ?? 'water')
           // A deck: the animals of the air, in the roster's order, on the air places.
           : bySetting(count, draw, fauna.filter((genome) => holds(genome, 'air')), () => 'air');
   const plants = !input.vegetation ? [] : bySettingRule && life.cls === 'aqua' ? pickSeaFlora(input.roster) : pickFlora(input.roster, route);
