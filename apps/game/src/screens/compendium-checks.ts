@@ -68,6 +68,58 @@ function rarestWrong(gallery: HTMLElement): string | null {
   return beside && lines > 2 ? `the rarest line stands on ${lines} lines beside the list key: past two it goes under the key` : null;
 }
 
+/** The box of a specimen as drawn (its canvas is the whole room it was given; the specimen stands on the room's
+ *  bottom middle), and what is wrong with how it is drawn: each picture pixel on one whole art pixel, hard-edged. */
+function specimenDrawn(art: HTMLCanvasElement, view: Window): { box: { left: number; right: number; top: number; bottom: number } | null; wrong: string | null } {
+  const [room, px] = [art.getBoundingClientRect(), parseFloat(view.getComputedStyle(art.ownerDocument.documentElement).getPropertyValue('--kit-px'))];
+  if (art.width === 0 || room.width === 0) return { box: null, wrong: null };
+  const each = room.width / art.width;
+  if (!(px > 0) || Math.abs(each / px - 1) > 0.02 || Math.abs(room.height / art.height / px - 1) > 0.02) return { box: null, wrong: `a picture pixel of it is drawn on ${(each / px).toFixed(2)} art pixels, not on one` };
+  if (view.getComputedStyle(art).imageRendering !== 'pixelated') return { box: null, wrong: 'it is drawn smoothed' };
+  const [wide, high] = [Math.min(Number(art.dataset['wide']) || 0, art.width) * each, Math.min(Number(art.dataset['high']) || 0, art.height) * each];
+  const middle = room.left + room.width / 2;
+  return { box: { left: middle - wide / 2, right: middle + wide / 2, top: room.bottom - high, bottom: room.bottom }, wrong: null };
+}
+const outside = (inner: { left: number; right: number; top: number; bottom: number }, outer: DOMRect): boolean =>
+  inner.left < outer.left - 0.6 || inner.right > outer.right + 0.6 || inner.top < outer.top - 0.6 || inner.bottom > outer.bottom + 0.6;
+
+/**
+ * The specimens and what stands about them, in the gallery and on the card: the window's specimen whole inside its
+ * window, under the window's nameplate; a tile's specimen whole inside its tile's room for it; each at a whole scale,
+ * hard-edged; the dot of a page not yet opened clear of the tile's name; and the list key drawn.
+ */
+export function specimenArrangement(root: HTMLElement): string | null {
+  const view = root.ownerDocument.defaultView!;
+  const seen = (one: Element | null): one is HTMLElement => one instanceof view.HTMLElement && typeof one.checkVisibility === 'function' && one.checkVisibility();
+  for (const frame of root.querySelectorAll<HTMLElement>('.codex-window-frame')) {
+    if (!seen(frame)) continue;
+    const named = frame.querySelector('.kit-window-title')?.textContent ?? '';
+    const plate = frame.querySelector<HTMLElement>('.kit-window-title');
+    if (!seen(plate) || outside(plate.getBoundingClientRect(), frame.getBoundingClientRect())) return `the window shows no nameplate of its specimen: ${named}`;
+    const art = frame.querySelector<HTMLCanvasElement>('canvas.codex-window-specimen');
+    if (art === null) continue;
+    const drawn = specimenDrawn(art, view);
+    if (drawn.wrong !== null) return `the window's specimen is not at a whole scale: ${drawn.wrong} (${named})`;
+    if (drawn.box !== null && outside(drawn.box, frame.getBoundingClientRect())) return `the window's specimen stands outside its window: ${named}`;
+  }
+  for (const tile of root.querySelectorAll<HTMLElement>('.codex-tile')) {
+    if (!seen(tile)) continue;
+    const [room, art, name] = [tile.querySelector<HTMLElement>('.kit-tile-art'), tile.querySelector<HTMLCanvasElement>('.kit-tile-art canvas'), (tile.getAttribute('aria-label') ?? '').split(' · ')[0]];
+    if (room !== null && art !== null) {
+      const drawn = specimenDrawn(art, view);
+      if (drawn.wrong !== null) return `a tile's specimen is not at a whole scale: ${drawn.wrong} (${name})`;
+      if (drawn.box !== null && outside(drawn.box, room.getBoundingClientRect())) return `a tile's specimen stands outside its room in the tile: ${name}`;
+    }
+    const [dot, words] = [tile.querySelector('.codex-tile-unseen')?.getBoundingClientRect(), tile.querySelector('.kit-tile-name')?.getBoundingClientRect()];
+    if (dot !== undefined && words !== undefined && (outside(dot, tile.getBoundingClientRect()) || (dot.bottom > words.top + 0.6 && dot.top < words.bottom - 0.6 && dot.right > words.left + 0.6 && dot.left < words.right - 0.6))) {
+      return `the dot of a page not yet opened stands over the tile's name, or off its tile: ${name}`;
+    }
+  }
+  const gallery = root.querySelector<HTMLElement>('.codex-gallery');
+  if (seen(gallery) && gallery.querySelector('.codex-tile') !== null && !seen(gallery.querySelector('[data-gallery="list"]'))) return 'the gallery shows no list key';
+  return null;
+}
+
 /** The most tiles the gallery may hold at once, however many species there are. */
 export const TILES_AT_MOST = 40;
 
@@ -135,14 +187,17 @@ export function galleryArrangement(root: HTMLElement, sheet: Element | null, loc
   return null;
 }
 
-/** The card: its way back is in sight on every sheet, and each stat's bar is filled a whole number of kit pixels. */
-export function cardArrangement(root: HTMLElement): string | null {
+/** The card: its way back is in sight on every sheet, the way to its world is there for a species that has one
+ *  (`travels`), and each stat's bar is filled a whole number of kit pixels. */
+export function cardArrangement(root: HTMLElement, travels = false): string | null {
   const view = root.ownerDocument.defaultView!;
   const card = root.querySelector<HTMLElement>('.codex-card');
   if (card === null || typeof card.checkVisibility !== 'function' || !card.checkVisibility()) return null;
   const back = root.querySelector<HTMLElement>('[data-codex="back"]');
   if (back === null || !back.checkVisibility()) return 'the card has no way back in sight';
   if (!holdSeen(back, view)) return 'the card\'s way back shows no hold of the keyboard';
+  const travel = card.querySelector<HTMLElement>('[data-codex="travel"]');
+  if (travels && (travel === null || !travel.checkVisibility())) return 'the card of a species with a world shows no way back to that world';
   const px = parseFloat(view.getComputedStyle(root.ownerDocument.documentElement).getPropertyValue('--kit-px'));
   for (const fill of card.querySelectorAll<HTMLElement>('.codex-stat .codex-bar i')) {
     const blocks = fill.getBoundingClientRect().width / px;

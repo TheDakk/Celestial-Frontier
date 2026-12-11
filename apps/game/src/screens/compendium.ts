@@ -105,7 +105,10 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
       for (const [, entry] of codex) openShelves.add(codexShelfOfV1(entry));
       selected = pick === null ? null : codex.find(([, entry]) => entry.name === pick)?.[0] ?? null;
     },
-    arranged: (root) => compendiumArranged(root, way, ports.locale),
+    arranged: (root) => {
+      const shown = selected === null ? undefined : state().codex.find(([id]) => id === selected)?.[1];
+      return compendiumArranged(root, way, ports.locale, shown !== undefined && shown.where !== null && shown.hybrid !== true);
+    },
   });
 
   return {
