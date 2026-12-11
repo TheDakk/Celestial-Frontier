@@ -55,8 +55,26 @@ function pair(s: string, line: number): [number, number] {
   return [int(bits[0], line), int(bits[1], line)];
 }
 
+/**
+ * Gives every word the catalogue keeps as a string of its own. A word cut from a text may be held by the engine as a
+ * view of the whole text (V8 does so from 13 characters), so one long name kept in the catalogue, a part's kind or an
+ * entry's frame, would keep every text read alive for as long as the catalogue is. The copy is built letter by letter,
+ * which shares nothing with the text; a word seen before gives the copy made then, so a name is copied once a text.
+ */
+function ownWords(): (word: string) => string {
+  const made = new Map<string, string>();
+  return (word) => {
+    let copy = made.get(word);
+    if (copy === undefined) {
+      copy = [...word].join('');
+      made.set(copy, copy);
+    }
+    return copy;
+  };
+}
+
 /** `name:x,y,name:x,y` -> record; names never contain a colon or comma. */
-function attachPoints(s: string, line: number): Record<string, readonly [number, number]> {
+function attachPoints(s: string, line: number, own: (word: string) => string): Record<string, readonly [number, number]> {
   const out = record<readonly [number, number]>();
   if (s === '') return out;
   const bits = s.split(',');
@@ -65,7 +83,7 @@ function attachPoints(s: string, line: number): Record<string, readonly [number,
     const head = bits[i] as string;
     const colon = head.indexOf(':');
     if (colon <= 0 || head.indexOf(':', colon + 1) >= 0) throw new Error(`line ${line}: bad attach list`);
-    const name = checkName(head.slice(0, colon), line);
+    const name = own(checkName(head.slice(0, colon), line));
     if (name in out) throw new Error(`line ${line}: duplicate attach ${name}`);
     out[name] = [int(head.slice(colon + 1), line), int(bits[i + 1], line)];
   }
@@ -91,12 +109,12 @@ function colourIndex(s: string | undefined, line: number): number {
   return i;
 }
 
-function parsePartId(id: string): Omit<Part, 'frames'> | undefined {
+function parsePartId(id: string, own: (word: string) => string): Omit<Part, 'frames'> | undefined {
   const seg = id.split('/');
   if (seg.length !== 5) return undefined;
   const [family, slot, kind, tier, v] = seg as [string, string, string, string, string];
   if (family === '' || kind === '' || !(DRAW_ORDER as readonly string[]).includes(slot) || !TIERS.includes(tier) || !/^v(0|[1-9]\d*)$/.test(v)) return undefined;
-  return { id, family, slot: slot as SlotName, tier: tier as SizeTier, kind, variant: parseInt(v.slice(1), 10) };
+  return { id: own(id), family: own(family), slot: own(slot) as SlotName, tier: own(tier) as SizeTier, kind: own(kind), variant: parseInt(v.slice(1), 10) };
 }
 
 interface OpenFrame { name: string; line: number; anchor: [number, number]; attach: Record<string, readonly [number, number]>; w: number; h: number; data: number[]; layers: Map<LayerName, OpenLayer>; layer?: OpenLayer; }
@@ -142,6 +160,7 @@ function readText(text: string, after?: Taken): Taken {
   /** After a line that only a block of the text before could hold: said by name while the text has begun no block of its own. */
   const inside = (): string => (after !== undefined && !begun ? INSIDE : '');
   let begun = false;
+  const own = ownWords();
   const parts = new Map<string, Part>();
   const scaffolds = new Map<string, Scaffold>();
   const fallbacks = new Map<string, string>();
@@ -278,7 +297,7 @@ function readText(text: string, after?: Taken): Taken {
           colours[index] = parseInt(args[1] as string, 16);
         } else if (word === 'ramp') {
           need(5);
-          const name = checkName(args[0] as string, n);
+          const name = own(checkName(args[0] as string, n));
           if (name in ramps || (base !== undefined && Object.hasOwn(base.palette.ramps, name))) throw new Error(`line ${n}: duplicate ramp ${name}`);
           const ramp: [number, number, number, number] = [colourIndex(args[1], n), colourIndex(args[2], n), colourIndex(args[3], n), colourIndex(args[4], n)];
           usedColours.push(...ramp);
@@ -294,22 +313,22 @@ function readText(text: string, after?: Taken): Taken {
         closeAll();
         need(1);
         const id = args[0] as string;
-        const head = parsePartId(id);
+        const head = parsePartId(id, own);
         if (!head) throw new Error(`part ${id}: bad id`);
         if (parts.has(id) || base?.parts.has(id)) throw new Error(`line ${n}: duplicate id ${id}`);
-        part = { id, head, frames: record<PartFrame>() };
+        part = { id: head.id, head, frames: record<PartFrame>() };
         break;
       }
       case 'frame': {
         if (!part) throw new Error(`line ${n}: frame outside a part${inside()}`);
         if (args.length < 1) throw new Error(`line ${n}: bad frame`);
-        const name = checkName(args[0] as string, n);
+        const name = own(checkName(args[0] as string, n));
         const opts = options(args.slice(1), n, ['anchor', 'attach']);
         const anchor = opts.get('anchor');
         if (anchor === undefined) throw new Error(`part ${part.id} frame ${name} line ${n}: missing anchor`);
         if (name in part.frames) throw new Error(`part ${part.id} frame ${name} line ${n}: duplicate frame`);
         // Anchor and attach points are not bounds-checked: an attach point may legitimately sit just outside a small part.
-        frame = { name, line: n, anchor: pair(anchor, n), attach: attachPoints(opts.get('attach') ?? '', n), w: -1, h: 0, data: [], layers: new Map() };
+        frame = { name, line: n, anchor: pair(anchor, n), attach: attachPoints(opts.get('attach') ?? '', n, own), w: -1, h: 0, data: [], layers: new Map() };
         break;
       }
       case 'scaffold': {
@@ -321,14 +340,14 @@ function readText(text: string, after?: Taken): Taken {
         const origin = options(args.slice(1), n, ['origin']).get('origin');
         if (origin === undefined) throw new Error(`scaffold ${id} line ${n}: missing origin`);
         if (scaffolds.has(id) || base?.scaffolds.has(id)) throw new Error(`line ${n}: duplicate id ${id}`);
-        scaffold = { id, family: seg[0] as string, tier: seg[2] as SizeTier, origin: pair(origin, n), poses: record<Pose>() };
+        scaffold = { id: own(id), family: own(seg[0] as string), tier: own(seg[2] as string) as SizeTier, origin: pair(origin, n), poses: record<Pose>() };
         break;
       }
       case 'pose': {
         if (!scaffold) throw new Error(`line ${n}: pose outside a scaffold${inside()}`);
         closePose();
         if (args.length < 1) throw new Error(`line ${n}: bad pose`);
-        const poseId = checkName(args[0] as string, n);
+        const poseId = own(checkName(args[0] as string, n));
         if (poseId in scaffold.poses) throw new Error(`scaffold ${scaffold.id} pose ${poseId} line ${n}: duplicate pose`);
         const contact = options(args.slice(1), n, ['contact']).get('contact');
         pose = { id: poseId, entries: [] };
@@ -360,7 +379,7 @@ function readText(text: string, after?: Taken): Taken {
         if (pose.entries.some((e) => e.slot === slot && e.index === index && e.legs === legs && e.eyes === eyes)) {
           throw new Error(`scaffold ${scaffold.id} pose ${pose.id} line ${n}: duplicate entry ${slot} ${index}`);
         }
-        const entry: PoseEntry = { slot: slot as SlotName, index, frame: args[2] as string, dx: int(args[3], n), dy: int(args[4], n) };
+        const entry: PoseEntry = { slot: own(slot) as SlotName, index, frame: own(args[2] as string), dx: int(args[3], n), dy: int(args[4], n) };
         pose.entries.push(legs !== undefined ? { ...entry, legs } : eyes !== undefined ? { ...entry, eyes } : entry);
         break;
       }
@@ -370,21 +389,21 @@ function readText(text: string, after?: Taken): Taken {
         {
           const family = checkName(args[0] as string, n);
           const id = args[1] as string;
-          const target = parsePartId(id);
+          const target = parsePartId(id, own);
           if (!target) throw new Error(`line ${n}: bad fallback part id ${id}`);
-          const key = `${family}/${target.tier}`;
+          const key = own(`${family}/${target.tier}`);
           if (fallbacks.has(key) || base?.fallbacks.has(key)) throw new Error(`line ${n}: duplicate fallback ${family} ${target.tier}`);
-          fallbacks.set(key, id);
+          fallbacks.set(key, target.id);
         }
         break;
       case 'species': {
         closeAll();
         if (args.length < 3) throw new Error(`line ${n}: bad species`);
-        const key = args[0] as string;
+        const key = own(args[0] as string);
         if (!SPECIES_KEY.test(key)) throw new Error(`line ${n}: bad species key '${key}'`);
         if (GENERATED_NAMES.includes(key) || GENERATED_NAME.test(key)) throw new Error(`line ${n}: species key '${key}' is a name the generated creatures use`);
-        const family = checkName(args[1] as string, n);
-        const tier = args[2] as string;
+        const family = own(checkName(args[1] as string, n));
+        const tier = own(args[2] as string);
         if (!TIERS.includes(tier)) throw new Error(`line ${n}: bad tier '${tier}'`);
         const opts = options(args.slice(3), n, [...SPECIES_FIELDS, ...SPECIES_OPTIONAL_FIELDS]);
         for (const field of SPECIES_FIELDS) if (!opts.has(field)) throw new Error(`species ${key} line ${n}: missing ${field}`);
@@ -399,7 +418,7 @@ function readText(text: string, after?: Taken): Taken {
           legs: field('legs', LIMB_COUNTS), eyes: field('eyes', EYE_COUNTS),
           iris: field('iris', Array.from({ length: IRIS_RAMP_COUNT }, (_, i) => i)), tail: field('tail', [0, 1]) === 1,
           head: !opts.has('head') || field('head', [0, 1]) === 1,
-          template: opts.has('template') ? checkName(opts.get('template') as string, n) : family,
+          template: opts.has('template') ? own(checkName(opts.get('template') as string, n)) : family,
         };
         if (opts.has('eyeHighlight')) {
           entry.eyeHighlight = colourIndex(opts.get('eyeHighlight'), n);
