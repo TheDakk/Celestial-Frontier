@@ -27,18 +27,19 @@ import {
   COMPENDIUM_WORDS, CompendiumVirtualList, DEFAULT_CODEX_LIST_VIEW_V1, codexChipPressV1, codexChipsFilteringV1, codexChipsShownV1, codexEntryMatchesV1, codexShelfOfV1, compareCodexEntriesV1, compendiumPage,
   creatureProgression, shelveCodexRowsV1, woundOf, type CodexListViewV1, type CompendiumPage, type CompendiumReturnState,
 } from '../compendium';
-import { TEXT_SIZE_PX, button, capturePanelRefillFocus, icon, kitScale, localizeElement, mountScrollCue, skin, titlePlate, translate, type LocaleId, type Toast } from '../ui';
+import { button, capturePanelRefillFocus, kitScale, localizeElement, mountScrollCue, translate, type LocaleId, type Toast } from '../ui';
 import { FIELD_NOTES_FOLD, specimenCard } from './compendium-detail';
-import { GALLERY_WORDS, chosenIn, emptyWords, filterTabsView, galleryShown, galleryView, type GalleryView } from './compendium-gallery';
+import { chosenIn, emptyWords, filterTabsView, galleryShown, galleryView, type GalleryView } from './compendium-gallery';
 import type { SpecimenFoot, SpecimenScene } from './compendium-scene';
 import { compendiumWindow, specimenFrame } from './compendium-window';
-import { cardArrangement, galleryArrangement } from './compendium-checks';
-import { chipAlone, listArrangement, listHead, pageRow, shelfRow } from './compendium-list';
+import { SAMPLE_AWAY, SAMPLE_WAY, compendiumArranged, manyRows } from './compendium-fixtures';
+import { compendiumHead, compendiumTitle } from './compendium-head';
+import { listHead, pageRow, shelfRow } from './compendium-list';
 import { el } from './dom';
-import { badgesAlone } from './missions-fixtures';
 import type { ScreenDef } from './registry';
 import { COMPENDIUM_CATALOG } from './strings';
 
+export { manyRows } from './compendium-fixtures';
 export { SHORT_SHEET_REM, chipAlone, listArrangement } from './compendium-list';
 
 type CompendiumState = Pick<SaveStateV2, 'codex' | 'seenSp' | 'scoutId' | 'tutDone' | 'cardExpand'>;
@@ -74,24 +75,6 @@ type Row = Readonly<{ logicalId: string; sourceIndex: number; value: CompendiumP
 const FOCUS_KEYS = ['data-codex', 'data-ck', 'data-cr'] as const;
 /** The two views that stand where the card does not: the gallery of tiles, and the list of rows. */
 type Pane = 'gallery' | 'list';
-/** The layout check's card of a companion at home, and its mission on the card of one away: the longest row a mission has. */
-const SAMPLE_WAY: MissionPageWay = { creatureId: 'sample', away: null };
-const SAMPLE_AWAY: NonNullable<MissionPageWay['away']> = {
-  missionId: 'mission:1', creatureId: 'sample', speciesId: 'sample', companion: 'Civet', type: 'prospect', length: 'standard', worldName: 'Kepler-442 b Meridian',
-  status: 'away', remainingMinutes: 25, claimRefusal: 'mission-not-ready',
-};
-
-/** For the layout check: 240 species made by rule from the sample's own, each a species of its own id and name, some
- *  names long. */
-export function manyRows(sample: readonly [string, CodexEntry][], count = 240): [string, CodexEntry][] {
-  const SUFFIX = ['', ' Minor', ' of the Outermost Meridian Reaches', ' Major', ' Variegata', ' the Lesser Night-Wandering Kind'];
-  return sample.length === 0 ? [] : Array.from({ length: count }, (_, i): [string, CodexEntry] => {
-    const [id, entry] = sample[i % sample.length]!;
-    const round = Math.floor(i / sample.length);
-    return [`${id}-${round}`, { ...entry, id: `${id}-${round}`, name: `${entry.name}${round === 0 ? '' : ` ${round + 1}`}${SUFFIX[i % SUFFIX.length]}` }];
-  });
-}
-
 export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
   const windowOf = compendiumWindow(ports);
   // The sifting, the shelves opened and the card shown are the session's (LEGACY 15308, 15323); so are the view
@@ -121,34 +104,7 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
       for (const [, entry] of codex) openShelves.add(codexShelfOfV1(entry));
       selected = pick === null ? null : codex.find(([, entry]) => entry.name === pick)?.[0] ?? null;
     },
-    arranged(root) {
-      // The gallery's own rules, and the card's.
-      const wrong = galleryArrangement(root, root.closest('.panel')) ?? cardArrangement(root);
-      if (wrong !== null) return wrong;
-      // The card of a companion away: its mission's row is drawn, and its badge keeps the row's last name with it.
-      if (way?.away != null) {
-        if (root.querySelector('[data-sel="codex-mission"]') === null) return 'the card of a companion away shows no row of its mission';
-        const alone = badgesAlone(root);
-        if (alone !== null) return alone;
-      }
-      const [note, rows] = [root.querySelector('.codex-note'), root.querySelector('.codex-rows')];
-      // The empty Compendium has no rows, and a card on a narrow sheet stands in place of the list.
-      const view = root.ownerDocument.defaultView!;
-      if (note === null || rows === null || view.getComputedStyle(root.querySelector('.codex-list')!).display === 'none') return null;
-      for (const chips of root.querySelectorAll('.codex-list .kit-tabs')) {
-        const alone = chipAlone([...chips.querySelectorAll('.kit-tab')].map((chip) => chip.getBoundingClientRect().top));
-        if (alone !== null) return alone;
-      }
-      const rem = parseFloat(view.getComputedStyle(root.ownerDocument.documentElement).fontSize);
-      // As it opened: nothing of the list scrolled yet. Judged at every text size in English. In the pseudo-locale
-      // at the smallest only: at the largest, on a tablet on its side under touch, its chips are four lines of 44 px
-      // and the 330 px sheet has no room for a species under them (a known limit).
-      const opened = (ports.locale === 'en' || rem <= TEXT_SIZE_PX['']) && [rows, root.querySelector('.codex-list')!].every((pane) => pane.scrollTop === 0);
-      return listArrangement({
-        sheet: root.getBoundingClientRect(), note: note.getBoundingClientRect(), rows: rows.getBoundingClientRect(), rem,
-        ...(opened ? { first: root.querySelector('.codex-row .codex-row-name')?.getBoundingClientRect() ?? null } : {}),
-      });
-    },
+    arranged: (root) => compendiumArranged(root, way, ports.locale),
   });
 
   return {
@@ -158,7 +114,7 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
       fixture('compendium-many', () => manyRows(ports.sample()), null, null, 'gallery'), fixture('compendium-nineteen', ports.sample, null),
       fixture('compendium-detail-civet', ports.sample, 'Civet', SAMPLE_WAY), fixture('compendium-detail-away', ports.sample, 'Civet', { ...SAMPLE_WAY, away: SAMPLE_AWAY })],
     // The title on its plate, and beside it the place of the list's way back to the gallery.
-    title: () => el('div', { class: 'codex-title-row' }, titlePlate(translate(COMPENDIUM_CATALOG, ports.locale, COMPENDIUM_WORDS.title), 2), el('span', { class: 'codex-title-keys' })),
+    title: () => compendiumTitle(ports.locale),
     mount(root, ctx) {
       let live = true;
       const head = el('div', { class: 'codex-head' });
@@ -168,17 +124,7 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
       const cardPane = el('div', { class: 'codex-detail' });
       const frame = el('div', { class: 'codex', 'data-view': 'list', 'data-pane': pane }, galleryPane, listPane, cardPane);
       root.append(frame);
-      // The sheet's own close control wears the kit's button while the Compendium is shown, beside its title's plate.
-      const closer = root.closest('.panel')?.querySelector<HTMLElement>(':scope > .sheet-head [data-pnx]') ?? null;
-      const worn = closer === null ? [] : [skin('button-rest', 'rest'), skin('button-pressed', 'pressed'), skin('button-keyboard-focus', 'focus')];
-      closer?.classList.add('kit', 'kit-press', 'kit-button');
-      closer?.prepend(...worn);
-      // The list's way back to the gallery stands in the sheet's head, beside the title: it takes no room from the
-      // rows, and stays in reach while they scroll.
-      const toGallery = el('button', { type: 'button', class: 'kit kit-press kit-button codex-to-gallery', 'data-codex': 'gallery', 'aria-label': translate(COMPENDIUM_CATALOG, ports.locale, GALLERY_WORDS.back) },
-        skin('button-rest', 'rest'), skin('button-pressed', 'pressed'), skin('button-keyboard-focus', 'focus'), icon('back', { decorative: true }));
-      toGallery.addEventListener('click', () => { showPane('gallery'); });
-      root.closest('.panel')?.querySelector('.codex-title-keys')?.replaceChildren(toGallery);
+      const sheetHead = compendiumHead(root.closest('.panel'), ports.locale, () => { showPane('gallery'); });
       // The page says the Compendium is open: on a wide view its sheet is broader than the others.
       const body = root.ownerDocument.body;
       body.classList.add('codex-open');
@@ -306,7 +252,7 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
       /** The view that stands where the card does not: only the one shown is drawn. */
       function drawPane(keep: CompendiumReturnState | null): void {
         frame.dataset.pane = pane;
-        toGallery.style.display = pane === 'list' ? '' : 'none';
+        sheetHead.showBack(pane === 'list');
         if (pane === 'gallery') {
           list?.dispose();
           list = null;
@@ -331,7 +277,7 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
       function showPane(next: Pane): void {
         pane = next;
         drawPane(null);
-        (next === 'list' ? toGallery : root.querySelector<HTMLElement>('[data-gallery="list"]'))?.focus();
+        (next === 'list' ? sheetHead.back : root.querySelector<HTMLElement>('[data-gallery="list"]'))?.focus();
       }
       const travelTo = (page: CompendiumPage | undefined): void => {
         if (page === undefined || page.where === null) return;
@@ -418,9 +364,7 @@ export function compendiumScreen(ports: CompendiumPorts): ScreenDef {
         cardSized?.disconnect();
         list?.dispose();
         gallery?.dispose();
-        for (const worn1 of worn) worn1.remove();
-        closer?.classList.remove('kit', 'kit-press', 'kit-button');
-        toGallery.remove();
+        sheetHead.dispose();
         for (const stop of stops) stop();
         root.removeEventListener('click', onClick);
         keyed.removeEventListener('keydown', onKey);
