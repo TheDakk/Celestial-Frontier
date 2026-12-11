@@ -253,7 +253,7 @@ describe('Settings', () => {
     // The Star Atlas's, the Compendium's and the Missions' places in the dock, and the nameplate's mark, each ask for an icon the stand-in sheet does not draw yet: Status counts the four.
     expect([facts()['Missing icons'], [...new Set(interfaceGaps.icons)].sort()]).toEqual(['4', ['atlas', 'compendium', 'missions', 'rank']]);
     page.env.bus.emit('pack:status', { name: 'interface', state: 'refused', detail: 'wrong-hash' });
-    expect([facts()['Art packs'], facts()['']]).toEqual(['0 ready of 1', 'interface refused']);
+    expect([facts()['Art packs'], facts()['']]).toEqual(['0 of 1 ready', 'interface refused']);
     const revision = page.runtime.revision;
     page.control('sound').click();
     await page.loop.flush();
@@ -273,35 +273,52 @@ describe('Settings', () => {
     const before = all().length;
     // Several hundred packs, every one ready: one row, and Status no longer than it was.
     for (let i = 0; i < 300; i++) told(`species-quadruped-${i}`, 'ready');
-    expect(packs()).toEqual([['Art packs', ['300', 'ready of', '300']]]);
+    expect(packs()).toEqual([['Art packs', ['300 of 300 ready']]]);
     expect(all().length).toBe(before);
     // One absent and one refused: each named under the count with what it came to, the refused first.
     told('scene-temperate', 'standin');
     told('interface', 'refused');
-    expect(packs()).toEqual([['Art packs', ['300', 'ready of', '302']], ['', ['interface', 'refused']], ['', ['scene-temperate', 'stand-in']]]);
+    expect(packs()).toEqual([['Art packs', ['300 of 302 ready']], ['', ['interface', 'refused']], ['', ['scene-temperate', 'stand-in']]]);
     // Ten more absent, and a refused one told last: eight are named, the refused two first, and the rest are counted.
     for (let i = 0; i < 10; i++) told(`parts-growth-${i}`, 'standin');
     told('parts-shared', 'refused');
     expect(packs()).toEqual([
-      ['Art packs', ['300', 'ready of', '313']],
+      ['Art packs', ['300 of 313 ready']],
       ['', ['interface', 'refused']], ['', ['parts-shared', 'refused']], ['', ['scene-temperate', 'stand-in']],
       ...[0, 1, 2, 3, 4].map((i): Row => ['', [`parts-growth-${i}`, 'stand-in']]),
-      ['', ['5', 'more not ready']],
+      ['', ['5 more not ready']],
     ]);
     // A pack that comes to be ready leaves the names and joins the count.
     told('interface', 'ready');
     told('parts-growth-0', 'ready');
-    expect(packs().slice(0, 3)).toEqual([['Art packs', ['302', 'ready of', '313']], ['', ['parts-shared', 'refused']], ['', ['scene-temperate', 'stand-in']]]);
-    expect(packs().at(-1)).toEqual(['', ['3', 'more not ready']]);
+    expect(packs().slice(0, 3)).toEqual([['Art packs', ['302 of 313 ready']], ['', ['parts-shared', 'refused']], ['', ['scene-temperate', 'stand-in']]]);
+    expect(packs().at(-1)).toEqual(['', ['3 more not ready']]);
     expect(packs().length).toBe(10);
     // The numbers and the names are data; the words between them are the page's language.
     const other = await bootPage({ search: '?locale=qps-ploc' });
     other.openSettings();
     for (let i = 0; i < 10; i++) other.env.bus.emit('pack:status', { name: `parts-growth-${i}`, state: i === 0 ? 'ready' : 'standin', detail: null });
     const shown = [...other.panel().querySelectorAll('[data-set="status"] .row')].map((row) => [...row.querySelectorAll('.row-value')].map((value) => value.textContent!));
-    expect(shown).toContainEqual(['1', pseudoLocalize('ready of'), '10']);
+    expect(shown).toContainEqual([`1 ${pseudoLocalize('of')} 10 ${pseudoLocalize('ready')}`]);
     expect(shown).toContainEqual(['parts-growth-1', pseudoLocalize('stand-in')]);
-    expect(shown).toContainEqual(['1', pseudoLocalize('more not ready')]);
+    expect(shown).toContainEqual([`1 ${pseudoLocalize('more not ready')}`]);
+  });
+
+  it('Status says how many packs the manifest lists from the start, before any is told and while they arrive', async () => {
+    const page = await bootPage({ packsListed: 954 });
+    page.openSettings();
+    const row = (): string[] => [...page.panel().querySelectorAll('[data-set="status"] .row')].filter((one) => one.querySelector('.row-label')!.textContent === 'Art packs')
+      .map((one) => [...one.querySelectorAll('.row-value')].map((value) => value.textContent!).join('|'));
+    expect(row()).toEqual(['0 of 954 ready']);
+    for (let i = 0; i < 149; i++) page.env.bus.emit('pack:status', { name: `species-quadruped-${i}`, state: 'ready', detail: null });
+    expect(row()).toEqual(['149 of 954 ready']);
+    page.env.bus.emit('pack:status', { name: 'interface', state: 'refused', detail: 'wrong-hash' });
+    expect(row()).toEqual(['149 of 954 ready']);
+    // More packs told than the page was said to list (a page not told the count): the count is at least those told.
+    const bare = await bootPage({ packsListed: 2 });
+    bare.openSettings();
+    for (let i = 0; i < 3; i++) bare.env.bus.emit('pack:status', { name: `p${i}`, state: 'ready', detail: null });
+    expect([...bare.panel().querySelectorAll('[data-set="status"] .row-value')].map((value) => value.textContent)).toContain('3 of 3 ready');
   });
 
   it('the page offers Status with many art packs, some of them not ready, to the layout check', async () => {
@@ -310,12 +327,12 @@ describe('Settings', () => {
     fixture.setup({ bus: page.env.bus, sizeClass: () => 'compact', inputMode: () => 'touch' });
     page.openSettings();
     const rows = [...page.panel().querySelectorAll('[data-set="status"] .row')].map((row) => [...row.querySelectorAll('.row-value')].map((value) => value.textContent!));
-    const at = rows.findIndex((row) => row[1] === 'ready of');
+    const at = rows.findIndex((row) => / ready$/.test(row[0] ?? ''));
     // The count, eight names (the longest name a pack has among them) and the row of the rest.
-    expect(rows[at]).toEqual(['120', 'ready of', '134']);
-    expect(rows.slice(at + 1, at + 10).map((row) => row[1])).toEqual(['refused', 'refused', ...Array.from({ length: 6 }, () => 'stand-in'), 'more not ready']);
+    expect(rows[at]).toEqual(['120 of 134 ready']);
+    expect(rows.slice(at + 1, at + 9).map((row) => row[1])).toEqual(['refused', 'refused', ...Array.from({ length: 6 }, () => 'stand-in')]);
     expect(rows.slice(at + 1, at + 9).some((row) => row[0] === 'parts-quadruped-medium-nearLimbs-flipper-fourwinged')).toBe(true);
-    expect(rows[at + 9]).toEqual(['6', 'more not ready']);
+    expect(rows[at + 9]).toEqual(['6 more not ready']);
   });
 
   it('Status lists each parts pack the catalogue left out, under the art packs, by its name and in the parser\'s words', async () => {
@@ -337,7 +354,7 @@ describe('Settings', () => {
     expect(labels(page)).toEqual([...BEFORE, 'Art packs', 'Art left out', ...AFTER]);
     // What a pack came to, told later, leaves the line where it is.
     page.env.bus.emit('pack:status', { name: 'species-fish', state: 'ready', detail: null });
-    expect(rows(page).slice(3, 5)).toEqual([['Art packs', ['1', 'ready of', '1']], ['Art left out', [line]]]);
+    expect(rows(page).slice(3, 5)).toEqual([['Art packs', ['1 of 1 ready']], ['Art left out', [line]]]);
     expect(labels(page)).toEqual([...BEFORE, 'Art packs', 'Art left out', ...AFTER]);
 
     // A page whose texts are all taken shows no such row.
@@ -357,7 +374,7 @@ describe('Settings', () => {
     clean.env.bus.emit('pack:status', { name: 'parts-growth', state: 'refused', detail: 'wrong-hash' });
     clean.env.bus.emit('creature:gap', { key: 'k', gap: 'species:civet' });
     // The refused pack is named in a row of its own under the count, and the lines left out follow as they were.
-    expect(rows(clean).slice(3, 5)).toEqual([['Art packs', ['0', 'ready of', '1']], ['', ['parts-growth', 'refused']]]);
+    expect(rows(clean).slice(3, 5)).toEqual([['Art packs', ['0 of 1 ready']], ['', ['parts-growth', 'refused']]]);
     expect(rows(clean).slice(5, -AFTER.length)).toEqual([['Art left out', [long]], ['', ['species-fish: ']], ['', ['']], ['', [said[3]]]]);
     // A clean catalogue takes the rows away.
     clean.env.bus.emit('creature:catalogue', { packs: 5, refused: [] });

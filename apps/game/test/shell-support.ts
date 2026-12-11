@@ -60,6 +60,8 @@ export async function bootPage(options: {
   parts?: readonly string[] | Promise<readonly string[]>;
   /** The manifest's names of those packs; a page with none calls a pack by its place. */
   partsNames?: readonly string[] | Promise<readonly string[]>;
+  /** How many packs the manifest lists; none without it. */
+  packsListed?: number;
   /** The scenery kits the page loads. */
   scenes?: readonly string[] | Promise<readonly string[]>;
   reducedMotion?: boolean;
@@ -107,6 +109,7 @@ export async function bootPage(options: {
     partsTexts: Promise.resolve(options.parts ?? []),
     ...(options.partsNames === undefined ? {} : { partsNames: Promise.resolve(options.partsNames) }),
     sceneTexts: Promise.resolve(options.scenes ?? []),
+    ...(options.packsListed === undefined ? {} : { packsListed: options.packsListed }),
     update: options.update ?? null,
   };
   const shell = await startShell(env);

@@ -32,6 +32,8 @@ export interface StatusFacts {
   /** The number of the stored revision this page knows. */
   revision: number;
   packs: ReadonlyArray<{ name: string; state: 'ready' | 'standin' | 'refused' }>;
+  /** How many packs the manifest lists: known from the start, before any pack is. Never fewer than `packs`. */
+  packsListed: number;
   /** A line for each parts pack that was read and verified and that the catalogue then refused and left out: its
    *  name and why. */
   partsRefused: readonly string[];
@@ -220,17 +222,20 @@ export function settingsScreen(ports: SettingsPorts): ScreenDef {
         const status = ports.status();
         const fact = (label: string, value: string, data: boolean): HTMLElement =>
           row(label, el('span', { class: 'row-value', 'data-l10n-skip': data }, value));
-        // One row counts the packs; only a pack that is not ready is named, the refused before the absent, and past
-        // PACKS_NAMED of them the rest are counted: with several hundred packs Status stays a few rows long.
+        // One row counts the packs, of all the manifest lists; only a pack that is not ready is named, the refused
+        // before the absent, and past PACKS_NAMED of them the rest are counted: with several hundred packs Status
+        // stays a few rows long. A count is one phrase: its numbers are data and its words the page's language.
         const data = (text: string): HTMLElement => el('span', { class: 'row-value', 'data-l10n-skip': true }, text);
         const words = (text: string): HTMLElement => el('span', { class: 'row-value' }, text);
+        const figure = (count: number): HTMLElement => el('span', { 'data-l10n-skip': true }, String(count));
+        const phrase = (...bits: Array<HTMLElement | string>): HTMLElement => el('span', { class: 'row-value' }, ...bits.flatMap((bit, i) => (i === 0 ? [bit] : [' ', bit])));
         const waiting = [...status.packs.filter((pack) => pack.state === 'refused'), ...status.packs.filter((pack) => pack.state === 'standin')];
-        const packs = status.packs.length === 0
+        const packs = status.packsListed === 0
           ? [fact('Art packs', 'None listed', false)]
           : [
-            row('Art packs', data(String(status.packs.length - waiting.length)), words('ready of'), data(String(status.packs.length))),
+            row('Art packs', phrase(figure(status.packs.length - waiting.length), 'of', figure(status.packsListed), 'ready')),
             ...waiting.slice(0, PACKS_NAMED).map((pack) => row('', data(pack.name), words(PACK_WORDS[pack.state as 'standin' | 'refused']))),
-            ...(waiting.length > PACKS_NAMED ? [row('', data(String(waiting.length - PACKS_NAMED)), words('more not ready'))] : []),
+            ...(waiting.length > PACKS_NAMED ? [row('', phrase(figure(waiting.length - PACKS_NAMED), 'more not ready'))] : []),
           ];
         const leftOut = status.partsRefused.map((line, i) => row(i === 0 ? 'Art left out' : '',
           el('span', { class: 'row-value', 'data-l10n-skip': true }, line)));

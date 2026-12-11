@@ -78,6 +78,8 @@ export interface ShellEnv {
   /** The manifest's name of each of those texts, in the same order: what a text the catalogue leaves out is called.
    *  Left out by a page with no manifest: such a text is then called by its place, `pack <n> of <count>`. */
   partsNames?: Promise<readonly string[]>;
+  /** How many packs the manifest lists: what Status counts the ready packs of, from the start. None without it. */
+  packsListed?: number;
   /** The verified text of each scenery kit, once the packs have loaded: what a landing's scene is drawn from. */
   sceneTexts: Promise<readonly string[]>;
   /** The offline and update control, given the reload it asks for; null where the page has no offline shell. */
@@ -202,6 +204,7 @@ export async function startShell(env: ShellEnv): Promise<Shell> {
     save: loop.status === 'reload-required' ? 'reload-required' : loop.mayWrite() ? 'ok' : 'held',
     revision: runtime.revision,
     packs: [...packs.values()],
+    packsListed: Math.max(env.packsListed ?? 0, packs.size),
     partsRefused,
     sheet: sheetState(),
     gaps: { glyphs: new Set(interfaceGaps.glyphs).size, icons: new Set(interfaceGaps.icons).size, elements: new Set(interfaceGaps.elements).size },

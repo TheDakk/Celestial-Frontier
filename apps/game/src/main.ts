@@ -34,7 +34,8 @@ if (openedForMeasuring(location.hash)) {
   bus.on('scene:gap', ({ gap }) => { performance.mark('cf:scene:gap', { detail: { gap } }); });
 }
 // Art packs load beside the game, never ahead of it: stand-ins draw until a pack is verified.
-const packs = loadPacks(parseManifest(manifest), {
+const listed = parseManifest(manifest);
+const packs = loadPacks(listed, {
   cache: cacheStoragePackCache(),
   sources: [localFolderSource(`${import.meta.env.BASE_URL}art-packs`)],
   status: (status) => bus.emit('pack:status', status),
@@ -42,7 +43,7 @@ const packs = loadPacks(parseManifest(manifest), {
 const partsTexts = packs.then((report) => report.partsTexts, () => []);
 const partsNames = packs.then((report) => report.partsNames, () => []);
 const sceneTexts = packs.then((report) => report.sceneTexts, () => []);
-startShell({ ...browserShellEnv(window, { bus, host, backend: openSaveBackend(), build: `${version} (${import.meta.env.MODE})`, partsTexts, partsNames, sceneTexts }), update }).catch((error: unknown) => {
+startShell({ ...browserShellEnv(window, { bus, host, backend: openSaveBackend(), build: `${version} (${import.meta.env.MODE})`, partsTexts, partsNames, sceneTexts, packsListed: listed.packs.length }), update }).catch((error: unknown) => {
   host.textContent = 'Celestial Frontier could not start.';
   throw error;
 });

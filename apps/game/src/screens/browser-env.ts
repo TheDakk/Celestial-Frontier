@@ -10,7 +10,7 @@ import { pickTextFile, saveTextFile } from '../platform/file-io';
 import { devicePreferences, deviceStorage } from '../platform/preferences';
 import type { ShellEnv } from './shell';
 
-export function browserShellEnv(win: Window, parts: { bus: Bus<GameEvents>; host: HTMLElement; backend: StorageBackend; build: string; partsTexts: Promise<readonly string[]>; partsNames: Promise<readonly string[]>; sceneTexts: Promise<readonly string[]> }): ShellEnv {
+export function browserShellEnv(win: Window, parts: { bus: Bus<GameEvents>; host: HTMLElement; backend: StorageBackend; build: string; partsTexts: Promise<readonly string[]>; partsNames: Promise<readonly string[]>; sceneTexts: Promise<readonly string[]>; packsListed?: number }): ShellEnv {
   const reducedMotion = win.matchMedia('(prefers-reduced-motion: reduce)');
   return {
     ...parts,
